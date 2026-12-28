@@ -143,6 +143,7 @@ pub struct ComplexBlockScreen {
     unlockable: bool,
     framed: bool,
     on_back: Option<Click>,
+    on_unlock: Option<Click>,
 }
 
 impl ComplexBlockScreen {
@@ -161,6 +162,7 @@ impl ComplexBlockScreen {
             unlockable: true,
             framed: true,
             on_back: None,
+            on_unlock: None,
         }
     }
 
@@ -197,6 +199,14 @@ impl ComplexBlockScreen {
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_back = Some(Box::new(handler));
+        self
+    }
+
+    pub fn on_unlock(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_unlock = Some(Box::new(handler));
         self
     }
 }
@@ -271,9 +281,13 @@ impl RenderOnce for ComplexBlockScreen {
                 }
             })
             .children(self.unlockable.then(|| {
-                BaseButton::new((self.id, 1_usize), "Unlock...")
+                let unlock = BaseButton::new((self.id, 1_usize), "Unlock...")
                     .quiet()
-                    .wide()
+                    .wide();
+                match self.on_unlock {
+                    Some(handler) => unlock.on_click(handler),
+                    None => unlock,
+                }
             }))
     }
 }

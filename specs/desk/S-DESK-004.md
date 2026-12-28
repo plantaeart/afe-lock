@@ -6,6 +6,10 @@ status: approved
 summary: A service starts at login, restarts after a crash and blocks with the window closed.
 refs:
   - docs/plan.md
+  - crates/desktop/src/service.rs
+  - crates/desktop/src/bus.rs
+  - crates/app/src/service.rs
+  - crates/app/src/install.rs
 related:
   - S-DESK-002
   - S-DESK-003

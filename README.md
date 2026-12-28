@@ -4,7 +4,7 @@
 
 Block distracting apps for a chosen period, on Linux, Windows and Android. Simple, local, no account.
 
-**Status: early development.** There is nothing to install yet.
+**Status: early development.** Linux (GNOME on Wayland) only so far, built from source with [Nix](https://nixos.org).
 
 ## Planned
 
@@ -16,6 +16,17 @@ Block distracting apps for a chosen period, on Linux, Windows and Android. Simpl
 - Built in Rust with [GPUI](https://gpui.rs). Android releases through [Obtainium](https://github.com/ImranR98/Obtainium).
 
 Scope, decisions and phases: [docs/plan.md](docs/plan.md).
+
+## Try it on Linux
+
+afe-lock sees windows through the [Window Calls](https://extensions.gnome.org/extension/4724/window-calls/) GNOME extension: install and enable it first.
+
+```bash
+nix develop --command just install     # build, start the service, add the menu entry
+nix develop --command just uninstall   # remove both; what you set up is kept
+```
+
+Then open afe-lock from the app menu. The service keeps locking with the window closed.
 
 ## Development
 

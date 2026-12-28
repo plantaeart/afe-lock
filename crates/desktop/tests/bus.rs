@@ -6,7 +6,6 @@
 use std::fs;
 use std::io::{BufRead as _, BufReader};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex};
 
 use afe_lock_core::{Group, Platform, Tick};
 use afe_lock_desktop::*;
@@ -74,7 +73,7 @@ impl Drop for Folder {
     }
 }
 
-fn service() -> (Folder, Arc<Mutex<Service<Fake>>>) {
+fn service() -> (Folder, Service<Fake>) {
     let folder = Folder(std::env::temp_dir().join(format!("afe-lock-bus-{}", new_id())));
     let tick = Tick {
         utc: 1_800_000_000,
@@ -84,7 +83,7 @@ fn service() -> (Folder, Arc<Mutex<Service<Fake>>>) {
         synced: false,
     };
     let service = Service::open(&folder.0, Fake::default(), tick);
-    (folder, Arc::new(Mutex::new(service)))
+    (folder, service)
 }
 
 fn groups(client: &mut Client) -> Vec<String> {
@@ -111,9 +110,9 @@ fn save(name: &str) -> Request {
 fn test_t_desk_027_a_second_service_ends_and_the_first_keeps_running() {
     let bus = Bus::start();
     let (_first_folder, first) = service();
-    let (_second_folder, second) = service();
-    let _serving = serve(bus.builder(), first).unwrap().unwrap();
-    assert!(serve(bus.builder(), second).unwrap().is_none());
+    let _serving = serve(bus.builder(), || first).unwrap().unwrap();
+    let opened = || -> Service<Fake> { panic!("a second service must not open the data") };
+    assert!(serve(bus.builder(), opened).unwrap().is_none());
 
     let mut client = Client::new(bus.builder()).unwrap();
     client.call(&save("Fun")).unwrap().unwrap();
@@ -127,7 +126,7 @@ fn a_request_and_its_refusal_cross_the_bus_and_silence_means_no_service() {
     assert!(client.call(&Request::State).is_none());
 
     let (_folder, service) = service();
-    let serving = serve(bus.builder(), service).unwrap().unwrap();
+    let serving = serve(bus.builder(), || service).unwrap().unwrap();
     let refused = client.call(&save("")).unwrap().unwrap_err();
     assert_eq!(refused, "Give the group a name");
 

@@ -35,20 +35,30 @@ impl<S: System + Send + 'static> Served<S> {
     }
 }
 
-/// Answers requests for as long as the connection lives; `None` when another service
-/// already does, as there is one for each user.
+/// The service as it is being answered for: for as long as the connection lives.
+pub type Serving<S> = (Connection, Arc<Mutex<Service<S>>>);
+
+/// Answers requests with the service `open` gives. `None` when another service already
+/// does, as there is one for each user: `open` is then not called, so that two never
+/// touch the same data.
 pub fn serve<S: System + Send + 'static>(
     bus: Builder<'_>,
-    service: Arc<Mutex<Service<S>>>,
-) -> zbus::Result<Option<Connection>> {
-    let connection = bus.serve_at(PATH, Served(service))?.build()?;
-    // Asked for once served, so that whoever finds the name gets answers. Not queued:
-    // a second service is to end, not to wait for the first to.
+    open: impl FnOnce() -> Service<S>,
+) -> zbus::Result<Option<Serving<S>>> {
+    let connection = bus.build()?;
+    // Before the name, so that an early request is refused at once instead of lost.
+    connection.object_server();
+    // Not queued: a second service is to end, not to wait for the first to.
     match connection.request_name_with_flags(NAME, RequestNameFlags::DoNotQueue.into()) {
-        Ok(RequestNameReply::PrimaryOwner) => Ok(Some(connection)),
-        Ok(_) | Err(zbus::Error::NameTaken) => Ok(None),
-        Err(error) => Err(error),
+        Ok(RequestNameReply::PrimaryOwner) => {}
+        Ok(_) | Err(zbus::Error::NameTaken) => return Ok(None),
+        Err(error) => return Err(error),
     }
+    let service = Arc::new(Mutex::new(open()));
+    connection
+        .object_server()
+        .at(PATH, Served(service.clone()))?;
+    Ok(Some((connection, service)))
 }
 
 /// The window's end of the bus.

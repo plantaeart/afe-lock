@@ -69,6 +69,8 @@ pub struct Blocked {
     pub name: String,
     pub free_at: Option<i64>,
     pub messages: Vec<String>,
+    /// The lock has a way out, which the window offers.
+    pub unlockable: bool,
 }
 
 /// What the screens have to show after a look.
@@ -331,6 +333,7 @@ impl<S: System> Desk<S> {
                     name: self.name(app),
                     free_at: block.free_at,
                     messages: block.messages,
+                    unlockable: block.unlockable,
                 });
             }
         }

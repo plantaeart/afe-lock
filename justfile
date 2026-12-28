@@ -21,9 +21,16 @@ lint:
 test *args:
     cargo test --workspace --locked {{args}}
 
-# afe-lock itself: `just try --list`, `just try <app id> --minutes 2` (Linux)
-try *args:
-    cargo run --locked -p afe-lock-app -- {{args}}
+# Build afe-lock, then add its background service and menu entry for you (Linux)
+install:
+    cargo build --release --locked -p afe-lock-app
+    # Keeps the libraries it runs with from being cleaned away.
+    -nix develop --profile "${XDG_STATE_HOME:-$HOME/.local/state}/afe-lock-devshell" --command true
+    target/release/afe-lock install
+
+# Remove the service and the menu entry; what you set up is kept
+uninstall:
+    "$HOME/.local/bin/afe-lock" uninstall
 
 # Every screen with made-up data and this computer's apps, to click through
 preview:

@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use afe_lock_app::backend::Remote;
+use afe_lock_app::service::BlockView;
 use afe_lock_core::*;
 use afe_lock_desktop::*;
 use afe_lock_ui::base;
@@ -682,4 +683,38 @@ fn what_is_wrong_on_the_computer_is_said_on_home() {
     ui.pass(1);
     assert!(ui.model().notices[0].contains("Window Calls"));
     assert!(ui.shows("notice-0"));
+}
+
+#[test]
+fn test_t_gui_019_unlock_on_a_block_screen_opens_the_window() {
+    let opened = Rc::new(Cell::new(0));
+    for (unlockable, expected) in [(true, 1), (false, 1)] {
+        let mut cx = TestAppContext::single();
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            base::apply(Look::default(), false, false, cx);
+        });
+        let count = opened.clone();
+        let window = cx.add_window(|window, cx| {
+            let blocked = Blocked {
+                name: "Space Game".into(),
+                free_at: None,
+                messages: Vec::new(),
+                unlockable,
+            };
+            let unlock = move || count.set(count.get() + 1);
+            let view = cx.new(|_| BlockView::new(blocked, unlock));
+            gpui_kit::base::Root::new(view, window, cx)
+        });
+        let mut cx = VisualTestContext::from_window(window.into(), &cx);
+        cx.simulate_resize(size(px(340.), px(520.)));
+        cx.run_until_parked();
+        let button = cx.debug_bounds("blocked-1");
+        assert_eq!(button.is_some(), unlockable, "offered only with a way out");
+        if let Some(button) = button {
+            cx.simulate_click(button.center(), Modifiers::none());
+            cx.run_until_parked();
+        }
+        assert_eq!(opened.get(), expected);
+    }
 }
