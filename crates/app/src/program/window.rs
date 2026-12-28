@@ -8,8 +8,8 @@ use afe_lock_ui::screens::Screens;
 use gpui_kit::assets::AllAssets;
 use gpui_kit::{AppContext as _, Bounds, WindowBounds, px, size};
 
+use super::start_apart;
 use crate::backend::Remote;
-use crate::start_apart;
 
 #[cfg(target_os = "linux")]
 fn client() -> Result<impl Link, String> {

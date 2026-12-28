@@ -8,7 +8,7 @@ refs:
   - docs/plan.md
   - crates/desktop/src/service.rs
   - crates/desktop/src/bus.rs
-  - crates/app/src/service.rs
+  - crates/app/src/program/service.rs
   - crates/desktop/src/install_linux.rs
 related:
   - S-DESK-002

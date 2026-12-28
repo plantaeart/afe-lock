@@ -22,10 +22,10 @@ fi
 # Its daemon would otherwise keep our output open for ever.
 adb start-server >/dev/null 2>&1
 
-# The default Vulkan graphics crash the emulator here.
+# The default graphics crash the emulator here, and without guest Vulkan GPUI cannot draw.
 # shellcheck disable=SC2086 # an empty $window must vanish
 nohup emulator -avd afe-lock $window -no-audio -no-boot-anim -no-snapshot \
-  -gpu swangle_indirect -feature -Vulkan "$@" >"$ANDROID_USER_HOME/emulator.log" 2>&1 &
+  -gpu swangle_indirect "$@" >"$ANDROID_USER_HOME/emulator.log" 2>&1 &
 until [ "$(timeout 3 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
   kill -0 $! 2>/dev/null || { tail "$ANDROID_USER_HOME/emulator.log"; exit 1; }
   sleep 2

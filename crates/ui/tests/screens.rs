@@ -369,3 +369,30 @@ fn test_t_gui_061_a_phone_shows_the_block_screen_and_no_fold_choice() {
     assert!(ui.shows("rule-warning-0-0"), "the Blocking step");
     assert!(!ui.shows("rule-open-0-0"), "no fold on a phone");
 }
+
+#[test]
+fn test_t_gui_062_a_phones_back_goes_back_and_asks_before_losing_changes() {
+    let mut ui = Ui::with(Fake::new(Scenario::Free, Look::default()).phone(&[]));
+    let back = |ui: &mut Ui| {
+        let stayed = ui.cx.update(|window, cx| {
+            ui.screens
+                .update(cx, |screens, cx| screens.back(window, cx))
+        });
+        ui.cx.run_until_parked();
+        stayed
+    };
+    ui.go(Section::Groups);
+    ui.click("new-group");
+    ui.typed("Games");
+    assert!(back(&mut ui));
+    assert!(ui.shows("question-0"), "it asks before the name is lost");
+    assert!(back(&mut ui), "back answers no");
+    assert!(!ui.shows("question-0"));
+    assert_eq!(ui.at(), (Section::Groups, Some(0)));
+    assert!(back(&mut ui));
+    ui.click("question-1");
+    assert_eq!(ui.at(), (Section::Groups, None));
+    assert!(back(&mut ui));
+    assert_eq!(ui.at().0, Section::Home);
+    assert!(!back(&mut ui), "on Home there is only the app to leave");
+}

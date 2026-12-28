@@ -1,0 +1,322 @@
+//! The phone app: the screens in Tauri, the service in the same process, and the calls
+//! to and from Kotlin (S-AND-003 D1).
+
+use std::fs;
+use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::thread;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use afe_lock_app::backend::Remote;
+use afe_lock_app::view::free_words;
+use afe_lock_core::Tick;
+use afe_lock_desktop::{Answer, Entry, Link, Request, Response, Service};
+use afe_lock_ui::base;
+use afe_lock_ui::screens::{Action, Backend, Model, Notice, Permission, Screens, said};
+use gpui_kit::assets::AllAssets;
+use gpui_kit::{AnyWindowHandle, AppContext as _, Entity};
+use jni::JNIEnv;
+use jni::objects::{JObject, JString};
+use jni::sys::jstring;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tauri::Manager as _;
+use tauri::plugin::PluginHandle;
+use tauri_plugin_gpui::{GpuiConfig, GpuiOptions, GpuiWindowExt as _, on_back, set_back_enabled};
+
+use crate::{Phone, Seen, look};
+
+/// The service of this process: the accessibility service and the screens share it.
+static SERVICE: Mutex<Option<Service<Phone>>> = Mutex::new(None);
+/// What the screens show that only the phone knows.
+static SCREEN: Mutex<OnScreen> = Mutex::new(OnScreen {
+    missing: Vec::new(),
+    blocked: None,
+});
+
+struct OnScreen {
+    missing: Vec<Permission>,
+    blocked: Option<Notice>,
+}
+
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Seconds of real time since the phone started, and which start that is.
+#[derive(Clone, Copy, Deserialize)]
+struct Clock {
+    boot: u64,
+    mono: u64,
+}
+
+impl Clock {
+    fn tick(self) -> Tick {
+        Tick {
+            utc: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs().cast_signed()),
+            offset: chrono::Local::now().offset().local_minus_utc(),
+            boot: self.boot,
+            mono: self.mono,
+            synced: false,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct Installed {
+    id: String,
+    name: String,
+    icon: Option<PathBuf>,
+}
+
+/// What Kotlin says.
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+enum Call {
+    /// At start, and when apps or default apps change.
+    Apps {
+        dir: PathBuf,
+        apps: Vec<Installed>,
+        protected: Vec<String>,
+        clock: Clock,
+    },
+    Look {
+        seen: Seen,
+        clock: Clock,
+    },
+    /// The permissions not given, by name.
+    Missing {
+        permissions: Vec<String>,
+    },
+}
+
+const PERMISSIONS: [(Permission, &str); 3] = [
+    (Permission::Accessibility, "accessibility"),
+    (Permission::Battery, "battery"),
+    (Permission::Notifications, "notifications"),
+];
+
+fn answer(call: Call) -> Value {
+    match call {
+        Call::Apps {
+            dir,
+            apps,
+            protected,
+            clock,
+        } => {
+            let apps = apps
+                .into_iter()
+                .map(|a| Entry {
+                    id: a.id,
+                    name: a.name,
+                    wm_class: None,
+                    icon: a.icon,
+                })
+                .collect();
+            let protected = protected.into_iter().collect();
+            let mut service = locked(&SERVICE);
+            match service.as_mut() {
+                Some(service) => service.system_mut().set_apps(apps, protected),
+                None => {
+                    if let Err(error) = fs::create_dir_all(&dir) {
+                        log::error!("no data folder: {error}");
+                    }
+                    let phone = Phone::new(apps, protected);
+                    *service = Some(Service::open(&dir, phone, clock.tick()));
+                }
+            }
+            Value::Null
+        }
+        Call::Look { seen, clock } => {
+            let mut service = locked(&SERVICE);
+            let Some(service) = service.as_mut() else {
+                return Value::Null;
+            };
+            let orders = look(service, seen, clock.tick());
+            if let Some(blocked) = &orders.blocked {
+                locked(&SCREEN).blocked = Some(Notice {
+                    name: blocked.name.clone(),
+                    free: free_words(blocked.free_at),
+                    message: blocked.messages.first().cloned(),
+                    unlockable: blocked.unlockable,
+                });
+            }
+            serde_json::to_value(orders).unwrap_or_default()
+        }
+        Call::Missing { permissions } => {
+            locked(&SCREEN).missing = PERMISSIONS
+                .into_iter()
+                .filter(|(_, name)| permissions.iter().any(|p| p == name))
+                .map(|(permission, _)| permission)
+                .collect();
+            Value::Null
+        }
+    }
+}
+
+/// `Core.call` in Kotlin: a question in JSON, the answer in JSON.
+// A JNI name is the only way in, and needs an unmangled symbol.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_plantaeart_afelock_Core_call(
+    mut env: JNIEnv,
+    _this: JObject,
+    call: JString,
+) -> jstring {
+    let text: String = env.get_string(&call).map(Into::into).unwrap_or_default();
+    // A panic must not cross into Kotlin: it would end the process and its locks.
+    let answered = std::panic::catch_unwind(|| match serde_json::from_str(&text) {
+        Ok(call) => answer(call).to_string(),
+        Err(error) => {
+            log::error!("unknown call: {error}");
+            "null".into()
+        }
+    });
+    env.new_string(answered.unwrap_or_else(|_| "null".into()))
+        .map_or(std::ptr::null_mut(), JString::into_raw)
+}
+
+/// The screens ask the service of this process.
+struct Inside;
+
+impl Link for Inside {
+    fn call(&mut self, request: &Request) -> Option<Answer> {
+        locked(&SERVICE).as_mut().map(|s| s.handle(request.clone()))
+    }
+}
+
+type Native = PluginHandle<tauri::Wry>;
+
+/// Calls Kotlin, off the screens' thread: the call waits for Android's own.
+fn native(app: &tauri::AppHandle, name: &'static str, payload: Value, then: fn(Value) -> Value) {
+    let plugin = app.state::<Native>().inner().clone();
+    thread::spawn(
+        move || match plugin.run_mobile_plugin::<Value>(name, payload) {
+            Ok(answer) => {
+                let told = then(answer);
+                if !told.is_null()
+                    && let Err(error) = plugin.run_mobile_plugin::<Value>("tell", told)
+                {
+                    log::error!("tell: {error}");
+                }
+            }
+            Err(error) => log::error!("{name}: {error}"),
+        },
+    );
+}
+
+/// A backup Kotlin has read: imported, and what came of it to tell the user.
+fn import(answer: Value) -> Value {
+    let Some(backup) = answer.get("content").and_then(Value::as_str) else {
+        return Value::Null;
+    };
+    let text = match Inside.call(&Request::Import(backup.to_owned())) {
+        Some(Ok(Response::Done(text))) => text.unwrap_or_default(),
+        Some(Err(refusal)) => said(refusal),
+        _ => "It could not be read".into(),
+    };
+    json!({ "text": text })
+}
+
+struct Pocket {
+    remote: Remote<Inside>,
+    app: tauri::AppHandle,
+}
+
+impl Backend for Pocket {
+    fn model(&self) -> Model {
+        let mut model = self.remote.model();
+        let screen = locked(&SCREEN);
+        model.missing.clone_from(&screen.missing);
+        model.blocked.clone_from(&screen.blocked);
+        model
+    }
+
+    fn new_id(&mut self, kind: &str) -> String {
+        self.remote.new_id(kind)
+    }
+
+    fn run(&mut self, action: Action) -> Result<Option<String>, String> {
+        match action {
+            Action::Allow(permission) => {
+                let name = PERMISSIONS.iter().find(|p| p.0 == permission);
+                let payload = json!({ "permission": name.map(|p| p.1) });
+                native(&self.app, "allow", payload, |_| Value::Null);
+            }
+            Action::CloseBlock { leave } => {
+                locked(&SCREEN).blocked = None;
+                if leave {
+                    native(&self.app, "leave", Value::Null, |_| Value::Null);
+                }
+            }
+            Action::Export(_) => {
+                let Some(Ok(Response::Done(Some(backup)))) = Inside.call(&Request::Export) else {
+                    return Err("The backup could not be made".into());
+                };
+                let payload = json!({ "content": backup });
+                native(&self.app, "save", payload, |answer| answer);
+            }
+            Action::Import(_) => native(&self.app, "open", Value::Null, import),
+            other => return self.remote.run(other),
+        }
+        Ok(None)
+    }
+
+    fn tick(&mut self) {
+        self.remote.tick();
+    }
+}
+
+/// Android's back goes back in the screens first, then to where the user came from.
+fn back(screens: Entity<Screens<Pocket>>, window: AnyWindowHandle, app: tauri::AppHandle) {
+    set_back_enabled(true);
+    on_back(move |cx| {
+        let stayed = window.update(cx, |_, window, cx| {
+            screens.update(cx, |screens, cx| screens.back(window, cx))
+        });
+        if !stayed.unwrap_or(false) {
+            native(&app, "leave", Value::Null, |_| Value::Null);
+        }
+    });
+}
+
+#[tauri::mobile_entry_point]
+pub fn run() {
+    android_logger::init_once(
+        android_logger::Config::default()
+            .with_max_level(log::LevelFilter::Info)
+            .with_tag("afe-lock"),
+    );
+    let kotlin = tauri::plugin::Builder::<tauri::Wry, ()>::new("lock")
+        .setup(|app, api| {
+            app.manage(api.register_android_plugin("io.github.plantaeart.afelock", "LockPlugin")?);
+            Ok(())
+        })
+        .build();
+    let result = tauri::Builder::default()
+        .plugin(kotlin)
+        .setup(|app| {
+            let config = GpuiConfig::new()
+                .assets(AllAssets)
+                .on_launch(gpui_kit::init);
+            tauri_plugin_gpui::init_with(app, config)?;
+            let window = tauri::WindowBuilder::new(app, "main").build()?;
+            let handle = app.handle().clone();
+            window.attach_gpui_view(GpuiOptions::default(), move |window, cx| {
+                let backend = Pocket {
+                    remote: Remote::new(Inside, || {}),
+                    app: handle.clone(),
+                };
+                let screens = cx.new(|cx| Screens::new(backend, window, cx));
+                back(screens.clone(), window.window_handle(), handle);
+                base::root(screens, window, cx)
+            })?;
+            Ok(())
+        })
+        .run(tauri::generate_context!());
+    if let Err(error) = result {
+        log::error!("run failed: {error}");
+    }
+}

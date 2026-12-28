@@ -21,3 +21,8 @@ expect_used = "deny"
 [profile.dev.package."*"]
 opt-level = 1
 debug = false
+
+# Keeps wgpu from naming its objects for debuggers: the virtual phone's Vulkan driver
+# crashes on it.
+[profile.dev.package.wgpu-types]
+debug-assertions = false

@@ -5,7 +5,8 @@ use std::process::ExitCode;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use crate::{start_apart, view};
+use super::start_apart;
+use crate::view;
 use afe_lock_desktop::*;
 use afe_lock_ui::base::{self, BaseTitleBar, Root, hex, tokens};
 use afe_lock_ui::complex::{ComplexBlockScreen, ComplexLockWarning};

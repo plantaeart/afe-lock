@@ -7,7 +7,7 @@ summary: How a blocked app is quit or minimised, what the user sees, and what is
 refs:
   - docs/plan.md
   - crates/desktop/src/desk.rs
-  - crates/app/src/service.rs
+  - crates/app/src/program/service.rs
 related:
   - S-CORE-007
   - S-SAFE-001

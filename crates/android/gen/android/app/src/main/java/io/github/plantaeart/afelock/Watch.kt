@@ -1,0 +1,186 @@
+package io.github.plantaeart.afelock
+
+import android.accessibilityservice.AccessibilityService
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
+import android.provider.Settings
+import android.telecom.TelecomManager
+import android.util.Log
+import android.view.accessibility.AccessibilityEvent
+import android.view.inputmethod.InputMethodManager
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * Tells Rust what Android sees, once a second and at each new screen, and carries out what it
+ * answers. Started by whichever comes first: the accessibility service or the app.
+ */
+object Watch {
+  private val handler = Handler(Looper.getMainLooper())
+  private lateinit var app: Context
+  private var started = false
+  private var front: String? = null
+  private var leaving: String? = null
+
+  /** The accessibility service while the permission is on. */
+  var service: BlockService? = null
+
+  private val everySecond = object : Runnable {
+    override fun run() {
+      look()
+      handler.postDelayed(this, 1000)
+    }
+  }
+
+  private val changed = object : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) = apps()
+  }
+
+  fun start(context: Context) {
+    if (started) return
+    started = true
+    app = context.applicationContext
+    apps()
+    val filter = IntentFilter().apply {
+      addAction(Intent.ACTION_PACKAGE_ADDED)
+      addAction(Intent.ACTION_PACKAGE_REMOVED)
+      addAction(Intent.ACTION_PACKAGE_CHANGED)
+      addDataScheme("package")
+    }
+    app.registerReceiver(changed, filter)
+    everySecond.run()
+  }
+
+  /** Only screens of apps count: not keyboards, pop-ups or the overlay. */
+  fun seen(event: AccessibilityEvent) {
+    if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+    val name = event.packageName?.toString() ?: return
+    val screen = event.className?.toString() ?: return
+    try {
+      app.packageManager.getActivityInfo(ComponentName(name, screen), 0)
+    } catch (_: PackageManager.NameNotFoundException) {
+      return
+    }
+    front = name
+    look()
+  }
+
+  private fun clock() = JSONObject()
+    .put("boot", Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT, 0))
+    .put("mono", SystemClock.elapsedRealtime() / 1000)
+
+  private fun look() {
+    val power = app.getSystemService(PowerManager::class.java)
+    val keyguard = app.getSystemService(KeyguardManager::class.java)
+    val seen = JSONObject()
+      .put("front", front ?: JSONObject.NULL)
+      .put("screen_off", !power.isInteractive || keyguard.isKeyguardLocked)
+      .put("seeing", service != null)
+    val answer = Core.call(
+      JSONObject().put("op", "look").put("seen", seen).put("clock", clock()).toString()
+    )
+    if (answer == "null") return
+    val orders = JSONObject(answer)
+    service?.warn(orders.optJSONObject("countdown"))
+    if (!orders.isNull("leave")) leave(orders.getString("leave"))
+  }
+
+  private fun leave(name: String) {
+    val service = service ?: return
+    if (leaving == name) return
+    leaving = name
+    Log.i("afe-lock", "leaving $name")
+    // Back returns to the home page the app was opened from; Home would jump to the main one.
+    service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+    handler.postDelayed({
+      val home = front == name
+      if (home) service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+      // Home takes a moment and would cover a block screen started at once.
+      handler.postDelayed({
+        // The block screen is one of the app's own.
+        app.startActivity(
+          Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        leaving = null
+      }, if (home) 700 else 0)
+    }, 600)
+  }
+
+  /** The permissions not given, told to the screens. */
+  fun permissions() {
+    val missing = JSONArray()
+    val own = ComponentName(app, BlockService::class.java).flattenToString()
+    val on = Settings.Secure.getString(
+      app.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+    ).orEmpty()
+    if (on.split(':').none { ComponentName.unflattenFromString(it)?.flattenToString() == own }) {
+      missing.put("accessibility")
+    }
+    val power = app.getSystemService(PowerManager::class.java)
+    if (!power.isIgnoringBatteryOptimizations(app.packageName)) missing.put("battery")
+    if (Build.VERSION.SDK_INT >= 33 &&
+      app.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+      PackageManager.PERMISSION_GRANTED
+    ) {
+      missing.put("notifications")
+    }
+    Core.call(JSONObject().put("op", "missing").put("permissions", missing).toString())
+  }
+
+  private fun launchable(category: String) = app.packageManager.queryIntentActivities(
+    Intent(Intent.ACTION_MAIN).addCategory(category), 0
+  )
+
+  /** The apps of the launcher, and those never to be touched. */
+  private fun apps() {
+    val pm = app.packageManager
+    val icons = File(app.cacheDir, "icons").apply { mkdirs() }
+    val apps = JSONArray()
+    for (info in launchable(Intent.CATEGORY_LAUNCHER).distinctBy { it.activityInfo.packageName }) {
+      val name = info.activityInfo.packageName
+      if (name == app.packageName) continue
+      val icon = File(icons, "$name.png")
+      val updated = pm.getPackageInfo(name, 0).lastUpdateTime
+      if (icon.lastModified() < updated) {
+        val bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+        val drawable = info.loadIcon(pm)
+        drawable.setBounds(0, 0, 96, 96)
+        drawable.draw(Canvas(bitmap))
+        icon.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+      }
+      apps.put(
+        JSONObject().put("id", name).put("name", info.loadLabel(pm).toString())
+          .put("icon", icon.path)
+      )
+    }
+
+    val protected = mutableSetOf(app.packageName)
+    val telecom = app.getSystemService(TelecomManager::class.java)
+    telecom.defaultDialerPackage?.let(protected::add)
+    if (Build.VERSION.SDK_INT >= 29) telecom.systemDialerPackage?.let(protected::add)
+    launchable(Intent.CATEGORY_HOME).forEach { protected.add(it.activityInfo.packageName) }
+    pm.queryIntentActivities(Intent(Settings.ACTION_SETTINGS), 0)
+      .forEach { protected.add(it.activityInfo.packageName) }
+    app.getSystemService(InputMethodManager::class.java).enabledInputMethodList
+      .forEach { protected.add(it.packageName) }
+
+    Core.call(
+      JSONObject().put("op", "apps").put("dir", File(app.filesDir, "data").path)
+        .put("apps", apps).put("protected", JSONArray(protected)).put("clock", clock())
+        .toString()
+    )
+  }
+}

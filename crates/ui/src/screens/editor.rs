@@ -149,6 +149,21 @@ impl<B: Backend> Screens<B> {
         }
     }
 
+    /// The back gesture of a phone: one thing back, as the way back on screen does;
+    /// `false` when there is nothing left but to leave the app.
+    pub fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.question.take().is_some() || self.lock.take().is_some() {
+            cx.notify();
+        } else if self.editor().is_some() {
+            self.cancel(window, cx);
+        } else if self.section != Section::Home {
+            self.go(Section::Home, cx);
+        } else {
+            return false;
+        }
+        true
+    }
+
     pub(super) fn ask_to_discard(&mut self, then: Then, cx: &mut Context<Self>) {
         self.question = Some(Question {
             title: "Discard changes?".into(),
