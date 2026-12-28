@@ -32,13 +32,13 @@ testCode:
       suffix: .rs
       style: name
     GUI:
-      description: afe-lock-ui without a window, palettes, layout tiers, component states and boundaries
-      roots: [crates/ui/tests]
+      description: the screens without a window, palettes, layout tiers, component states and boundaries
+      roots: [crates/ui/tests, crates/app/tests/gui]
       suffix: .rs
       style: name
     DESK:
-      description: the Linux and Windows layer, with fake windows and fake processes
-      roots: [crates/desktop/tests]
+      description: the Linux and Windows layer and the program, with fake windows and fake processes
+      roots: [crates/desktop/tests, crates/app/tests/desk]
       suffix: .rs
       style: name
 

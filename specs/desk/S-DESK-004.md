@@ -2,7 +2,7 @@
 code: S-DESK-004
 title: "Running in the background"
 type: DESK
-status: approved
+status: implemented
 summary: A service starts at login, restarts after a crash and blocks with the window closed.
 refs:
   - docs/plan.md

@@ -14,14 +14,14 @@ The rules are in `specs/spec-template.yaml`; the method is the `afe-spec` skill.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | CORE | 0 | 1 | 6 | 0 | 0 | 7 |
 | SAFE | 0 | 0 | 2 | 0 | 0 | 2 |
-| DESK | 0 | 2 | 2 | 0 | 0 | 4 |
+| DESK | 0 | 0 | 4 | 0 | 0 | 4 |
 | AND | 0 | 0 | 0 | 0 | 0 | 0 |
 | SYNC | 0 | 0 | 0 | 0 | 0 | 0 |
 | HARD | 0 | 0 | 0 | 0 | 0 | 0 |
-| UI | 0 | 5 | 0 | 0 | 0 | 5 |
+| UI | 0 | 2 | 3 | 0 | 0 | 5 |
 | OPS | 0 | 0 | 0 | 0 | 0 | 0 |
 
-Test codes in test names: UNIT 84, GUI 33, DESK 27.
+Test codes in test names: UNIT 84, GUI 53, DESK 33.
 
 ## CORE
 
@@ -54,8 +54,8 @@ Blocking on Linux and Windows.
 | --- | --- | --- | --- |
 | `S-DESK-001` | Seeing apps on Linux | implemented, high | Which apps can be picked, which are open or in front, and what happens without the window extension. |
 | `S-DESK-002` | Closing, folding and warning on Linux | implemented, critical | How a blocked app is quit or minimised, what the user sees, and what is never touched. |
-| `S-DESK-003` | Saving on the computer | approved, critical | Everything set up and every running lock is kept in SQLite and restored at start. |
-| `S-DESK-004` | Running in the background | approved, critical | A service starts at login, restarts after a crash and blocks with the window closed. |
+| `S-DESK-003` | Saving on the computer | implemented, critical | Everything set up and every running lock is kept in SQLite and restored at start. |
+| `S-DESK-004` | Running in the background | implemented, critical | A service starts at login, restarts after a crash and blocks with the window closed. |
 
 ## UI
 
@@ -65,6 +65,6 @@ Screens, palettes, messages, accessibility.
 | --- | --- | --- | --- |
 | `S-UI-001` | Guided profile setup | approved | A step-by-step slider creates a profile and ends on a summary; each part can also be set up on its own. |
 | `S-UI-002` | Look, components and gallery | approved | AFE's themes and colours, base and complex components, and a gallery showing every one in every state. |
-| `S-UI-003` | Home, lock now and unlocking | approved, high | Home shows what is locked and today's time, locks a profile in one press and unlocks by waiting. |
-| `S-UI-004` | Groups and profiles | approved, high | Groups of apps with an icon, made in three steps, and profiles that say how each group locks. |
-| `S-UI-005` | Focus and settings | approved, normal | Start and follow focus sessions; choose the colours; export and import a backup. |
+| `S-UI-003` | Home, lock now and unlocking | implemented, high | Home shows what is locked and today's time, locks a profile in one press and unlocks by waiting. |
+| `S-UI-004` | Groups and profiles | implemented, high | Groups of apps with an icon, made in three steps, and profiles that say how each group locks. |
+| `S-UI-005` | Focus and settings | implemented, normal | Start and follow focus sessions; choose the colours; export and import a backup. |

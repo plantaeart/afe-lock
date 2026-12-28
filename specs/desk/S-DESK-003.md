@@ -2,7 +2,7 @@
 code: S-DESK-003
 title: "Saving on the computer"
 type: DESK
-status: approved
+status: implemented
 summary: Everything set up and every running lock is kept in SQLite and restored at start.
 refs:
   - docs/plan.md
