@@ -36,6 +36,11 @@ testCode:
       roots: [crates/ui/tests, crates/app/tests/gui]
       suffix: .rs
       style: name
+    AND:
+      description: the Android layer, on a fake phone and on an emulator
+      roots: [crates/android/tests]
+      suffix: .rs
+      style: name
     DESK:
       description: the Linux and Windows layer and the program, with fake windows and fake processes
       roots: [crates/desktop/tests, crates/app/tests/desk]

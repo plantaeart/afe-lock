@@ -5,7 +5,7 @@
 Read this first to get the project: one row per spec. Then `spec.ts show <code>` for the full spec of what you touch,
 `spec.ts impact <path>` for the specs covering a file (`specs/TESTS.md` is the map of every test code, to look one up,
 never to read). A status followed by a risk (`implemented, high`) marks a spec whose tests run first. Spec codes are
-`S-<TYPE>-NNN`, test codes `T-<UNIT|GUI|DESK>-NNN` (in the name or title of a test).
+`S-<TYPE>-NNN`, test codes `T-<UNIT|GUI|AND|DESK>-NNN` (in the name or title of a test).
 The rules are in `specs/spec-template.yaml`; the method is the `afe-spec` skill.
 
 ## Summary
@@ -15,13 +15,13 @@ The rules are in `specs/spec-template.yaml`; the method is the `afe-spec` skill.
 | CORE | 0 | 0 | 7 | 0 | 0 | 7 |
 | SAFE | 0 | 0 | 2 | 0 | 0 | 2 |
 | DESK | 0 | 1 | 4 | 0 | 0 | 5 |
-| AND | 0 | 0 | 0 | 0 | 0 | 0 |
+| AND | 1 | 3 | 0 | 0 | 0 | 4 |
 | SYNC | 0 | 0 | 0 | 0 | 0 | 0 |
 | HARD | 0 | 0 | 0 | 0 | 0 | 0 |
 | UI | 0 | 0 | 5 | 0 | 0 | 5 |
 | OPS | 0 | 0 | 0 | 0 | 0 | 0 |
 
-Test codes in test names: UNIT 84, GUI 60, DESK 41.
+Test codes in test names: UNIT 84, GUI 60, AND 0, DESK 41.
 
 ## CORE
 
@@ -57,6 +57,17 @@ Blocking on Linux and Windows.
 | `S-DESK-003` | Saving on the computer | implemented, critical | Everything set up and every running lock is kept in SQLite and restored at start. |
 | `S-DESK-004` | Running in the background | implemented, critical | A service starts at login, restarts after a crash and blocks with the window closed. |
 | `S-DESK-005` | Blocking on Windows | approved, critical | The same lock on Windows - which apps are seen, how they are closed, and how the service runs. |
+
+## AND
+
+Blocking on Android.
+
+| Code | Title | Status | Summary |
+| --- | --- | --- | --- |
+| `S-AND-001` | Seeing apps on Android | approved, high | Which apps can be picked, which one is in front, and what happens without the accessibility permission. |
+| `S-AND-002` | Blocking on Android | approved, critical | How a locked app is left, the block screen and warning, and what is never touched. |
+| `S-AND-003` | Staying on, on Android | approved, critical | Locks go on with the app closed and after a restart; the data is kept; permissions are asked with their reason. |
+| `S-AND-004` | Unlocking with a barcode or an NFC tag on Android | draft, high | How the phone registers a product barcode and an NFC tag, and unlocks with them. |
 
 ## UI
 

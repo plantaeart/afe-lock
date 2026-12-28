@@ -12,7 +12,7 @@
 | Limits | time in front; per device or a budget shared by a group of desktop and mobile apps |
 | Unlock | wait until the end, or delay then confirm; with a phone, the barcode of a real product or an NFC tag it reads; per profile |
 | Unlock effect | until the next lock period, or for X minutes then relock |
-| Already-open apps | per profile, for each of its groups: close (default) or fold (minimise, or cover on a phone), after a warning of 0 to 10 minutes (1 by default) |
+| Already-open apps | per profile, for each of its groups: close (default) or fold (minimise; a phone closes instead), after a warning of 0 to 10 minutes (1 by default) |
 | Strength | Medium or Hard, per profile, on all three platforms |
 | Sync | QR pairing, encrypted peer-to-peer (iroh), no account; profiles and lock state |
 | On a blocked app (Android) | stay on the home page it was opened from: Back, then Home only if the app is still in front |
@@ -38,7 +38,7 @@
 
 ## Platform limits
 
-- Android cannot force-close another app: "close" goes to the home screen, "cover" draws over it. Hard mode uses device admin and guards the app's own settings pages.
+- Android cannot force-close another app: "close" leaves it (Back, then Home), and a phone has no fold. Hard mode uses device admin and guards the app's own settings pages.
 - GNOME/Wayland needs the Window Calls extension to cover, minimise or politely close windows and to count time in front.
 - A shared budget can overshoot while a device is offline; devices sync only when both are online.
 
