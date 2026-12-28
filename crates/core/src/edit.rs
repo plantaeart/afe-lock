@@ -419,6 +419,15 @@ impl Core {
         Ok(())
     }
 
+    pub fn delete_session(&mut self, id: &str) -> Result<(), Refusal> {
+        let now = self.clock.utc;
+        let record = self.data.sessions.get_mut(id).filter(|r| !r.deleted);
+        let record = record.ok_or(Refusal::Unknown)?;
+        record.changed = now;
+        record.deleted = true;
+        Ok(())
+    }
+
     pub fn start_session(&mut self, session: Session, confirmed: bool) -> Result<(), Refusal> {
         self.check_groups(session.groups.iter())?;
         check_session(&session.mode)?;

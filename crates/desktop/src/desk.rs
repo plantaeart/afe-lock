@@ -189,6 +189,31 @@ impl<S: System> Desk<S> {
         Ok(self.core.start_session(session, confirmed)?)
     }
 
+    /// The apps as last seen, each with whether it is open. Reads nothing: for a window
+    /// that asks every second.
+    pub fn listed(&self) -> impl Iterator<Item = (Entry, bool)> {
+        let unlisted = self
+            .open
+            .iter()
+            .filter(|id| !self.entries.iter().any(|e| &e.id == *id))
+            .map(|id| Entry {
+                id: id.clone(),
+                name: id.clone(),
+                wm_class: None,
+                icon: None,
+            });
+        self.entries
+            .iter()
+            .cloned()
+            .chain(unlisted)
+            // Its own warning and block screens are no apps to lock.
+            .filter(|e| !e.id.starts_with("afe-lock"))
+            .map(|e| {
+                let open = self.open.contains(&e.id);
+                (e, open)
+            })
+    }
+
     /// Everything that can be put in a group: the menu, and open windows it lacks.
     pub fn apps(&mut self) -> Vec<Entry> {
         self.entries = self.system.entries();

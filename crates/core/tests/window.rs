@@ -114,3 +114,13 @@ fn a_block_says_whether_there_is_a_way_out() {
     sim.core.lock_now("study", 60, false).unwrap();
     assert!(sim.core.block("game").unwrap().unlockable);
 }
+
+#[test]
+fn a_deleted_focus_is_no_longer_listed() {
+    let mut sim = fun();
+    let deep = session("deep", Mode::POMODORO, &["fun"], None);
+    sim.core.save_session(deep).unwrap();
+    sim.core.delete_session("deep").unwrap();
+    assert_eq!(sim.core.saved_sessions().count(), 0);
+    assert_eq!(sim.core.delete_session("deep"), Err(Refusal::Unknown));
+}

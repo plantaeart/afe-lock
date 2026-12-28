@@ -486,6 +486,12 @@ impl Core {
         })
     }
 
+    /// The time as this device counts it, UTC seconds: ahead of nothing a clock set by
+    /// hand says.
+    pub fn now(&self) -> i64 {
+        self.clock.utc
+    }
+
     pub fn group(&self, id: &str) -> Option<&Record<Group>> {
         self.data.groups.get(id)
     }

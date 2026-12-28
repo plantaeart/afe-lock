@@ -1,0 +1,313 @@
+//! What runs in the background: the desk, what is kept on disk, and the requests of a
+//! window (S-DESK-003, S-DESK-004).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+use afe_lock_core::*;
+use serde::{Deserialize, Serialize};
+
+use crate::desk::{Desk, DeskError, Report, System, config};
+use crate::store::{Store, Trouble};
+
+/// What a window asks. New items come with their id.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub enum Request {
+    State,
+    LockNow {
+        profile: Id,
+        minutes: u32,
+    },
+    /// Starts a wait.
+    Ask {
+        target: Target,
+        emergency: bool,
+    },
+    Confirm {
+        target: Target,
+        until: Until,
+    },
+    SaveGroup(Group),
+    DeleteGroup(Id),
+    SaveProfile(Profile),
+    DeleteProfile(Id),
+    Start(Session),
+    Stop(Id),
+    Save(Session),
+    Forget(Id),
+    /// A choice of the window: colours, mode, how apps are listed.
+    Set {
+        name: String,
+        value: String,
+    },
+    Export,
+    Import(String),
+}
+
+/// What is done, with something to say about it or the backup asked for.
+#[derive(Debug, Serialize, Deserialize)]
+pub enum Response {
+    Done(Option<String>),
+    State(Box<State>),
+}
+
+/// An answer, or why it is refused.
+pub type Answer = Result<Response, String>;
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct SeenApp {
+    pub id: String,
+    pub name: String,
+    pub icon: Option<PathBuf>,
+    pub open: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct SeenProfile {
+    pub profile: Profile,
+    pub status: Status,
+    pub wait: Option<Wait>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct SeenSession {
+    pub session: Session,
+    pub phase: Phase,
+    pub wait: Option<Wait>,
+}
+
+/// Everything a window draws. Times are UTC seconds.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct State {
+    /// The time as the service counts it.
+    pub now: i64,
+    pub apps: Vec<SeenApp>,
+    pub groups: Vec<Group>,
+    pub profiles: Vec<SeenProfile>,
+    /// Groups a running lock holds.
+    pub held: BTreeSet<Id>,
+    pub daily: Vec<DailyTime>,
+    pub saved: Vec<Session>,
+    pub running: Vec<SeenSession>,
+    pub settings: BTreeMap<String, String>,
+    /// What the user has to know, as sentences.
+    pub problems: Vec<String>,
+}
+
+pub struct Service<S: System> {
+    desk: Desk<S>,
+    store: Store,
+    /// The time of the last look.
+    last: Tick,
+    /// What could not be read at start.
+    damaged: Option<String>,
+    unsaved: Option<String>,
+    extension_off: bool,
+}
+
+fn files(paths: &[PathBuf]) -> String {
+    let paths: Vec<String> = paths.iter().map(|p| p.display().to_string()).collect();
+    paths.join(", ")
+}
+
+impl<S: System> Service<S> {
+    /// Restores what `folder` holds before anything is acted on.
+    pub fn open(folder: &Path, system: S, tick: Tick) -> Service<S> {
+        let (store, core, trouble) = Store::open(folder, config("desktop"), tick);
+        let damaged = trouble.map(|trouble| match trouble {
+            Trouble::UsedCopy(kept) => format!(
+                "The saved data was damaged, so its copy was used. Kept: {}",
+                files(&kept)
+            ),
+            Trouble::StartedEmpty(kept) => format!(
+                "The saved data could not be read: nothing is set up. Kept: {}",
+                files(&kept)
+            ),
+        });
+        Service {
+            desk: Desk::new(core, system),
+            store,
+            last: tick,
+            damaged,
+            unsaved: None,
+            extension_off: false,
+        }
+    }
+
+    pub fn system_mut(&mut self) -> &mut S {
+        self.desk.system_mut()
+    }
+
+    pub fn settings(&self) -> &BTreeMap<String, String> {
+        &self.store.settings
+    }
+
+    pub fn dismiss_warning(&mut self) {
+        self.desk.dismiss_warning();
+    }
+
+    /// Once a second: looks, acts and saves.
+    pub fn tick(&mut self, tick: Tick) -> Report {
+        self.last = tick;
+        let report = self.desk.tick(tick);
+        self.extension_off = report.extension_off;
+        let saved = self.store.tick(self.desk.core(), tick);
+        self.remember(saved);
+        report
+    }
+
+    fn remember(&mut self, saved: Result<(), crate::store::StoreError>) {
+        match saved {
+            Ok(()) => self.unsaved = None,
+            Err(error) => {
+                self.unsaved = Some(format!(
+                    "Your data could not be saved ({error}). Locks hold, and it is tried again."
+                ));
+            }
+        }
+    }
+
+    pub fn handle(&mut self, request: Request) -> Answer {
+        let said = |text: &str| Some(text.to_owned());
+        let core = |refusal: Refusal| refusal.to_string();
+        let desk = |error: DeskError| error.to_string();
+        let done = match request {
+            Request::State => return Ok(Response::State(Box::new(self.state()))),
+            Request::Export => return Ok(Response::Done(Some(self.desk.core().export()))),
+            Request::LockNow { profile, minutes } => {
+                // The window has asked about a long lock already.
+                self.desk.lock_now(&profile, minutes, true).map_err(desk)?;
+                None
+            }
+            Request::Ask { target, emergency } => {
+                let asked = self.desk.core_mut().request(&target, emergency);
+                asked.map_err(core)?;
+                None
+            }
+            Request::Confirm { target, until } => {
+                self.desk.core_mut().confirm(&target, until).map_err(core)?;
+                match (target, until) {
+                    (Target::Session(_), _) => said("Stopped"),
+                    (_, Until::NextPeriod) => said("Unlocked until the next lock"),
+                    (_, Until::Minutes) => said("Unlocked for a while"),
+                }
+            }
+            Request::SaveGroup(group) => {
+                if group.name.is_empty() {
+                    return Err("Give the group a name".into());
+                }
+                self.desk.core_mut().save_group(group).map_err(core)?;
+                said("Group saved")
+            }
+            Request::DeleteGroup(id) => {
+                let users: Vec<&str> = self
+                    .desk
+                    .core()
+                    .profiles()
+                    .filter(|p| p.groups.contains_key(&id))
+                    .map(|p| p.name.as_str())
+                    .collect();
+                if !users.is_empty() {
+                    return Err(format!("Used by the profile {}", users.join(", ")));
+                }
+                self.desk.core_mut().delete_group(&id).map_err(core)?;
+                None
+            }
+            Request::SaveProfile(profile) => {
+                self.desk.save_profile(profile).map_err(desk)?;
+                said("Profile saved")
+            }
+            Request::DeleteProfile(id) => {
+                self.desk.core_mut().delete_profile(&id).map_err(core)?;
+                None
+            }
+            Request::Start(session) => {
+                self.desk.start_session(session, true).map_err(desk)?;
+                None
+            }
+            Request::Stop(id) => {
+                self.desk.core_mut().stop_session(&id).map_err(core)?;
+                None
+            }
+            Request::Save(session) => {
+                self.desk.core_mut().save_session(session).map_err(core)?;
+                said("Focus saved")
+            }
+            Request::Forget(id) => {
+                self.desk.core_mut().delete_session(&id).map_err(core)?;
+                None
+            }
+            Request::Set { name, value } => {
+                self.store.settings.insert(name, value);
+                None
+            }
+            Request::Import(backup) => {
+                self.desk.core_mut().import(&backup).map_err(core)?;
+                said("Backup imported")
+            }
+        };
+        // On disk before the window is told it is done.
+        let saved = self.store.keep(self.desk.core(), self.last);
+        self.remember(saved);
+        Ok(Response::Done(match self.unsaved {
+            Some(_) => said("Done, but it could not be saved yet"),
+            None => done,
+        }))
+    }
+
+    fn state(&self) -> State {
+        let core = self.desk.core();
+        let extension_off = self
+            .extension_off
+            .then(|| DeskError::ExtensionOff.to_string());
+        State {
+            now: core.now(),
+            apps: self
+                .desk
+                .listed()
+                .map(|(entry, open)| SeenApp {
+                    id: entry.id,
+                    name: entry.name,
+                    icon: entry.icon,
+                    open,
+                })
+                .collect(),
+            groups: core.groups().cloned().collect(),
+            profiles: core
+                .profiles()
+                .filter_map(|profile| {
+                    Some(SeenProfile {
+                        status: core.status(&profile.id)?,
+                        wait: core.wait(&Target::Profile(profile.id.clone())),
+                        profile: profile.clone(),
+                    })
+                })
+                .collect(),
+            held: core
+                .groups()
+                .filter(|g| core.is_held(&g.id))
+                .map(|g| g.id.clone())
+                .collect(),
+            daily: core.daily(),
+            saved: core.saved_sessions().cloned().collect(),
+            running: core
+                .running_sessions()
+                .filter_map(|session| {
+                    Some(SeenSession {
+                        phase: core.phase(&session.id)?,
+                        wait: core.wait(&Target::Session(session.id.clone())),
+                        session: session.clone(),
+                    })
+                })
+                .collect(),
+            settings: self.store.settings.clone(),
+            problems: self
+                .damaged
+                .iter()
+                .chain(&self.unsaved)
+                .cloned()
+                .chain(extension_off)
+                .collect(),
+        }
+    }
+}
