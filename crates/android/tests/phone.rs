@@ -1,0 +1,284 @@
+//! What the phone reports and is told (S-AND-001 to S-AND-003).
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::fs;
+use std::path::PathBuf;
+
+use afe_lock_android::*;
+use afe_lock_core::*;
+use afe_lock_desktop::*;
+
+const GAME: &str = "com.example.game";
+const CHAT: &str = "com.example.chat";
+const DIALER: &str = "com.example.dialer";
+const SETTINGS: &str = "com.android.settings";
+const ITSELF: &str = "io.github.plantaeart.afelock";
+
+fn at(seconds: u64) -> Tick {
+    Tick {
+        utc: 1_800_000_000 + seconds as i64,
+        offset: 0,
+        boot: 1,
+        mono: 100 + seconds,
+        synced: false,
+    }
+}
+
+fn app(id: &str) -> Entry {
+    Entry {
+        id: id.into(),
+        name: id.rsplit('.').next().unwrap().into(),
+        wm_class: None,
+        icon: None,
+    }
+}
+
+/// A phone with a few apps and a data folder of its own.
+struct Sim {
+    folder: PathBuf,
+    service: Service<Phone>,
+    seen: Seen,
+    seconds: u64,
+}
+
+impl Drop for Sim {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.folder);
+    }
+}
+
+fn phone() -> Phone {
+    Phone::new(
+        [GAME, CHAT, DIALER, SETTINGS, ITSELF].map(app).into(),
+        [DIALER, SETTINGS, ITSELF].map(String::from).into(),
+    )
+}
+
+impl Sim {
+    fn new() -> Sim {
+        let folder = std::env::temp_dir().join(format!("afe-lock-phone-{}", new_id()));
+        let mut sim = Sim {
+            service: Service::open(&folder, phone(), at(0)),
+            folder,
+            seen: Seen {
+                front: None,
+                screen_off: false,
+                seeing: true,
+            },
+            seconds: 0,
+        };
+        sim.look();
+        sim
+    }
+
+    fn look(&mut self) -> Orders {
+        look(&mut self.service, self.seen.clone(), at(self.seconds))
+    }
+
+    /// Lets time pass, one look a second; what was ordered at each.
+    fn pass(&mut self, seconds: u64) -> Vec<Orders> {
+        (0..seconds)
+            .map(|_| {
+                self.seconds += 1;
+                self.look()
+            })
+            .collect()
+    }
+
+    fn front(&mut self, id: &str) -> Orders {
+        self.seen.front = Some(id.into());
+        self.look()
+    }
+
+    fn state(&mut self) -> State {
+        match self.service.handle(Request::State).unwrap() {
+            Response::State(state) => *state,
+            Response::Done(_) => panic!("a state"),
+        }
+    }
+
+    fn ok(&mut self, request: Request) {
+        self.service.handle(request).unwrap();
+    }
+
+    /// A group of these apps in profile `p`, with this rule.
+    fn set_up(&mut self, apps: &[&str], rule: Rule) {
+        self.ok(Request::SaveGroup(Group {
+            id: "fun".into(),
+            name: "Fun".into(),
+            apps: apps
+                .iter()
+                .map(|&id| App {
+                    platform: Platform::Phone,
+                    id: id.into(),
+                })
+                .collect(),
+            ..Group::default()
+        }));
+        self.ok(Request::SaveProfile(Profile {
+            id: "p".into(),
+            name: "Work".into(),
+            message: Some("Back to work".into()),
+            groups: [("fun".into(), rule)].into(),
+            ..Profile::default()
+        }));
+    }
+
+    fn lock(&mut self) {
+        self.ok(Request::LockNow {
+            profile: "p".into(),
+            minutes: 30,
+        });
+    }
+}
+
+fn at_once() -> Rule {
+    Rule {
+        warning_minutes: 0,
+        ..Rule::default()
+    }
+}
+
+fn left(orders: &Orders) -> Option<&str> {
+    orders.leave.as_deref()
+}
+
+#[test]
+fn t_and_001_the_launcher_apps_are_offered() {
+    let mut sim = Sim::new();
+    sim.front("com.android.systemui");
+    let mut offered: Vec<_> = sim.state().apps.into_iter().map(|a| a.id).collect();
+    offered.sort();
+    assert_eq!(offered, [SETTINGS, CHAT, DIALER, GAME, ITSELF]);
+    assert_eq!(sim.state().platform, Platform::Phone);
+}
+
+#[test]
+fn t_and_002_the_app_in_front_is_seen_at_the_next_look() {
+    let mut sim = Sim::new();
+    sim.front(GAME);
+    let open: Vec<_> = sim.state().apps.into_iter().filter(|a| a.open).collect();
+    assert_eq!(open.len(), 1);
+    assert_eq!(open[0].id, GAME);
+}
+
+#[test]
+fn t_and_003_nothing_counts_while_the_screen_is_off() {
+    let mut sim = Sim::new();
+    sim.set_up(
+        &[GAME],
+        Rule {
+            daily_minutes: Some(10),
+            ..Rule::default()
+        },
+    );
+    sim.front(GAME);
+    sim.pass(60);
+    sim.seen.screen_off = true;
+    sim.pass(600);
+    assert_eq!(sim.state().daily[0].left, 9 * 60);
+}
+
+#[test]
+fn t_and_004_without_the_permission_no_lock_starts() {
+    let mut sim = Sim::new();
+    sim.set_up(&[GAME], at_once());
+    sim.seen.seeing = false;
+    sim.pass(1);
+    let refusal = sim
+        .service
+        .handle(Request::LockNow {
+            profile: "p".into(),
+            minutes: 30,
+        })
+        .unwrap_err();
+    assert!(refusal.contains("accessibility"), "{refusal}");
+    assert!(
+        sim.state()
+            .problems
+            .iter()
+            .any(|p| p.contains("accessibility"))
+    );
+}
+
+#[test]
+fn t_and_005_a_locked_app_is_left_and_another_stays() {
+    let mut sim = Sim::new();
+    sim.set_up(&[GAME], at_once());
+    sim.lock();
+    assert_eq!(left(&sim.front(CHAT)), None);
+    assert_eq!(left(&sim.front(GAME)), Some(GAME));
+    assert_eq!(left(&sim.front(CHAT)), None);
+}
+
+#[test]
+fn t_and_006_the_block_screen_names_the_app_the_time_and_the_message() {
+    let mut sim = Sim::new();
+    sim.set_up(&[GAME], at_once());
+    sim.lock();
+    let blocked = sim.front(GAME).blocked.unwrap();
+    assert_eq!(blocked.name, "game");
+    assert_eq!(blocked.free_at, Some(1_800_000_000 + 30 * 60));
+    assert_eq!(blocked.messages, ["Back to work"]);
+}
+
+#[test]
+fn t_and_007_a_countdown_comes_before_the_app_is_left() {
+    let mut sim = Sim::new();
+    sim.set_up(&[GAME], Rule::default());
+    sim.front(GAME);
+    sim.lock();
+    let during = sim.pass(59);
+    assert!(during.iter().all(|o| left(o).is_none()), "left too soon");
+    let countdown = during[0].countdown.as_ref().unwrap();
+    assert_eq!(countdown.name, "game");
+    assert!((58..=60).contains(&countdown.seconds), "{countdown:?}");
+    let after = sim.pass(3);
+    assert!(after.iter().any(|o| left(o) == Some(GAME)));
+    assert!(
+        after.iter().any(|o| o.blocked.is_some()),
+        "no block screen after the warning"
+    );
+}
+
+#[test]
+fn t_and_008_a_fold_group_is_left_like_any_other() {
+    let mut sim = Sim::new();
+    sim.set_up(
+        &[GAME],
+        Rule {
+            on_open: OnOpen::Fold,
+            ..at_once()
+        },
+    );
+    sim.lock();
+    assert_eq!(left(&sim.front(GAME)), Some(GAME));
+}
+
+#[test]
+fn t_and_009_protected_apps_are_never_touched() {
+    let mut sim = Sim::new();
+    sim.set_up(&[GAME, DIALER, SETTINGS, ITSELF], at_once());
+    sim.lock();
+    for id in [DIALER, SETTINGS, ITSELF] {
+        let orders = sim.front(id);
+        assert_eq!(left(&orders), None, "{id}");
+        assert!(orders.blocked.is_none(), "{id}");
+    }
+}
+
+#[test]
+fn t_and_011_a_killed_process_finds_everything_again() {
+    let mut sim = Sim::new();
+    sim.set_up(&[GAME], at_once());
+    sim.lock();
+    sim.pass(5);
+    // Nothing is told to the old service: it is gone, its folder stays.
+    sim.service = Service::open(&sim.folder, phone(), at(6));
+    sim.seconds = 6;
+    assert_eq!(left(&sim.front(GAME)), Some(GAME));
+    let state = sim.state();
+    assert_eq!(state.groups.len(), 1);
+    assert_eq!(state.profiles.len(), 1);
+}

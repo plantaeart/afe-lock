@@ -62,6 +62,10 @@ windows:
     nix develop .#windows --command cargo clippy --workspace --all-targets --locked -- -D warnings
     nix develop .#windows --command cargo test --locked -p afe-lock-core -p afe-lock-desktop
 
+# A virtual phone for the Android tests, kept in target/; `adb emu kill` stops it
+phone *args:
+    nix develop .#emulator --command bash scripts/phone.sh {{args}}
+
 # The spec tool: check, index, show, context, status, next-test...
 spec *args:
     node {{spec_tool}} {{args}}

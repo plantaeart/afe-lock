@@ -2,7 +2,7 @@
 code: S-AND-004
 title: "Unlocking with a barcode or an NFC tag on Android"
 type: AND
-status: draft
+status: approved
 summary: How the phone registers a product barcode and an NFC tag, and unlocks with them.
 refs:
   - docs/plan.md

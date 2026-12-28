@@ -5,6 +5,7 @@ use std::fmt;
 use std::time::Duration;
 
 use afe_lock_core::*;
+use serde::Serialize;
 
 use crate::apps::{
     Entry, NAMED_AFTER_PROGRAM, Process, Scope, Window, app_of, is_launcher, launcher_of,
@@ -37,6 +38,14 @@ pub trait System {
     fn activate(&mut self, window: u32);
     /// Asks a process to end, or with `force` ends it.
     fn end(&mut self, pid: u32, force: bool);
+    /// What the core is told about this device.
+    fn config(&self) -> Config {
+        config("desktop")
+    }
+    /// What to do when nothing can be seen, `windows` giving `None`.
+    fn off_message(&self) -> String {
+        DeskError::ExtensionOff.to_string()
+    }
 }
 
 /// The settings of the core on a desktop: what may never be closed.
@@ -74,14 +83,14 @@ pub fn config(device: &str) -> Config {
 }
 
 /// An app about to be closed or folded.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Countdown {
     pub name: String,
     pub seconds: u64,
 }
 
 /// A locked app that was just opened.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Blocked {
     pub name: String,
     pub free_at: Option<i64>,
@@ -177,8 +186,22 @@ impl<S: System> Desk<S> {
         &mut self.core
     }
 
+    pub fn system(&self) -> &S {
+        &self.system
+    }
+
     pub fn system_mut(&mut self) -> &mut S {
         &mut self.system
+    }
+
+    /// What the block screen says about this app; `None` while no lock holds it.
+    pub fn blocked(&self, app: &str) -> Option<Blocked> {
+        self.core.block(app).map(|block| Blocked {
+            name: self.name(app),
+            free_at: block.free_at,
+            messages: block.messages,
+            unlockable: block.unlockable,
+        })
     }
 
     fn require_windows(&mut self) -> Result<(), DeskError> {
@@ -344,16 +367,11 @@ impl<S: System> Desk<S> {
             }
         }
         self.place_warning(windows.as_deref().unwrap_or_default());
-        for app in blocked.iter().filter(|&&app| !self.open.contains(app)) {
-            if let Some(block) = self.core.block(app) {
-                report.blocked.push(Blocked {
-                    name: self.name(app),
-                    free_at: block.free_at,
-                    messages: block.messages,
-                    unlockable: block.unlockable,
-                });
-            }
-        }
+        report.blocked = blocked
+            .iter()
+            .filter(|&&app| !self.open.contains(app))
+            .filter_map(|app| self.blocked(app))
+            .collect();
         self.open.clone_from(&screen.open);
         self.follow_warning(&mut report);
         report

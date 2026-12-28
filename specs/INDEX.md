@@ -15,7 +15,7 @@ The rules are in `specs/spec-template.yaml`; the method is the `afe-spec` skill.
 | CORE | 0 | 0 | 7 | 0 | 0 | 7 |
 | SAFE | 0 | 0 | 2 | 0 | 0 | 2 |
 | DESK | 0 | 1 | 4 | 0 | 0 | 5 |
-| AND | 1 | 3 | 0 | 0 | 0 | 4 |
+| AND | 0 | 4 | 0 | 0 | 0 | 4 |
 | SYNC | 0 | 0 | 0 | 0 | 0 | 0 |
 | HARD | 0 | 0 | 0 | 0 | 0 | 0 |
 | UI | 0 | 0 | 5 | 0 | 0 | 5 |
@@ -67,7 +67,7 @@ Blocking on Android.
 | `S-AND-001` | Seeing apps on Android | approved, high | Which apps can be picked, which one is in front, and what happens without the accessibility permission. |
 | `S-AND-002` | Blocking on Android | approved, critical | How a locked app is left, the block screen and warning, and what is never touched. |
 | `S-AND-003` | Staying on, on Android | approved, critical | Locks go on with the app closed and after a restart; the data is kept; permissions are asked with their reason. |
-| `S-AND-004` | Unlocking with a barcode or an NFC tag on Android | draft, high | How the phone registers a product barcode and an NFC tag, and unlocks with them. |
+| `S-AND-004` | Unlocking with a barcode or an NFC tag on Android | approved, high | How the phone registers a product barcode and an NFC tag, and unlocks with them. |
 
 ## UI
 

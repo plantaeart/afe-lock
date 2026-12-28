@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use afe_lock_core::*;
 use serde::{Deserialize, Serialize};
 
-use crate::desk::{Desk, DeskError, Report, System, config};
+use crate::desk::{Blocked, Desk, DeskError, Report, System};
 use crate::store::{Store, Trouble};
 
 /// What a window asks. New items come with their id.
@@ -86,6 +86,8 @@ pub struct SeenSession {
 pub struct State {
     /// The time as the service counts it.
     pub now: i64,
+    /// The kind of device the service runs on.
+    pub platform: Platform,
     pub apps: Vec<SeenApp>,
     pub groups: Vec<Group>,
     pub profiles: Vec<SeenProfile>,
@@ -118,7 +120,7 @@ fn files(paths: &[PathBuf]) -> String {
 impl<S: System> Service<S> {
     /// Restores what `folder` holds before anything is acted on.
     pub fn open(folder: &Path, system: S, tick: Tick) -> Service<S> {
-        let (store, core, trouble) = Store::open(folder, config("desktop"), tick);
+        let (store, core, trouble) = Store::open(folder, system.config(), tick);
         let damaged = trouble.map(|trouble| match trouble {
             Trouble::UsedCopy(kept) => format!(
                 "The saved data was damaged, so its copy was used. Kept: {}",
@@ -141,6 +143,11 @@ impl<S: System> Service<S> {
 
     pub fn system_mut(&mut self) -> &mut S {
         self.desk.system_mut()
+    }
+
+    /// What the block screen says about this app; `None` while no lock holds it.
+    pub fn blocked(&self, app: &str) -> Option<Blocked> {
+        self.desk.blocked(app)
     }
 
     pub fn settings(&self) -> &BTreeMap<String, String> {
@@ -175,7 +182,11 @@ impl<S: System> Service<S> {
     pub fn handle(&mut self, request: Request) -> Answer {
         let said = |text: &str| Some(text.to_owned());
         let core = |refusal: Refusal| refusal.to_string();
-        let desk = |error: DeskError| error.to_string();
+        let off = self.desk.system().off_message();
+        let desk = |error: DeskError| match error {
+            DeskError::ExtensionOff => off.clone(),
+            DeskError::Refused(refusal) => refusal.to_string(),
+        };
         let done = match request {
             Request::State => return Ok(Response::State(Box::new(self.state()))),
             Request::Export => return Ok(Response::Done(Some(self.desk.core().export()))),
@@ -262,11 +273,10 @@ impl<S: System> Service<S> {
 
     fn state(&self) -> State {
         let core = self.desk.core();
-        let extension_off = self
-            .extension_off
-            .then(|| DeskError::ExtensionOff.to_string());
+        let extension_off = self.extension_off.then(|| self.desk.system().off_message());
         State {
             now: core.now(),
+            platform: self.desk.system().config().platform,
             apps: self
                 .desk
                 .listed()

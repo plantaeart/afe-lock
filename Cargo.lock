@@ -116,6 +116,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "afe-lock-android"
+version = "0.1.0"
+dependencies = [
+ "afe-lock-core",
+ "afe-lock-desktop",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "afe-lock-app"
 version = "0.1.0"
 dependencies = [

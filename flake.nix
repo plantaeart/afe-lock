@@ -34,6 +34,16 @@
       };
       androidHome = "${android.androidsdk}/libexec/android-sdk";
 
+      # The same with a virtual phone, a few GB: only the emulator shell downloads it.
+      emulated = pkgs.androidenv.composeAndroidPackages {
+        platformVersions = [ "36" ];
+        buildToolsVersions = [ "36.0.0" ];
+        includeEmulator = true;
+        includeSystemImages = true;
+        systemImageTypes = [ "google_apis" ];
+        abiVersions = [ "x86_64" ];
+      };
+
       # Libraries GPUI links to or loads by name while running.
       guiLibs = with pkgs; [ fontconfig freetype libxkbcommon libxcb libx11 wayland vulkan-loader libglvnd ];
 
@@ -69,6 +79,13 @@
           CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER = "x86_64-w64-mingw32-gcc";
           CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER = "wine";
           WINEDEBUG = "-all";
+        };
+
+        # Runs the virtual phone: `just phone`.
+        emulator = pkgs.mkShell {
+          packages = [ emulated.androidsdk pkgs.jdk17 pkgs.just ];
+          ANDROID_HOME = "${emulated.androidsdk}/libexec/android-sdk";
+          JAVA_HOME = "${pkgs.jdk17.home}";
         };
 
         default = pkgs.mkShell {

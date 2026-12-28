@@ -1,0 +1,19 @@
+[package]
+name = "afe-lock-android"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+afe-lock-core = { path = "../core" }
+afe-lock-desktop = { path = "../desktop" }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
