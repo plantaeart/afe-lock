@@ -5,85 +5,88 @@ use gpui_kit::{
     Styled as _, Window, div, px,
 };
 
+use super::motion::BaseLift;
 use super::overlay::BaseTooltip;
-use super::theme::{Paint, Paints, hex, icon, live, paint, tokens};
+use super::theme::{Paint, Paints, greyed, hex, icon, live, paint, tokens};
 use crate::catalogue::State;
-use crate::design::control_height;
+use crate::design::{ButtonKind, Colors, WAY_BACK, control_height};
 
 pub(crate) type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-enum Variant {
-    #[default]
-    Default,
-    Primary,
-    Secondary,
-    Quiet,
-    Danger,
-}
-
-fn paints(variant: Variant, cx: &App) -> Paints {
-    let c = tokens(cx).c;
+/// The colours of a button of one kind, in every state.
+pub fn button_looks(kind: ButtonKind, c: Colors) -> Paints {
     let clear = hex(c.background).opacity(0.);
     let soft_edge = hex(c.border).opacity(0.45);
     let one = |bg, edge, text| Paint { bg, edge, text };
-    let (rest, hover, pressed) = match variant {
-        Variant::Primary => {
+    let (rest, hover, pressed) = match kind {
+        ButtonKind::Primary => {
             let accent = hex(c.accent);
-            let toward = hex(c.background);
-            let shade = |amount| accent.blend(toward.opacity(amount));
+            // Brighter under the pointer: a fainter one would look inactive.
+            let bright = accent.blend(gpui_kit::white().opacity(0.14));
+            let deep = accent.blend(gpui_kit::black().opacity(0.12));
             (
                 one(accent, accent, hex(c.on_accent)),
-                one(shade(0.14), shade(0.14), hex(c.on_accent)),
-                one(shade(0.26), shade(0.26), hex(c.on_accent)),
+                one(bright, bright, hex(c.on_accent)),
+                one(deep, deep, hex(c.on_accent)),
             )
         }
-        Variant::Default => (
+        ButtonKind::Default => (
             one(hex(c.surface), soft_edge, hex(c.text)),
-            one(hex(c.raised), hex(c.border), hex(c.text)),
-            one(hex(c.accent_soft), hex(c.border), hex(c.text)),
+            one(hex(c.raised), hex(c.accent), hex(c.text)),
+            one(hex(c.accent_soft), hex(c.accent), hex(c.text)),
         ),
-        Variant::Secondary => {
+        ButtonKind::Secondary => {
             let raised = hex(c.raised);
             (
                 one(raised, clear, hex(c.text)),
                 one(
                     raised.blend(hex(c.border).opacity(0.3)),
-                    hex(c.border),
+                    hex(c.accent),
                     hex(c.text),
                 ),
                 one(
                     raised.blend(hex(c.border).opacity(0.5)),
-                    hex(c.border),
+                    hex(c.accent),
                     hex(c.text),
                 ),
             )
         }
-        Variant::Quiet => (
+        ButtonKind::Quiet => (
             one(clear, clear, hex(c.muted)),
             one(hex(c.raised), clear, hex(c.text)),
             one(hex(c.accent_soft), clear, hex(c.text)),
         ),
-        Variant::Danger => {
+        ButtonKind::Danger => {
             let danger = hex(c.danger);
             (
                 one(danger.opacity(0.09), danger.opacity(0.3), danger),
-                one(danger.opacity(0.16), danger.opacity(0.6), danger),
-                one(danger.opacity(0.24), danger, danger),
+                one(danger.opacity(0.18), danger, danger),
+                one(danger.opacity(0.26), danger, danger),
             )
         }
     };
+    let quiet = kind == ButtonKind::Quiet;
     Paints {
         rest,
         hover,
         pressed,
+        disabled: if quiet {
+            one(clear, clear, hex(c.muted).opacity(0.5))
+        } else {
+            greyed(c)
+        },
         // On the accent itself the ring must be another colour to show.
-        ring: hex(if variant == Variant::Primary {
+        ring: hex(if kind == ButtonKind::Primary {
             c.text
         } else {
             c.accent
         }),
+        glow: (kind == ButtonKind::Primary).then(|| hex(c.accent).opacity(0.55)),
     }
+}
+
+fn paints(kind: ButtonKind, cx: &App) -> Paints {
+    button_looks(kind, tokens(cx).c)
 }
 
 /// A button with a label.
@@ -91,7 +94,7 @@ fn paints(variant: Variant, cx: &App) -> Paints {
 pub struct BaseButton {
     id: ElementId,
     label: SharedString,
-    variant: Variant,
+    variant: ButtonKind,
     icon: Option<IconName>,
     preview: Option<State>,
     disabled: bool,
@@ -104,7 +107,7 @@ impl BaseButton {
         BaseButton {
             id: id.into(),
             label: label.into(),
-            variant: Variant::Default,
+            variant: ButtonKind::Default,
             icon: None,
             preview: None,
             disabled: false,
@@ -114,22 +117,28 @@ impl BaseButton {
     }
 
     pub fn primary(mut self) -> Self {
-        self.variant = Variant::Primary;
+        self.variant = ButtonKind::Primary;
         self
     }
 
     pub fn secondary(mut self) -> Self {
-        self.variant = Variant::Secondary;
+        self.variant = ButtonKind::Secondary;
         self
     }
 
     pub fn quiet(mut self) -> Self {
-        self.variant = Variant::Quiet;
+        self.variant = ButtonKind::Quiet;
+        self
+    }
+
+    /// Goes back or cancels.
+    pub fn way_back(mut self) -> Self {
+        self.variant = WAY_BACK;
         self
     }
 
     pub fn danger(mut self) -> Self {
-        self.variant = Variant::Danger;
+        self.variant = ButtonKind::Danger;
         self
     }
 
@@ -172,8 +181,10 @@ impl RenderOnce for BaseButton {
         } else {
             self.icon
         };
+        let id = self.id.clone();
         let element = div()
-            .id(self.id)
+            .id(self.id.clone())
+            .debug_selector(move || id.to_string())
             .role(Role::Button)
             .aria_label(self.label.clone())
             .flex()
@@ -195,10 +206,13 @@ impl RenderOnce for BaseButton {
         )
         .children(shown_icon.map(|name| icon(name, 16.)))
         .child(self.label);
-        match self.on_click {
+        let element = match self.on_click {
             Some(handler) if answers => element.on_click(handler),
             _ => element,
-        }
+        };
+        // A previewed button holds still.
+        let still = !answers || self.preview.is_some();
+        BaseLift::new(self.id, element).radius(10.).still(still)
     }
 }
 
@@ -253,7 +267,7 @@ impl BaseIconButton {
 
 impl RenderOnce for BaseIconButton {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let mut shades = paints(Variant::Quiet, cx);
+        let mut shades = paints(ButtonKind::Quiet, cx);
         if self.on {
             // Chosen: tinted and outlined, not told by colour alone.
             let c = tokens(cx).c;
@@ -264,8 +278,10 @@ impl RenderOnce for BaseIconButton {
             };
         }
         let side = px(control_height(tokens(cx).touch));
+        let id = self.id.clone();
         let element = div()
-            .id(self.id)
+            .id(self.id.clone())
+            .debug_selector(move || id.to_string())
             .role(Role::Button)
             .aria_label(self.name.clone())
             .aria_selected(self.on)
@@ -277,14 +293,17 @@ impl RenderOnce for BaseIconButton {
             .rounded(px(10.));
         let element =
             paint(element, shades, self.preview, self.disabled).child(icon(self.icon, 18.));
-        if !live(self.preview, self.disabled) {
-            return element;
-        }
-        let name = self.name;
-        let element = element.tooltip(move |_, cx| BaseTooltip::view(name.clone(), cx));
-        match self.on_click {
-            Some(handler) => element.on_click(handler),
-            None => element,
-        }
+        let still = !live(self.preview, self.disabled) || self.preview.is_some();
+        let element = if live(self.preview, self.disabled) {
+            let name = self.name;
+            let element = element.tooltip(move |_, cx| BaseTooltip::view(name.clone(), cx));
+            match self.on_click {
+                Some(handler) => element.on_click(handler),
+                None => element,
+            }
+        } else {
+            element
+        };
+        BaseLift::new(self.id, element).radius(10.).still(still)
     }
 }

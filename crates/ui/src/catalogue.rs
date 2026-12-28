@@ -43,6 +43,7 @@ pub enum Kind {
     Tooltip,
     Toast,
     ProgressRing,
+    Tile,
     TitleBar,
     SideBar,
     BottomBar,
@@ -59,12 +60,21 @@ pub enum Kind {
     FocusTimer,
     BlockScreen,
     LockWarning,
+    IconPicker,
+    Week,
+    LockHero,
+    StatCard,
+    QuickCard,
+    GroupRow,
+    ProfileCard,
+    RuleRow,
+    FocusCard,
 }
 
 use State::{Disabled, Empty, Error, Focus, Hover, Loading, On, Pressed, Rest};
 
 impl Kind {
-    pub const ALL: [Kind; 27] = [
+    pub const ALL: [Kind; 37] = [
         Kind::Button,
         Kind::IconButton,
         Kind::Switch,
@@ -76,6 +86,7 @@ impl Kind {
         Kind::Tooltip,
         Kind::Toast,
         Kind::ProgressRing,
+        Kind::Tile,
         Kind::TitleBar,
         Kind::SideBar,
         Kind::BottomBar,
@@ -92,6 +103,15 @@ impl Kind {
         Kind::FocusTimer,
         Kind::BlockScreen,
         Kind::LockWarning,
+        Kind::IconPicker,
+        Kind::Week,
+        Kind::LockHero,
+        Kind::StatCard,
+        Kind::QuickCard,
+        Kind::GroupRow,
+        Kind::ProfileCard,
+        Kind::RuleRow,
+        Kind::FocusCard,
     ];
 
     pub fn name(self) -> &'static str {
@@ -107,6 +127,7 @@ impl Kind {
             Kind::Tooltip => "Tooltip",
             Kind::Toast => "Toast",
             Kind::ProgressRing => "ProgressRing",
+            Kind::Tile => "Tile",
             Kind::TitleBar => "TitleBar",
             Kind::SideBar => "SideBar",
             Kind::BottomBar => "BottomBar",
@@ -123,6 +144,15 @@ impl Kind {
             Kind::FocusTimer => "FocusTimer",
             Kind::BlockScreen => "BlockScreen",
             Kind::LockWarning => "LockWarning",
+            Kind::IconPicker => "IconPicker",
+            Kind::Week => "Week",
+            Kind::LockHero => "LockHero",
+            Kind::StatCard => "StatCard",
+            Kind::QuickCard => "QuickCard",
+            Kind::GroupRow => "GroupRow",
+            Kind::ProfileCard => "ProfileCard",
+            Kind::RuleRow => "RuleRow",
+            Kind::FocusCard => "FocusCard",
         }
     }
 
@@ -140,6 +170,7 @@ impl Kind {
                 | Kind::Tooltip
                 | Kind::Toast
                 | Kind::ProgressRing
+                | Kind::Tile
                 | Kind::TitleBar
         )
     }
@@ -157,6 +188,7 @@ impl Kind {
             Kind::Tooltip | Kind::TitleBar | Kind::LockWarning => &[Rest],
             Kind::Toast | Kind::EmptyState => &[Rest, Error],
             Kind::ProgressRing => &[Rest, On, Loading, Empty],
+            Kind::Tile => &[Rest, Hover, Focus, On, Disabled],
             Kind::SideBar | Kind::BottomBar => &[Rest, Hover, Focus],
             Kind::PageHeader => &[Rest, Loading],
             Kind::Section => &[Rest, Empty],
@@ -167,6 +199,15 @@ impl Kind {
             Kind::AppPicker => &[Rest, On, Empty, Loading],
             Kind::IntervalEditor | Kind::UnlockEditor => &[Rest, Error, Disabled],
             Kind::FocusTimer => &[Rest, On, Loading],
+            Kind::IconPicker
+            | Kind::Week
+            | Kind::LockHero
+            | Kind::StatCard
+            | Kind::QuickCard
+            | Kind::GroupRow
+            | Kind::ProfileCard
+            | Kind::RuleRow
+            | Kind::FocusCard => &[Rest],
         }
     }
 }

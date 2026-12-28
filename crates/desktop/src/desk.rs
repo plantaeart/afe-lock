@@ -200,6 +200,7 @@ impl<S: System> Desk<S> {
                     id: id.to_owned(),
                     name: id.to_owned(),
                     wm_class: None,
+                    icon: None,
                 });
             }
         }

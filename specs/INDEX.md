@@ -12,16 +12,16 @@ The rules are in `specs/spec-template.yaml`; the method is the `afe-spec` skill.
 
 | Type | draft | approved | implemented | deprecated | removed | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| CORE | 0 | 0 | 7 | 0 | 0 | 7 |
+| CORE | 0 | 1 | 6 | 0 | 0 | 7 |
 | SAFE | 0 | 0 | 2 | 0 | 0 | 2 |
-| DESK | 0 | 0 | 2 | 0 | 0 | 2 |
+| DESK | 0 | 2 | 2 | 0 | 0 | 4 |
 | AND | 0 | 0 | 0 | 0 | 0 | 0 |
 | SYNC | 0 | 0 | 0 | 0 | 0 | 0 |
 | HARD | 0 | 0 | 0 | 0 | 0 | 0 |
-| UI | 0 | 1 | 1 | 0 | 0 | 2 |
+| UI | 0 | 5 | 0 | 0 | 0 | 5 |
 | OPS | 0 | 0 | 0 | 0 | 0 | 0 |
 
-Test codes in test names: UNIT 73, GUI 11, DESK 16.
+Test codes in test names: UNIT 83, GUI 18, DESK 17.
 
 ## CORE
 
@@ -29,13 +29,13 @@ Profiles, schedules, locks, limits and unlock rules.
 
 | Code | Title | Status | Summary |
 | --- | --- | --- | --- |
-| `S-CORE-001` | Profiles and groups | implemented | Groups of desktop and phone apps stand on their own; profiles use them and say how they lock and unlock. |
-| `S-CORE-002` | When apps are locked | implemented | Interval, one-off interval, lock now and daily group time. |
+| `S-CORE-001` | Profiles and groups | implemented | Groups are sets of apps with an icon; profiles use them and say how each one locks and how to unlock. |
+| `S-CORE-002` | When apps are locked | implemented | Interval, one-off interval, lock now and daily time for a group or an app. |
 | `S-CORE-003` | Unlocking | implemented | Unlock methods, emergency unlock, and unlocking until the next lock or for some minutes. |
 | `S-CORE-004` | Changes while a profile is locked | implemented | A locked profile can only be made stricter; its unlock settings are frozen. |
-| `S-CORE-005` | Focus sessions | implemented, high | Timer, Pomodoro and stopwatch sessions that block chosen groups on this device, the other one or both. |
+| `S-CORE-005` | Focus sessions | approved, high | Timer, Pomodoro and stopwatch sessions that block chosen groups on this device, the other one or both. |
 | `S-CORE-006` | Backup file | implemented, critical | Export everything to one file and restore it, without lifting a lock or revealing unlock codes. |
-| `S-CORE-007` | Open apps: warning, close or fold | implemented, high | Each group says whether a blocked app is closed or folded away, and how long it is warned first. |
+| `S-CORE-007` | Open apps: warning, close or fold | implemented, high | A profile says, group by group, whether a blocked app is closed or folded away and how long it is warned first. |
 
 ## SAFE
 
@@ -54,6 +54,8 @@ Blocking on Linux and Windows.
 | --- | --- | --- | --- |
 | `S-DESK-001` | Seeing apps on Linux | implemented, high | Which apps can be picked, which are open or in front, and what happens without the window extension. |
 | `S-DESK-002` | Closing, folding and warning on Linux | implemented, critical | How a blocked app is quit or minimised, what the user sees, and what is never touched. |
+| `S-DESK-003` | Saving on the computer | approved, critical | Everything set up and every running lock is kept in SQLite and restored at start. |
+| `S-DESK-004` | Running in the background | approved, critical | A service starts at login, restarts after a crash and blocks with the window closed. |
 
 ## UI
 
@@ -62,4 +64,7 @@ Screens, palettes, messages, accessibility.
 | Code | Title | Status | Summary |
 | --- | --- | --- | --- |
 | `S-UI-001` | Guided profile setup | approved | A step-by-step slider creates a profile and ends on a summary; each part can also be set up on its own. |
-| `S-UI-002` | Look, components and gallery | implemented | AFE palettes in light and dark, base and complex components, and a gallery showing every one in every state. |
+| `S-UI-002` | Look, components and gallery | approved | AFE's themes and colours, base and complex components, and a gallery showing every one in every state. |
+| `S-UI-003` | Home, lock now and unlocking | approved, high | Home shows what is locked and today's time, locks a profile in one press and unlocks by waiting. |
+| `S-UI-004` | Groups and profiles | approved, high | Groups of apps with an icon, made in three steps, and profiles that say how each group locks. |
+| `S-UI-005` | Focus and settings | approved, normal | Start and follow focus sessions; choose the colours; export and import a backup. |

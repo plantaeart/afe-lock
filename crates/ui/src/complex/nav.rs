@@ -230,7 +230,7 @@ impl RenderOnce for ComplexBottomBar {
             .flex()
             .gap_1()
             .p_2()
-            .w(px(390.))
+            .w_full()
             .rounded(px(16.))
             .bg(hex(c.surface))
             .children(items)

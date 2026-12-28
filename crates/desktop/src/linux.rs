@@ -1,9 +1,9 @@
 //! GNOME on Wayland: windows through the Window Calls extension, apps through systemd groups.
 
-use std::collections::{BTreeSet, HashMap};
-use std::path::{Path, PathBuf};
+use std::collections::HashMap;
+use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
-use std::{env, fs, process};
+use std::{fs, process};
 
 use afe_lock_core::Tick;
 use rustix::process::{Pid, Signal, getuid, kill_process};
@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use zbus::blocking::Connection;
 use zbus::zvariant::{DynamicType, OwnedValue};
 
-use crate::apps::{Entry, NAMED_AFTER_PROGRAM, Process, Scope, Window};
+use crate::apps::{Entry, NAMED_AFTER_PROGRAM, Process, Scope, Window, menu_folders};
 use crate::desk::System;
 
 /// Space left beside and above a cornered window; the upper one clears a top bar.
@@ -81,6 +81,23 @@ fn screen_at((_, monitors, placed, layout): &State, x: i32, y: i32) -> Option<(i
             let holds = (left..left + size(w)).contains(&x) && (top..top + size(h)).contains(&y);
             holds.then_some((left, size(w), top))
         })
+}
+
+/// Whether the desktop asks for less movement: GNOME's "Animations" switch is off.
+pub fn reduced_motion() -> bool {
+    let animations = || -> zbus::Result<bool> {
+        let reply = Connection::session()?.call_method(
+            Some("org.freedesktop.portal.Desktop"),
+            "/org/freedesktop/portal/desktop",
+            Some("org.freedesktop.portal.Settings"),
+            "ReadOne",
+            &("org.gnome.desktop.interface", "enable-animations"),
+        )?;
+        let value: OwnedValue = reply.body().deserialize()?;
+        Ok(bool::try_from(value)?)
+    };
+    // A desktop that does not say keeps its animations.
+    matches!(animations(), Ok(false))
 }
 
 impl Linux {
@@ -198,38 +215,9 @@ fn groups_in(folder: &Path, found: &mut Vec<Scope>) {
     }
 }
 
-fn data_folders() -> Vec<PathBuf> {
-    let home = env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .or_else(|| env::var_os("HOME").map(|h| Path::new(&h).join(".local/share")));
-    let shared = env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
-    home.into_iter().chain(env::split_paths(&shared)).collect()
-}
-
 impl System for Linux {
     fn entries(&mut self) -> Vec<Entry> {
-        let mut seen = BTreeSet::new();
-        let mut entries = Vec::new();
-        for folder in data_folders() {
-            let files = fs::read_dir(folder.join("applications"));
-            for file in files.into_iter().flatten().flatten() {
-                let path = file.path();
-                if path.extension().is_none_or(|e| e != "desktop") {
-                    continue;
-                }
-                let Some(id) = path.file_stem().and_then(|s| s.to_str()) else {
-                    continue;
-                };
-                // The first folder wins, also when it hides the entry.
-                if seen.insert(id.to_owned())
-                    && let Ok(text) = fs::read_to_string(&path)
-                    && let Some(entry) = Entry::parse(id, &text)
-                {
-                    entries.push(entry);
-                }
-            }
-        }
-        entries
+        Entry::read(&menu_folders())
     }
 
     fn windows(&mut self) -> Option<Vec<Window>> {

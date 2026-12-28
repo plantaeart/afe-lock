@@ -2,12 +2,15 @@
 
 use chrono::{Datelike, NaiveDateTime, TimeDelta};
 
-use crate::core::{Core, Moment, Running, Window, finished};
+use crate::core::{Core, Moment, Running, Timed, Window, finished};
 use crate::model::*;
 
-/// One lock of a profile: on all its groups, or on the one whose time is used up.
+/// Seconds an open app is warned by a focus session.
+pub(crate) const SESSION_WARNING: u64 = 60;
+
+/// One lock of a profile: on all its groups, or on what has its daily time used up.
 pub(crate) struct Hold<'a> {
-    pub group: Option<&'a Id>,
+    pub timed: Option<Timed<'a>>,
     pub until: i64,
 }
 
@@ -139,13 +142,13 @@ impl Core {
         let mut holds: Vec<Hold> = self
             .intervals(profile, at)
             .into_iter()
-            .map(|(_, until)| Hold { group: None, until })
+            .map(|(_, until)| Hold { timed: None, until })
             .collect();
         if let Some(&end) = self.live.lock_now.get(&profile.id)
             && at.run < end
         {
             holds.push(Hold {
-                group: None,
+                timed: None,
                 until: at.utc.saturating_add_unsigned(end - at.run),
             });
         }
@@ -157,23 +160,25 @@ impl Core {
                 .and_time(Default::default()),
         );
         let opened = self.live.opened_time.get(&profile.id);
-        for id in &profile.groups {
-            let Some(group) = self.live_group(id) else {
-                continue;
-            };
-            let Some(limit) = group.daily_minutes else {
+        for (timed, rule, _) in self.data.times(profile) {
+            let Some(limit) = self.data.daily_limit(timed) else {
                 continue;
             };
             // For the warning: the app in front goes on using today's time.
-            let soon = at.ahead <= u64::from(group.warning_minutes) * 60
+            let soon = at.ahead <= u64::from(rule.warning_minutes) * 60
                 && today == self.moment(0).local.date();
-            let in_front = soon && self.live.front.iter().any(|app| self.contains(id, app));
+            let in_front = soon
+                && self.live.front.iter().any(|app| match timed {
+                    Timed::Group(id) => self.contains(id, app),
+                    Timed::App(own) => self.is_here(own, app),
+                });
             let extra = if in_front { at.ahead } else { 0 };
-            if self.used(id, at) + extra >= u64::from(limit) * 60
-                && opened.and_then(|o| o.get(id)) != Some(&today)
+            let key = timed.key();
+            if self.used(&key, at) + extra >= u64::from(limit) * 60
+                && opened.and_then(|o| o.get(key.as_ref())) != Some(&today)
             {
                 holds.push(Hold {
-                    group: Some(id),
+                    timed: Some(timed),
                     until: midnight,
                 });
             }
@@ -182,23 +187,25 @@ impl Core {
     }
 
     pub(crate) fn contains(&self, group: &str, app: &str) -> bool {
-        self.live_group(group).is_some_and(|g| {
-            g.apps
-                .iter()
-                .any(|a| a.platform == self.config.platform && a.id == app)
-        })
+        self.live_group(group)
+            .is_some_and(|g| g.apps.iter().any(|a| self.is_here(a, app)))
     }
 
-    /// How those of `groups` that hold the app deal with it: close before fold, shortest warning.
+    /// Whether `own` is the app `id` of this device.
+    fn is_here(&self, own: &App, id: &str) -> bool {
+        own.platform == self.config.platform && own.id == id
+    }
+
+    /// How those of `rules` whose group holds the app deal with it: close before fold,
+    /// shortest warning.
     fn handling<'a>(
         &self,
-        groups: impl Iterator<Item = &'a Id>,
+        rules: impl Iterator<Item = (&'a Id, &'a Rule)>,
         app: &str,
     ) -> Option<(OnOpen, u64)> {
-        groups
-            .filter(|id| self.contains(id, app))
-            .filter_map(|id| self.live_group(id))
-            .map(|g| (g.on_open, u64::from(g.warning_minutes) * 60))
+        rules
+            .filter(|(group, _)| self.contains(group, app))
+            .map(|(_, r)| (r.on_open, u64::from(r.warning_minutes) * 60))
             .reduce(|a, b| (strictest(a.0, b.0), a.1.min(b.1)))
     }
 
@@ -231,11 +238,15 @@ impl Core {
             let pause = self.live.pause.get(&profile.id).filter(|p| at.run < p.end);
             for hold in self.holds(profile, at) {
                 let kept = pause.is_none_or(|p| {
-                    hold.group.is_some() && profile.unlock.used_time_final && !p.emergency
+                    hold.timed.is_some() && profile.unlock.used_time_final && !p.emergency
                 });
-                let handling = match hold.group {
-                    Some(group) => self.handling(std::iter::once(group), app),
-                    None => self.handling(profile.groups.iter(), app),
+                let handling = match hold.timed {
+                    Some(Timed::Group(group)) => {
+                        self.handling(profile.groups.get_key_value(group).into_iter(), app)
+                    }
+                    // An app's own time holds that app alone.
+                    Some(Timed::App(own)) if !self.is_here(own, app) => None,
+                    _ => self.handling(profile.groups.iter(), app),
                 };
                 if let Some((on_open, warning)) = handling.filter(|_| kept) {
                     blockers.push(Blocker {
@@ -251,14 +262,14 @@ impl Core {
             if !self.applies_here(running) {
                 continue;
             }
-            let Some((on_open, warning)) = self.handling(running.session.groups.iter(), app) else {
+            if !running.session.groups.iter().any(|g| self.contains(g, app)) {
                 continue;
-            };
+            }
             if let Some(left) = work_left(&running.session.mode, at.run - running.started) {
                 blockers.push(Blocker {
                     until: left.map(|seconds| at.utc.saturating_add_unsigned(seconds)),
-                    on_open,
-                    warning,
+                    on_open: running.session.on_open,
+                    warning: SESSION_WARNING,
                     message: None,
                 });
             }

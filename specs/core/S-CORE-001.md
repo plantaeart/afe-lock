@@ -3,7 +3,7 @@ code: S-CORE-001
 title: "Profiles and groups"
 type: CORE
 status: implemented
-summary: Groups of desktop and phone apps stand on their own; profiles use them and say how they lock and unlock.
+summary: Groups are sets of apps with an icon; profiles use them and say how each one locks and how to unlock.
 refs:
   - docs/plan.md
   - crates/core/src/model.rs
@@ -20,6 +20,7 @@ tests:
   - T-UNIT-042
   - T-UNIT-043
   - T-UNIT-064
+  - T-UNIT-081
 ---
 
 ## Intent
@@ -28,8 +29,8 @@ The user sorts distracting apps once, then reuses that sorting to lock them.
 
 ## Rules
 
-- R1 When a profile is saved, the system shall keep its name, the groups it uses, its lock methods and its unlock settings.
-- R2 When a group is saved, the system shall keep its name, its apps (desktop, phone or both) and its daily time if it has one.
+- R1 When a profile is saved, the system shall keep its name, its icon, its unlock settings and, for each group it uses, how that group locks: close or fold, warning, daily time and any daily time of its own for an app of the group.
+- R2 When a group is saved, the system shall keep its name, its icon (one of 20) and its apps (desktop, phone or both).
 - R3 If a profile has no group, or a group has no app, the system shall refuse to save it.
 - R4 When an app is in several groups or profiles, the system shall block it while any one of them locks it.
 - R5 When a device applies a profile, the system shall block only the apps listed for that device and keep the others unchanged.
@@ -40,22 +41,23 @@ The user sorts distracting apps once, then reuses that sorting to lock them.
 
 ## Invariants
 
-- I1 A group has one daily time, counted once, however many profiles use it.
+- I1 Time spent on a group is counted once a day, however many profiles use it.
 
 ## Acceptance
 
-- A1 (R1, R2) Given a profile with two groups, one holding a desktop app and a phone app, when it is saved and read back, then names, apps, daily time and settings are the same. [T-UNIT-001]
+- A1 (R1, R2) Given a profile with two groups, one holding a desktop app and a phone app, when both are saved and read back, then names, icons, apps and how each group locks are the same. [T-UNIT-001]
 - A2 (R3, I1) Given a profile with no group, or a group with no app, when it is saved, then it is refused and nothing changes. [T-UNIT-002]
 - A3 (R4) Given an app in two profiles of which one is locked, when it is opened, then it is blocked. [T-UNIT-003]
 - A4 (R5) Given a group with a desktop app and a phone app, when the desktop applies it, then only the desktop app is blocked and the phone app is still listed. [T-UNIT-004]
 - A5 (R6) Given a saved group, when it is deleted, then it keeps its id, has a newer change time and is marked deleted. [T-UNIT-005]
-- A6 (R7, I1) Given a group in no profile whose time is used up, then its apps open; put in two profiles, it has one daily time. [T-UNIT-042]
+- A6 (R7, I1) Given a group in no profile, then its apps open however long they were used; put in two profiles, its time is counted once. [T-UNIT-042]
 - A7 (R8) Given a group used by a profile, when it is deleted, then it is refused and the profile is unchanged. [T-UNIT-043]
 - A8 (R9) Given a profile with a message, when one of its apps is blocked, then the message comes with the block; without a message none does. [T-UNIT-064]
+- A9 (R2) Given a group with an icon outside the 20, when saved, then it is refused; one of them is kept. [T-UNIT-081]
 
 ## Decisions
 
-- D1 Groups are a shared library: a profile uses one or more, a group may serve several profiles or none. The daily time is the group's, the unlock settings are the profile's.
+- D1 A group is only a set of apps to reuse; everything about blocking belongs to the profile that uses it.
 - D2 A profile's message can be changed at any time, locked or not: it neither tightens nor loosens a lock.
 
 ## Out of scope

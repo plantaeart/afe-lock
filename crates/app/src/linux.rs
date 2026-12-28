@@ -1,6 +1,6 @@
 //! The command line, and the two windows a lock shows: the warning and the block screen.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::process::ExitCode;
 
 use afe_lock_core::{App as LockedApp, *};
@@ -99,14 +99,19 @@ fn start(desk: &mut Desk<Linux>, trial: &Trial) -> Result<(), DeskError> {
                 id: id.clone(),
             })
             .collect(),
-        on_open: trial.on_open,
-        warning_minutes: trial.warning,
         ..Group::default()
     })?;
     desk.save_profile(Profile {
         id: "try".into(),
         name: "try".into(),
-        groups: BTreeSet::from(["try".to_owned()]),
+        groups: BTreeMap::from([(
+            "try".to_owned(),
+            Rule {
+                on_open: trial.on_open,
+                warning_minutes: trial.warning,
+                ..Rule::default()
+            },
+        )]),
         message: Some("This is a try of afe-lock.".into()),
         ..Profile::default()
     })?;
@@ -238,6 +243,7 @@ fn show(mut desk: Desk<Linux>, apps: Vec<String>) {
         .with_quit_mode(QuitMode::Explicit)
         .run(move |cx| {
             gpui_kit::init(cx);
+            cx.set_reduce_motion(reduced_motion());
             let mut dark = is_dark(cx);
             base::apply(Look::default(), false, dark, cx);
             cx.spawn(async move |cx| {

@@ -3,18 +3,19 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{Theme, ThemeMode};
 use gpui_kit::{
-    App, Div, FontWeight, Global, Hsla, InteractiveElement as _, ParentElement as _, SharedString,
-    Stateful, StatefulInteractiveElement as _, Styled as _, div, px, rgb,
+    App, BoxShadow, Div, FontWeight, Global, Hsla, InteractiveElement as _, ParentElement as _,
+    SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, div, point, px, rgb,
 };
 
 use crate::catalogue::State;
-use crate::design::{Colors, Look, colors, is_dark};
+use crate::design::{Colors, Hue, Look, colors, glyph, is_dark};
 
 /// What a component needs to draw itself.
 #[derive(Clone, Copy)]
 pub struct Tokens {
     pub c: Colors,
     pub touch: bool,
+    pub dark: bool,
 }
 
 impl Global for Tokens {}
@@ -30,8 +31,9 @@ pub fn tokens(cx: &App) -> Tokens {
 /// Shows a look now, in every window.
 pub fn apply(look: Look, touch: bool, system_dark: bool, cx: &mut App) {
     let c = colors(look, system_dark);
-    cx.set_global(Tokens { c, touch });
-    let mode = if is_dark(look.mode, system_dark) {
+    let dark = is_dark(look.mode, system_dark);
+    cx.set_global(Tokens { c, touch, dark });
+    let mode = if dark {
         ThemeMode::Dark
     } else {
         ThemeMode::Light
@@ -84,20 +86,63 @@ pub fn icon(name: IconName, size: f32) -> Div {
     div().flex_none().text_size(px(size)).child(name)
 }
 
-#[derive(Clone, Copy)]
-pub(crate) struct Paint {
+/// The colour of an icon of AFE's extra ones, in the current mode.
+pub fn hue(hue: Hue, cx: &App) -> Hsla {
+    hex(hue.color(tokens(cx).dark))
+}
+
+/// A group's or profile's icon: its glyph on a soft square of its colour.
+pub fn icon_tile(name: &str, size: f32, cx: &App) -> Div {
+    let (glyph, shade) = glyph(name);
+    let color = hue(shade, cx);
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(px(size))
+        .rounded(px(size * 0.28))
+        .bg(color.opacity(0.18))
+        .text_color(color)
+        .child(icon(glyph, size * 0.55))
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Paint {
     pub bg: Hsla,
     pub edge: Hsla,
     pub text: Hsla,
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct Paints {
+pub struct Paints {
     pub rest: Paint,
     pub hover: Paint,
     pub pressed: Paint,
+    pub disabled: Paint,
     /// The edge of a focused control.
     pub ring: Hsla,
+    /// The light under a hovered control that should stand out most.
+    pub glow: Option<Hsla>,
+}
+
+/// An inactive control: grey, whatever it was.
+pub(crate) fn greyed(c: Colors) -> Paint {
+    Paint {
+        bg: hex(c.raised),
+        edge: hex(c.raised),
+        text: hex(c.muted),
+    }
+}
+
+fn lift(glow: Hsla) -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        color: glow,
+        offset: point(px(0.), px(3.)),
+        blur_radius: px(14.),
+        spread_radius: px(0.),
+        inset: false,
+    }]
 }
 
 /// Whether a control in this preview answers to the user.
@@ -116,10 +161,16 @@ pub(crate) fn paint(
         |element: Stateful<Div>, p: Paint| element.bg(p.bg).border_color(p.edge).text_color(p.text);
     let element = element.border_2();
     if !live(preview, disabled) {
-        return set(element, paints.rest).opacity(0.45);
+        return set(element, paints.disabled);
     }
     match preview {
-        Some(State::Hover) => set(element, paints.hover),
+        Some(State::Hover) => {
+            let held = set(element, paints.hover);
+            match paints.glow {
+                Some(glow) => held.shadow(lift(glow)),
+                None => held,
+            }
+        }
         Some(State::Pressed) => set(element, paints.pressed),
         Some(State::Focus) => set(element, paints.rest).border_color(paints.ring),
         _ => {
@@ -128,14 +179,21 @@ pub(crate) fn paint(
                 hover,
                 pressed,
                 ring,
+                glow,
+                ..
             } = paints;
             set(element, rest)
                 .tab_index(0)
                 .cursor_pointer()
                 .hover(move |s| {
-                    s.bg(hover.bg)
+                    let s = s
+                        .bg(hover.bg)
                         .border_color(hover.edge)
-                        .text_color(hover.text)
+                        .text_color(hover.text);
+                    match glow {
+                        Some(glow) => s.shadow(lift(glow)),
+                        None => s,
+                    }
                 })
                 .active(move |s| s.bg(pressed.bg).border_color(pressed.edge))
                 .focus_visible(move |s| s.border_color(ring))

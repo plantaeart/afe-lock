@@ -2,7 +2,7 @@
 
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used)]
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use afe_lock_core::*;
 use chrono::{NaiveDateTime, NaiveTime, Weekday};
@@ -90,10 +90,22 @@ impl Sim {
     }
 
     /// A group of desktop apps, saved.
-    pub fn group(&mut self, id: &str, apps: &[&str], daily_minutes: Option<u32>) {
-        self.core
-            .save_group(group(id, apps, daily_minutes))
-            .unwrap();
+    pub fn group(&mut self, id: &str, apps: &[&str]) {
+        self.core.save_group(group(id, apps)).unwrap();
+    }
+
+    /// Gives a group a daily time in a saved profile.
+    pub fn limit(&mut self, profile: &str, group: &str, minutes: u32) {
+        let mut changed = self.core.profile(profile).unwrap().value.clone();
+        daily(&mut changed, group, minutes);
+        self.core.save_profile(changed).unwrap();
+    }
+
+    /// Gives an app of a group a daily time of its own in a saved profile.
+    pub fn app_limit(&mut self, profile: &str, group: &str, id: &str, minutes: u32) {
+        let mut changed = self.core.profile(profile).unwrap().value.clone();
+        app_daily(&mut changed, group, id, minutes);
+        self.core.save_profile(changed).unwrap();
     }
 
     /// A profile on those groups, with the wait method (1 minute) and 15 minute unlocks.
@@ -124,18 +136,35 @@ pub fn phone_app(id: &str) -> App {
     }
 }
 
-pub fn group(id: &str, apps: &[&str], daily_minutes: Option<u32>) -> Group {
+pub fn group(id: &str, apps: &[&str]) -> Group {
     Group {
         id: id.into(),
         name: id.into(),
         apps: apps.iter().map(|a| app(a)).collect(),
-        daily_minutes,
         ..Group::default()
     }
 }
 
 pub fn ids(ids: &[&str]) -> BTreeSet<String> {
     ids.iter().map(|s| s.to_string()).collect()
+}
+
+/// Groups a profile locks in the default way.
+pub fn rules(groups: &[&str]) -> BTreeMap<String, Rule> {
+    groups
+        .iter()
+        .map(|g| (g.to_string(), Rule::default()))
+        .collect()
+}
+
+pub fn daily(profile: &mut Profile, group: &str, minutes: u32) {
+    profile.groups.get_mut(group).unwrap().daily_minutes = Some(minutes);
+}
+
+/// A daily time of its own for a desktop app of a group.
+pub fn app_daily(profile: &mut Profile, group: &str, id: &str, minutes: u32) {
+    let rule = profile.groups.get_mut(group).unwrap();
+    rule.app_minutes.insert(app(id), minutes);
 }
 
 pub fn gate(methods: &[Method], wait_minutes: u32) -> Gate {
@@ -150,7 +179,7 @@ pub fn profile(id: &str, groups: &[&str]) -> Profile {
     Profile {
         id: id.into(),
         name: id.into(),
-        groups: ids(groups),
+        groups: rules(groups),
         unlock: Unlock {
             gate: gate(&[Method::Wait], 1),
             minutes: 15,
@@ -187,5 +216,6 @@ pub fn session(id: &str, mode: Mode, groups: &[&str], stop: Option<Gate>) -> Ses
         groups: ids(groups),
         stop,
         devices: Devices::Both,
+        on_open: OnOpen::Close,
     }
 }

@@ -6,7 +6,8 @@ use gpui_kit::{
     RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 
-use super::theme::{Paint, Paints, hex, icon, live, paint, tokens};
+use super::motion::{mix, turning};
+use super::theme::{Paint, Paints, greyed, hex, icon, live, paint, tokens};
 use crate::catalogue::State;
 use crate::design::control_height;
 
@@ -31,7 +32,12 @@ fn frame(cx: &App) -> Paints {
             bg: hex(c.accent_soft),
             ..bare
         },
+        disabled: Paint {
+            text: hex(c.muted),
+            ..bare
+        },
         ring: hex(c.accent),
+        glow: None,
     }
 }
 
@@ -75,15 +81,26 @@ impl BaseSwitch {
 }
 
 impl RenderOnce for BaseSwitch {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let on = self.on;
+        let turned = window.with_id(self.id.clone(), |window| turning(on, window, cx));
         let tokens = tokens(cx);
         let c = tokens.c;
-        let on = self.on;
-        let knob =
-            div()
-                .size(px(18.))
-                .rounded_full()
-                .bg(hex(if on { c.on_accent } else { c.text }));
+        let active = live(self.preview, self.disabled);
+        let (knob_color, track_color) = if active {
+            (
+                mix(hex(c.text), hex(c.on_accent), turned),
+                mix(hex(c.border), hex(c.accent), turned),
+            )
+        } else {
+            (hex(c.muted), hex(c.raised))
+        };
+        // 44 wide with 3 on each side: the knob travels 20.
+        let knob = div()
+            .size(px(18.))
+            .ml(px(20. * turned))
+            .rounded_full()
+            .bg(knob_color);
         let track = div()
             .flex()
             .items_center()
@@ -91,10 +108,11 @@ impl RenderOnce for BaseSwitch {
             .h(px(24.))
             .px(px(3.))
             .rounded_full()
-            .bg(hex(if on { c.accent } else { c.border }));
-        let track = if on { track.justify_end() } else { track };
+            .bg(track_color);
+        let id = self.id.clone();
         let element = div()
             .id(self.id)
+            .debug_selector(move || id.to_string())
             .role(Role::Switch)
             .aria_label(self.name)
             .aria_selected(on)
@@ -167,9 +185,11 @@ impl RenderOnce for BaseCheckbox {
         let tokens = tokens(cx);
         let c = tokens.c;
         let checked = self.checked;
+        let active = live(self.preview, self.disabled);
+        let fill = if active { c.accent } else { c.muted };
         let edge = match (&self.error, checked) {
             (Some(_), _) => c.danger,
-            (None, true) => c.accent,
+            (None, true) => fill,
             (None, false) => c.muted,
         };
         let mark = div()
@@ -182,7 +202,7 @@ impl RenderOnce for BaseCheckbox {
             .border_2()
             .border_color(hex(edge));
         let mark = if checked {
-            mark.bg(hex(c.accent))
+            mark.bg(hex(fill))
                 .text_color(hex(c.on_accent))
                 .child(icon(IconName::Check, 14.))
         } else {
@@ -231,9 +251,10 @@ impl RenderOnce for BaseCheckbox {
 /// A row of which the chosen ones are tinted, outlined and heavier.
 #[derive(IntoElement)]
 pub struct BaseSegmented {
-    id: &'static str,
+    id: SharedString,
     options: Vec<SharedString>,
     chosen: Vec<bool>,
+    barred: Vec<bool>,
     preview: Option<State>,
     disabled: bool,
     on_pick: Option<Change<usize>>,
@@ -241,14 +262,15 @@ pub struct BaseSegmented {
 
 impl BaseSegmented {
     pub fn new<T: Into<SharedString>>(
-        id: &'static str,
+        id: impl Into<SharedString>,
         options: impl IntoIterator<Item = T>,
     ) -> Self {
         let options: Vec<SharedString> = options.into_iter().map(Into::into).collect();
         BaseSegmented {
-            id,
+            id: id.into(),
             chosen: vec![false; options.len()],
             options,
+            barred: Vec::new(),
             preview: None,
             disabled: false,
             on_pick: None,
@@ -265,6 +287,12 @@ impl BaseSegmented {
     /// Several at once, as days of a week.
     pub fn chosen_many(mut self, chosen: &[bool]) -> Self {
         self.chosen = chosen.to_vec();
+        self
+    }
+
+    /// Options that cannot be picked now.
+    pub fn barred(mut self, barred: impl IntoIterator<Item = bool>) -> Self {
+        self.barred = barred.into_iter().collect();
         self
     }
 
@@ -286,7 +314,15 @@ impl BaseSegmented {
 }
 
 impl RenderOnce for BaseSegmented {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // Each segment takes or loses its tint smoothly.
+        let turned: Vec<f32> = (0..self.options.len())
+            .map(|index| {
+                let on = self.chosen.get(index).copied().unwrap_or(false);
+                let id = ElementId::NamedInteger(self.id.clone(), index as u64);
+                window.with_id(id, |window| turning(on, window, cx))
+            })
+            .collect();
         let tokens = tokens(cx);
         let c = tokens.c;
         let plain = Paint {
@@ -304,6 +340,7 @@ impl RenderOnce for BaseSegmented {
         let preview = self.preview;
         let id = self.id;
         let chosen = self.chosen;
+        let barred = self.barred;
         let on_pick = self.on_pick;
         let segments = self
             .options
@@ -311,21 +348,50 @@ impl RenderOnce for BaseSegmented {
             .enumerate()
             .map(move |(index, label)| {
                 let is_chosen = chosen.get(index).copied().unwrap_or(false);
-                let rest = if is_chosen { picked } else { plain };
+                let part = turned.get(index).copied().unwrap_or(0.);
+                let rest = Paint {
+                    bg: mix(plain.bg, picked.bg, part),
+                    edge: mix(plain.edge, picked.edge, part),
+                    text: plain.text,
+                };
                 let paints = Paints {
                     rest,
-                    hover: Paint {
-                        bg: hex(c.raised),
-                        edge: hex(c.border),
-                        ..rest
+                    hover: if is_chosen {
+                        // Still the chosen one under the pointer, a shade stronger.
+                        Paint {
+                            bg: picked.bg.blend(hex(c.accent).opacity(0.14)),
+                            ..picked
+                        }
+                    } else {
+                        Paint {
+                            bg: hex(c.raised),
+                            edge: hex(c.border),
+                            ..rest
+                        }
                     },
                     pressed: picked,
+                    disabled: if is_chosen {
+                        // Grey, and still told apart from the others.
+                        Paint {
+                            edge: hex(c.muted),
+                            ..greyed(c)
+                        }
+                    } else {
+                        Paint {
+                            bg: rest.bg,
+                            edge: rest.edge,
+                            text: hex(c.muted),
+                        }
+                    },
                     ring: hex(c.accent),
+                    glow: None,
                 };
                 // Only one segment shows the previewed state; disabled greys them all.
                 let held = preview.filter(|_| index == 1 || disabled);
+                let segment = ElementId::NamedInteger(id.clone(), index as u64);
                 let element = div()
-                    .id((id, index))
+                    .id(segment.clone())
+                    .debug_selector(move || segment.to_string())
                     .role(Role::RadioButton)
                     .aria_label(label.clone())
                     .aria_selected(is_chosen)
@@ -340,9 +406,10 @@ impl RenderOnce for BaseSegmented {
                 } else {
                     element
                 };
-                let element = paint(element, paints, held, disabled).child(label);
+                let off = disabled || barred.get(index).copied().unwrap_or(false);
+                let element = paint(element, paints, held, off).child(label);
                 match &on_pick {
-                    Some(pick) if !disabled => {
+                    Some(pick) if !off => {
                         let pick = pick.clone();
                         element.on_click(move |_, window, cx| pick(&index, window, cx))
                     }

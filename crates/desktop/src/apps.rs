@@ -1,5 +1,10 @@
 //! Which app a window, a menu entry or a group of processes belongs to.
 
+use std::collections::BTreeSet;
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+
 /// An app of the application menu, or an open window that has none.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
@@ -7,12 +12,77 @@ pub struct Entry {
     pub name: String,
     /// The window class the menu entry says its windows carry.
     pub wm_class: Option<String>,
+    /// The icon file of the menu entry; `None` is shown with a plain icon.
+    /// Straight from [`Entry::parse`] it is the `Icon=` line, not yet looked up.
+    pub icon: Option<PathBuf>,
+}
+
+/// Where the menu entries and their icons live, the user's own first.
+pub fn menu_folders() -> Vec<PathBuf> {
+    let home = env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| env::var_os("HOME").map(|h| Path::new(&h).join(".local/share")));
+    let shared = env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
+    home.into_iter().chain(env::split_paths(&shared)).collect()
+}
+
+/// The file behind an `Icon=` line: a path, or a name looked up in the shared icons.
+/// shortcut: the `hicolor` theme and pixmaps only, where apps put their own icon.
+fn icon_file(path: &Path, folders: &[PathBuf]) -> Option<PathBuf> {
+    if path.is_absolute() {
+        return path.is_file().then(|| path.to_owned());
+    }
+    let icon = path.to_str()?;
+    // Sharpest first.
+    let sizes = [
+        "scalable", "512x512", "256x256", "128x128", "96x96", "64x64", "48x48", "32x32",
+    ];
+    let themed = sizes.iter().flat_map(|size| {
+        let file = if *size == "scalable" { "svg" } else { "png" };
+        folders
+            .iter()
+            .map(move |f| f.join(format!("icons/hicolor/{size}/apps/{icon}.{file}")))
+    });
+    let loose = ["svg", "png"].iter().flat_map(|file| {
+        folders
+            .iter()
+            .map(move |f| f.join(format!("pixmaps/{icon}.{file}")))
+    });
+    themed.chain(loose).find(|p| p.is_file())
 }
 
 impl Entry {
+    /// Every app of the menu, from the `.desktop` files of `folders`.
+    pub fn read(folders: &[PathBuf]) -> Vec<Entry> {
+        let mut seen = BTreeSet::new();
+        let mut entries = Vec::new();
+        for folder in folders {
+            let files = fs::read_dir(folder.join("applications"));
+            for file in files.into_iter().flatten().flatten() {
+                let path = file.path();
+                if path.extension().is_none_or(|e| e != "desktop") {
+                    continue;
+                }
+                let Some(id) = path.file_stem().and_then(|s| s.to_str()) else {
+                    continue;
+                };
+                // The first folder wins, also when it hides the entry.
+                if seen.insert(id.to_owned())
+                    && let Ok(text) = fs::read_to_string(&path)
+                    && let Some(mut entry) = Entry::parse(id, &text)
+                {
+                    entry.icon = entry.icon.and_then(|icon| icon_file(&icon, folders));
+                    entries.push(entry);
+                }
+            }
+        }
+        entries
+    }
+
     /// Reads a `.desktop` file; `None` for what the menu does not show.
     pub fn parse(id: &str, text: &str) -> Option<Entry> {
         let (mut name, mut wm_class, mut application, mut game) = (None, None, false, None);
+        let mut icon = None;
         let section = text
             .lines()
             .skip_while(|line| line.trim() != "[Desktop Entry]")
@@ -23,6 +93,7 @@ impl Entry {
                 ("Type", kind) => application = kind == "Application",
                 ("Name", value) => name = Some(value.to_owned()),
                 ("StartupWMClass", value) => wm_class = Some(value.to_owned()),
+                ("Icon", value) => icon = Some(PathBuf::from(value)),
                 ("NoDisplay" | "Hidden", "true") => return None,
                 ("Exec", command) => {
                     game = command
@@ -37,6 +108,7 @@ impl Entry {
             name: name.filter(|_| application)?,
             // A Steam shortcut names no window class: its game is what carries this one.
             wm_class: wm_class.or(game),
+            icon,
         })
     }
 }

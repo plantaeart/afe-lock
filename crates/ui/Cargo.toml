@@ -10,11 +10,15 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+afe-lock-core = { path = "../core" }
+chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
 # Pinned with tauri-plugin-gpui: GPUI's API changes between releases.
 gpui-kit = "=0.8.0"
 gpui-pre-platform = { version = "=0.3.9", features = ["font-kit", "wayland", "x11", "runtime_shaders"] }
+# The formats icon themes hold, resized here to the size they are shown.
+image = { version = "0.25", default-features = false, features = ["png"] }
 
 [dev-dependencies]
+afe-lock-desktop = { path = "../desktop" }
 gpui-kit = { version = "=0.8.0", features = ["test-support"] }
 gpui-pre-platform = { version = "=0.3.9", features = ["test-support"] }
-image = { version = "0.25", default-features = false, features = ["png"] }

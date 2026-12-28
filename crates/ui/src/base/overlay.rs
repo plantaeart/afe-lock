@@ -108,7 +108,7 @@ impl BaseDialog {
 impl RenderOnce for BaseDialog {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let c = tokens(cx).c;
-        let cancel = BaseButton::new(ElementId::from((self.id, 0_usize)), "Cancel").quiet();
+        let cancel = BaseButton::new(ElementId::from((self.id, 0_usize)), "Cancel").way_back();
         let cancel = match self.on_cancel {
             Some(handler) => cancel.on_click(handler),
             None => cancel,

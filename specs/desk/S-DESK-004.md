@@ -1,0 +1,62 @@
+---
+code: S-DESK-004
+title: "Running in the background"
+type: DESK
+status: approved
+summary: A service starts at login, restarts after a crash and blocks with the window closed.
+refs:
+  - docs/plan.md
+related:
+  - S-DESK-002
+  - S-DESK-003
+  - S-UI-003
+  - S-SAFE-002
+tests:
+  - T-DESK-024
+  - T-DESK-025
+  - T-DESK-026
+  - T-DESK-027
+  - T-DESK-028
+  - T-DESK-029
+  - T-DESK-030
+risk: critical
+---
+
+## Intent
+
+A blocker that only works while its window is open blocks nothing.
+
+## Rules
+
+- R1 When the user logs in, the installed service shall start without opening a window.
+- R2 If the service crashes or is killed, the system shall restart it within 10 seconds.
+- R3 While the window is closed, the system shall keep blocking and counting, and show warnings and block screens.
+- R4 The system shall run only one service per user.
+- R5 The window shall read and change what is set up and locked only through the service.
+- R6 If the service is not running, the window shall say so and offer to start it.
+- R7 When the user installs, the system shall add the service and afe-lock in the app menu; uninstalling removes both and keeps the data.
+
+## Invariants
+
+- I1 Closing the window never ends or loosens a lock.
+
+## Acceptance
+
+- A1 (R1) Given an installed afe-lock, then its service starts with the desktop session and opens no window. [T-DESK-024]
+- A2 (R2) Given an installed service, then it is set to restart within 10 seconds however it ended, unless the user stops it. [T-DESK-025]
+- A3 (R3, I1) Given a running lock and no window, when a locked app is opened, then it is closed and the block screen is shown. [T-DESK-026]
+- A4 (R4) Given a running service, when another is started, then it ends and the first keeps running. [T-DESK-027]
+- A5 (R5) Given a window and a service, when a group is saved in the window, then the service has it and blocks by it. [T-DESK-028]
+- A6 (R6) Given no service, when the window is opened, then it says so and can start it. [T-DESK-029]
+- A7 (R7) Given an install then an uninstall in a temporary home, then the service and menu entry appear then vanish and the data stays. [T-DESK-030]
+
+## Decisions
+
+- D1 A systemd user service; the window talks to it over the session bus.
+- D2 `just install` and `just uninstall` are run by the owner; `just try` is removed.
+- D3 At Medium strength the user can stop the service by hand; Hard mode will resist that.
+
+## Out of scope
+
+- Releases as an AppImage.
+- An icon in the top bar.

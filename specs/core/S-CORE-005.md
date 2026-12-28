@@ -2,7 +2,7 @@
 code: S-CORE-005
 title: "Focus sessions"
 type: CORE
-status: implemented
+status: approved
 summary: Timer, Pomodoro and stopwatch sessions that block chosen groups on this device, the other one or both.
 refs:
   - docs/plan.md
@@ -22,6 +22,8 @@ tests:
   - T-UNIT-061
   - T-UNIT-062
   - T-UNIT-063
+  - T-UNIT-083
+  - T-UNIT-091
 risk: high
 ---
 
@@ -37,9 +39,10 @@ Help the user focus for a while, now, without setting up a schedule.
 - R4 While a stopwatch session runs, the system shall show the time passed, and shall end it as soon as the user stops it.
 - R5 When the user stops a timer or Pomodoro early, the system shall apply the session's choice: stop freely, or only after an unlock method.
 - R6 When a session ends or is stopped, the system shall leave every profile lock as it was.
-- R7 When the user saves a session, the system shall keep its mode, lengths, groups, stop choice and devices so it can be started again.
+- R7 When the user saves a session, the system shall keep its name, its icon (one of 20), mode, lengths, groups, stop choice and devices so it can be started again, and refuse another icon.
 - R8 When a session is started, the system shall apply it to the chosen devices only: this one, the other one, or both.
 - R9 While a session that needs a method to stop is running, the system shall refuse looser changes to its groups.
+- R10 When a session locks an open app, the system shall close it after a 1 minute warning, or fold it if that was chosen for the session.
 
 ## Invariants
 
@@ -56,6 +59,8 @@ Help the user focus for a while, now, without setting up a schedule.
 - A7 (R8) Given a session for the other device only, when it runs, then this device blocks nothing. [T-UNIT-061]
 - A8 (R9) Given a running session with a stop method, when an app is removed from one of its groups, then it is refused. [T-UNIT-062]
 - A9 (I1) Given a running session, when the state is saved and loaded or the clock is moved, then it keeps its remaining real time. [T-UNIT-063]
+- A10 (R10) Given a session set to fold and an open app, when it starts, then after a minute the app is folded, not closed. [T-UNIT-083]
+- A11 (R7) Given a saved session with a name and an icon, then both are read back; an icon outside the 20 is refused. [T-UNIT-091]
 
 ## Decisions
 
