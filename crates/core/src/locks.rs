@@ -2,7 +2,7 @@
 
 use chrono::{Datelike, NaiveDateTime, TimeDelta};
 
-use crate::core::{Core, Moment, Running, WARNING, Window, finished};
+use crate::core::{Core, Moment, Running, Window, finished};
 use crate::model::*;
 
 /// One lock of a profile: on all its groups, or on the one whose time is used up.
@@ -15,7 +15,13 @@ pub(crate) struct Hold<'a> {
 pub(crate) struct Blocker<'a> {
     pub until: Option<i64>,
     pub on_open: OnOpen,
+    /// Seconds an open app is warned first.
+    pub warning: u64,
     pub message: Option<&'a str>,
+}
+
+pub(crate) fn strictest(a: OnOpen, b: OnOpen) -> OnOpen {
+    if a == OnOpen::Close { a } else { b }
 }
 
 /// The intervals of a profile that contain a local moment, as (start, end).
@@ -152,15 +158,17 @@ impl Core {
         );
         let opened = self.live.opened_time.get(&profile.id);
         for id in &profile.groups {
-            let Some(limit) = self.live_group(id).and_then(|g| g.daily_minutes) else {
+            let Some(group) = self.live_group(id) else {
+                continue;
+            };
+            let Some(limit) = group.daily_minutes else {
                 continue;
             };
             // For the warning: the app in front goes on using today's time.
-            let soon = at.ahead <= WARNING && today == self.moment(0).local.date();
-            let extra = match self.live.front.as_deref() {
-                Some(app) if soon && self.contains(id, app) => at.ahead,
-                _ => 0,
-            };
+            let soon = at.ahead <= u64::from(group.warning_minutes) * 60
+                && today == self.moment(0).local.date();
+            let in_front = soon && self.live.front.iter().any(|app| self.contains(id, app));
+            let extra = if in_front { at.ahead } else { 0 };
             if self.used(id, at) + extra >= u64::from(limit) * 60
                 && opened.and_then(|o| o.get(id)) != Some(&today)
             {
@@ -179,6 +187,19 @@ impl Core {
                 .iter()
                 .any(|a| a.platform == self.config.platform && a.id == app)
         })
+    }
+
+    /// How those of `groups` that hold the app deal with it: close before fold, shortest warning.
+    fn handling<'a>(
+        &self,
+        groups: impl Iterator<Item = &'a Id>,
+        app: &str,
+    ) -> Option<(OnOpen, u64)> {
+        groups
+            .filter(|id| self.contains(id, app))
+            .filter_map(|id| self.live_group(id))
+            .map(|g| (g.on_open, u64::from(g.warning_minutes) * 60))
+            .reduce(|a, b| (strictest(a.0, b.0), a.1.min(b.1)))
     }
 
     pub(crate) fn is_locked(&self, target: &Target) -> bool {
@@ -212,29 +233,32 @@ impl Core {
                 let kept = pause.is_none_or(|p| {
                     hold.group.is_some() && profile.unlock.used_time_final && !p.emergency
                 });
-                let covers = match hold.group {
-                    Some(group) => self.contains(group, app),
-                    None => profile.groups.iter().any(|g| self.contains(g, app)),
+                let handling = match hold.group {
+                    Some(group) => self.handling(std::iter::once(group), app),
+                    None => self.handling(profile.groups.iter(), app),
                 };
-                if kept && covers {
+                if let Some((on_open, warning)) = handling.filter(|_| kept) {
                     blockers.push(Blocker {
                         until: Some(hold.until),
-                        on_open: profile.on_open,
+                        on_open,
+                        warning,
                         message: profile.message.as_deref(),
                     });
                 }
             }
         }
         for running in self.live.running.values() {
-            if !self.applies_here(running)
-                || !running.session.groups.iter().any(|g| self.contains(g, app))
-            {
+            if !self.applies_here(running) {
                 continue;
             }
+            let Some((on_open, warning)) = self.handling(running.session.groups.iter(), app) else {
+                continue;
+            };
             if let Some(left) = work_left(&running.session.mode, at.run - running.started) {
                 blockers.push(Blocker {
                     until: left.map(|seconds| at.utc.saturating_add_unsigned(seconds)),
-                    on_open: OnOpen::WarnThenClose,
+                    on_open,
+                    warning,
                     message: None,
                 });
             }

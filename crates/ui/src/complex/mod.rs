@@ -9,6 +9,6 @@ pub use layout::{
     ComplexCard, ComplexEmptyState, ComplexPageHeader, ComplexPaletteSwatch, ComplexRow,
     ComplexSection,
 };
-pub use lock::{ComplexBlockScreen, ComplexFocusTimer};
+pub use lock::{ComplexBlockScreen, ComplexFocusTimer, ComplexLockWarning};
 pub use nav::{ComplexBottomBar, ComplexSideBar, NavItem};
 pub use setup::{ComplexAppPicker, ComplexIntervalEditor, ComplexSetupGuide, ComplexUnlockEditor};

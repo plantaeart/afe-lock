@@ -36,6 +36,11 @@ testCode:
       roots: [crates/ui/tests]
       suffix: .rs
       style: name
+    DESK:
+      description: the Linux and Windows layer, with fake windows and fake processes
+      roots: [crates/desktop/tests]
+      suffix: .rs
+      style: name
 
 risk:
   levels: [critical, high, normal]

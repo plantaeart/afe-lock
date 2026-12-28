@@ -12,6 +12,7 @@ const WEEK_MINUTES: usize = 7 * DAY_MINUTES;
 const FREE_MINUTES: usize = 60;
 /// Longer than this needs the user's confirmation.
 const LONG_SECONDS: u64 = 24 * 3600;
+const MAX_WARNING_MINUTES: u32 = 10;
 
 /// Which minutes of the week the weekly intervals lock, from Monday 00:00.
 fn week(intervals: &[Weekly]) -> Vec<bool> {
@@ -61,11 +62,12 @@ fn stricter(old: &Profile, new: &Profile) -> bool {
             .all(|o| new.dated.iter().any(|n| n.from <= o.from && n.to >= o.to))
         && new.strength >= old.strength
         && new.unlock == old.unlock
-        && new.on_open == old.on_open
 }
 
-fn keeps_apps_and_time(old: &Group, new: &Group) -> bool {
+fn group_stricter(old: &Group, new: &Group) -> bool {
     new.apps.is_superset(&old.apps)
+        && (old.on_open == new.on_open || new.on_open == OnOpen::Close)
+        && new.warning_minutes <= old.warning_minutes
         && old
             .daily_minutes
             .is_none_or(|was| new.daily_minutes.is_some_and(|is| is <= was))
@@ -145,8 +147,11 @@ impl Core {
         if group.daily_minutes == Some(0) {
             return Err(Refusal::DailyTimeTooShort);
         }
+        if group.warning_minutes > MAX_WARNING_MINUTES {
+            return Err(Refusal::WarningTooLong);
+        }
         if let Some(old) = self.live_group(&group.id)
-            && !keeps_apps_and_time(old, &group)
+            && !group_stricter(old, &group)
             && self.group_locked(&group.id)
         {
             return Err(Refusal::Locked);

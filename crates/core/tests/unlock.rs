@@ -306,12 +306,11 @@ fn test_t_unit_026_looser_changes_are_refused_while_locked() {
 #[test]
 fn test_t_unit_027_unlock_settings_are_frozen_while_locked() {
     let (mut s, profile) = rich();
-    let edits: [&dyn Fn(&mut Profile); 5] = [
+    let edits: [&dyn Fn(&mut Profile); 4] = [
         &|p| p.unlock.gate.wait_minutes = 0,
         &|p| p.unlock.gate.methods.clear(),
         &|p| p.unlock.minutes = 60,
         &|p| p.unlock.emergency = true,
-        &|p| p.on_open = OnOpen::Cover,
     ];
     for edit in edits {
         let mut changed = profile.clone();

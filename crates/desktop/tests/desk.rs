@@ -1,0 +1,496 @@
+//! What the desktop does with what it sees (S-DESK-001, S-DESK-002). Windows and processes are fakes.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::collections::BTreeSet;
+
+use afe_lock_core::*;
+use afe_lock_desktop::*;
+
+const OWN: u32 = 999;
+
+/// A pretend desktop that records what was done to it.
+#[derive(Default)]
+struct Fake {
+    entries: Vec<Entry>,
+    windows: Vec<Window>,
+    processes: Vec<Process>,
+    extension_off: bool,
+    locked: bool,
+    closed: Vec<u32>,
+    minimised: Vec<u32>,
+    cornered: Vec<u32>,
+    activated: Vec<u32>,
+    ended: Vec<(u32, bool)>,
+}
+
+impl System for Fake {
+    fn entries(&mut self) -> Vec<Entry> {
+        self.entries.clone()
+    }
+    fn windows(&mut self) -> Option<Vec<Window>> {
+        (!self.extension_off).then(|| self.windows.clone())
+    }
+    fn background(&mut self) -> Vec<Scope> {
+        self.processes
+            .iter()
+            .filter_map(|p| p.scope.clone())
+            .collect()
+    }
+    fn processes(&mut self) -> Vec<Process> {
+        self.processes.clone()
+    }
+    fn screen_locked(&mut self) -> bool {
+        self.locked
+    }
+    fn own_pid(&self) -> u32 {
+        OWN
+    }
+    fn close(&mut self, window: u32) {
+        self.closed.push(window);
+    }
+    fn minimise(&mut self, window: u32) {
+        self.minimised.push(window);
+    }
+    fn pin_top_right(&mut self, window: u32) {
+        self.cornered.push(window);
+    }
+    fn activate(&mut self, window: u32) {
+        self.activated.push(window);
+    }
+    fn end(&mut self, pid: u32, force: bool) {
+        self.ended.push((pid, force));
+    }
+}
+
+fn entry(id: &str) -> Entry {
+    Entry {
+        id: id.into(),
+        name: format!("{id} name"),
+        wm_class: None,
+    }
+}
+
+fn scope(app: &str) -> Scope {
+    Scope {
+        launcher: None,
+        app: app.into(),
+    }
+}
+
+/// A window of the process `pid`, started as the app `started_as`.
+fn window(id: u32, pid: u32, class: &str, started_as: &str) -> Window {
+    Window {
+        id,
+        pid,
+        class: class.into(),
+        focused: false,
+        scope: (!started_as.is_empty()).then(|| scope(started_as)),
+    }
+}
+
+fn process(pid: u32, parent: u32, started_as: &str) -> Process {
+    Process {
+        pid,
+        parent,
+        scope: (!started_as.is_empty()).then(|| scope(started_as)),
+    }
+}
+
+/// An app with one window and one process.
+fn run(fake: &mut Fake, app: &str, pid: u32) {
+    fake.windows.push(window(pid, pid, app, app));
+    fake.processes.push(process(pid, 1, app));
+}
+
+struct Sim {
+    desk: Desk<Fake>,
+    clock: Tick,
+}
+
+impl Sim {
+    /// Group `fun` holds `apps`, profile `p` uses it; nothing is locked yet.
+    fn new(apps: &[&str], on_open: OnOpen, daily_minutes: Option<u32>) -> Sim {
+        let clock = Tick {
+            utc: 1_800_000_000,
+            offset: 0,
+            boot: 1,
+            mono: 100,
+            synced: false,
+        };
+        let core = Core::new(config("desktop"), clock);
+        let fake = Fake {
+            entries: [
+                "game",
+                "chat",
+                "browser",
+                "webapp",
+                "steam",
+                "org.gnome.Settings",
+            ]
+            .map(entry)
+            .to_vec(),
+            ..Fake::default()
+        };
+        let mut desk = Desk::new(core, fake);
+        desk.core_mut()
+            .save_group(Group {
+                id: "fun".into(),
+                name: "fun".into(),
+                apps: apps
+                    .iter()
+                    .map(|a| App {
+                        platform: Platform::Desktop,
+                        id: (*a).into(),
+                    })
+                    .collect(),
+                daily_minutes,
+                on_open,
+                ..Group::default()
+            })
+            .unwrap();
+        desk.save_profile(Profile {
+            id: "p".into(),
+            name: "p".into(),
+            groups: BTreeSet::from(["fun".to_owned()]),
+            message: Some("Back to work".into()),
+            ..Profile::default()
+        })
+        .unwrap();
+        Sim { desk, clock }
+    }
+
+    fn fake(&mut self) -> &mut Fake {
+        self.desk.system_mut()
+    }
+
+    fn pass(&mut self, seconds: u64) -> Report {
+        self.clock.mono += seconds;
+        self.clock.utc += seconds as i64;
+        self.desk.tick(self.clock)
+    }
+
+    fn lock(&mut self) {
+        self.desk.lock_now("p", 30, false).unwrap();
+    }
+
+    /// Past the warning and the 10 seconds after the close request.
+    fn force(&mut self) {
+        self.pass(1);
+        self.pass(60);
+        self.pass(10);
+    }
+}
+
+#[test]
+fn test_t_desk_001_menu_apps_web_apps_and_menuless_windows_are_offered() {
+    let mut s = Sim::new(&["game"], OnOpen::Close, None);
+    s.fake().entries.push(Entry {
+        id: "browser-webapp-abc".into(),
+        name: "Chat on the web".into(),
+        wm_class: Some("browser-chat.example__-Default".into()),
+    });
+    s.fake()
+        .windows
+        .push(window(1, 10, "browser-chat.example__-Default", "browser"));
+    s.fake()
+        .windows
+        .push(window(2, 20, "A Menuless Game", "app404790"));
+    // A game shortcut of Steam: the running game is that entry, whatever its window says.
+    let shortcut =
+        "[Desktop Entry]\nType=Application\nName=Nice\nExec=steam steam://rungameid/42\n";
+    s.fake().entries.extend(Entry::parse("Nice", shortcut));
+    s.fake()
+        .windows
+        .push(window(3, 30, "Nice Game Window", "app42"));
+    let apps: BTreeSet<String> = s.desk.apps().into_iter().map(|a| a.id).collect();
+    assert!(!apps.contains("Nice Game Window"), "{apps:?}");
+    for id in ["game", "browser-webapp-abc", "A Menuless Game"] {
+        assert!(apps.contains(id), "{id} is missing from {apps:?}");
+    }
+    // The web app's window is the web app, not a second entry named after its class.
+    assert!(!apps.contains("browser-chat.example__-Default"));
+}
+
+#[test]
+fn test_t_desk_002_a_started_app_is_seen_at_the_next_look() {
+    let mut s = Sim::new(&["game"], OnOpen::Close, None);
+    assert!(s.desk.observe().open.is_empty());
+    run(s.fake(), "game", 10);
+    assert!(s.desk.observe().open.contains("game"));
+    // One look a second is how the 2 seconds are kept.
+    assert!(LOOK_EVERY.as_secs() <= 2);
+}
+
+#[test]
+fn test_t_desk_003_an_app_left_in_the_tray_is_open() {
+    let mut s = Sim::new(&["chat"], OnOpen::Close, None);
+    s.fake().processes.push(process(10, 1, "chat"));
+    assert!(s.desk.observe().open.contains("chat"));
+}
+
+#[test]
+fn test_t_desk_004_the_focused_app_is_in_front_and_none_on_a_locked_screen() {
+    let mut s = Sim::new(&["game"], OnOpen::Close, None);
+    run(s.fake(), "game", 10);
+    run(s.fake(), "chat", 20);
+    s.fake().windows[0].focused = true;
+    assert_eq!(s.desk.observe().front, BTreeSet::from(["game".to_owned()]));
+    s.fake().locked = true;
+    assert!(s.desk.observe().front.is_empty());
+}
+
+#[test]
+fn test_t_desk_005_no_new_lock_without_the_extension() {
+    let mut s = Sim::new(&["game"], OnOpen::Close, None);
+    s.fake().extension_off = true;
+    let refused = s.desk.lock_now("p", 30, false).unwrap_err();
+    assert_eq!(refused, DeskError::ExtensionOff);
+    assert!(refused.to_string().contains("Window Calls"));
+    assert!(s.desk.core().block("game").is_none());
+}
+
+#[test]
+fn test_t_desk_006_without_the_extension_running_apps_are_still_seen() {
+    let mut s = Sim::new(&["game"], OnOpen::Close, None);
+    run(s.fake(), "game", 10);
+    s.fake().extension_off = true;
+    assert!(s.desk.observe().open.contains("game"));
+}
+
+#[test]
+fn test_t_desk_007_without_the_extension_open_time_counts() {
+    let mut s = Sim::new(&["game", "chat"], OnOpen::Close, Some(10));
+    run(s.fake(), "game", 10);
+    run(s.fake(), "chat", 20);
+    s.fake().extension_off = true;
+    s.pass(1);
+    s.pass(60);
+    // Two apps of the group, one minute gone.
+    assert_eq!(s.desk.core().time_left("fun"), Some(9 * 60));
+}
+
+#[test]
+fn test_t_desk_008_a_forced_close_ends_every_process() {
+    let mut s = Sim::new(&["game"], OnOpen::Close, None);
+    run(s.fake(), "game", 10);
+    s.fake().processes.push(process(11, 10, "game"));
+    s.fake().processes.push(process(12, 1, "game"));
+    // A group named after a program only tells that it runs, not that another app owns it.
+    let named = Scope {
+        launcher: Some(NAMED_AFTER_PROGRAM.into()),
+        app: "chat".into(),
+    };
+    s.fake().windows[0].scope = Some(named.clone());
+    s.fake().processes.push(Process {
+        pid: 13,
+        parent: 10,
+        scope: Some(named),
+    });
+    s.pass(1);
+    s.lock();
+    s.pass(1);
+    s.pass(60);
+    assert_eq!(s.fake().closed, [10], "first it is asked to close");
+    assert!(s.fake().ended.is_empty());
+    s.pass(10);
+    assert_eq!(
+        s.fake().ended,
+        [(10, true), (11, true), (12, true), (13, true)]
+    );
+}
+
+#[test]
+fn test_t_desk_009_a_web_app_never_takes_its_browser_with_it() {
+    let mut s = Sim::new(&["webapp"], OnOpen::Close, None);
+    run(s.fake(), "browser", 10);
+    // The web app lives in a process of the browser.
+    s.fake().windows.push(window(2, 10, "webapp", "browser"));
+    s.lock();
+    s.force();
+    assert!(s.fake().ended.is_empty(), "{:?}", s.fake().ended);
+    assert!(s.fake().closed.contains(&2) && s.fake().minimised.contains(&2));
+    assert!(!s.fake().closed.contains(&10) && !s.fake().minimised.contains(&10));
+}
+
+#[test]
+fn test_t_desk_010_fold_minimises_and_leaves_it_running() {
+    let mut s = Sim::new(&["game"], OnOpen::Fold, None);
+    run(s.fake(), "game", 10);
+    s.fake().windows.push(window(11, 10, "game", "game"));
+    s.lock();
+    s.pass(1);
+    assert_eq!(s.fake().minimised, [10, 11]);
+    assert!(s.fake().closed.is_empty() && s.fake().ended.is_empty());
+}
+
+#[test]
+fn test_t_desk_011_a_blocked_launcher_takes_its_games() {
+    let mut s = Sim::new(&["steam"], OnOpen::Close, None);
+    run(s.fake(), "steam", 10);
+    // Started from the client: in its group of processes. From a shortcut: in its own.
+    s.fake().windows.push(window(2, 20, "First Game", "steam"));
+    s.fake().processes.push(process(20, 10, "steam"));
+    let shortcut = Scope {
+        launcher: Some("steam".into()),
+        app: "app42".into(),
+    };
+    s.fake().windows.push(Window {
+        scope: Some(shortcut.clone()),
+        ..window(3, 30, "Second Game", "")
+    });
+    s.fake().processes.push(Process {
+        pid: 30,
+        parent: 1,
+        scope: Some(shortcut),
+    });
+    s.lock();
+    s.force();
+    let ended: BTreeSet<u32> = s.fake().ended.iter().map(|e| e.0).collect();
+    assert_eq!(ended, BTreeSet::from([10, 20, 30]));
+}
+
+#[test]
+fn test_t_desk_012_one_warning_in_the_corner_lists_every_app() {
+    let mut s = Sim::new(&["game", "chat"], OnOpen::Close, None);
+    run(s.fake(), "game", 10);
+    run(s.fake(), "chat", 20);
+    s.fake().windows[0].focused = true;
+    s.pass(1);
+    s.lock();
+    // A new window takes the keyboard on its own.
+    s.fake().windows[0].focused = false;
+    s.fake().windows.push(Window {
+        focused: true,
+        ..window(77, OWN, WARNING_WINDOW, "")
+    });
+    let report = s.pass(1);
+    let listed: Vec<_> = report
+        .countdowns
+        .iter()
+        .map(|c| (c.name.as_str(), c.seconds))
+        .collect();
+    assert_eq!(listed, [("chat name", 60), ("game name", 60)]);
+    assert_eq!(s.fake().cornered, [77]);
+    assert_eq!(s.fake().activated, [10]);
+    // Closing the warning changes nothing.
+    s.fake().windows.retain(|w| w.id != 77);
+    assert_eq!(s.pass(10).countdowns[0].seconds, 50);
+}
+
+#[test]
+fn test_t_desk_016_a_closed_warning_returns_only_near_the_end() {
+    let locked_game = |warning_minutes| {
+        let mut s = Sim::new(&["game"], OnOpen::Close, None);
+        let mut group = s.desk.core().group("fun").unwrap().value.clone();
+        group.warning_minutes = warning_minutes;
+        s.desk.core_mut().save_group(group).unwrap();
+        run(s.fake(), "game", 10);
+        s.pass(1);
+        s.lock();
+        assert!(s.pass(1).show_warning);
+        s.desk.dismiss_warning();
+        s
+    };
+    let mut long = locked_game(5);
+    assert!(!long.pass(60).show_warning);
+    assert!(!long.pass(179).show_warning);
+    let back = long.pass(1);
+    assert!(back.show_warning, "1:00 left");
+    assert_eq!(back.warning_part, 0.2);
+    long.desk.dismiss_warning();
+    let after = long.pass(10);
+    assert!(!after.show_warning);
+    assert_eq!(after.countdowns[0].seconds, 50);
+
+    let mut short = locked_game(1);
+    assert!(!short.pass(49).show_warning);
+    assert!(short.pass(1).show_warning, "0:10 left");
+}
+
+#[test]
+fn test_t_desk_013_an_app_opened_during_a_lock_gets_the_block_screen() {
+    let mut s = Sim::new(&["game"], OnOpen::Close, None);
+    s.lock();
+    assert!(s.pass(1).blocked.is_empty());
+    run(s.fake(), "game", 10);
+    let report = s.pass(1);
+    let [blocked] = &report.blocked[..] else {
+        panic!("one block screen, got {:?}", report.blocked);
+    };
+    assert_eq!(blocked.name, "game name");
+    assert_eq!(blocked.messages, ["Back to work"]);
+    assert_eq!(blocked.free_at, Some(1_800_000_000 + 30 * 60));
+    // Shown once, not again every second.
+    assert!(s.pass(1).blocked.is_empty());
+}
+
+#[test]
+fn test_t_desk_014_without_the_extension_a_fold_app_is_quit() {
+    let mut s = Sim::new(&["game"], OnOpen::Fold, None);
+    run(s.fake(), "game", 10);
+    s.pass(1);
+    s.lock();
+    s.fake().extension_off = true;
+    s.pass(1);
+    s.pass(60);
+    assert_eq!(s.fake().ended, [(10, true)]);
+}
+
+#[test]
+fn test_t_desk_015_protected_apps_and_afe_lock_are_never_touched() {
+    let mut s = Sim::new(
+        &["org.gnome.Settings", "afe-lock", "term"],
+        OnOpen::Close,
+        None,
+    );
+    run(s.fake(), "org.gnome.Settings", 10);
+    run(s.fake(), "afe-lock", OWN);
+    // A blocked terminal that afe-lock itself was started from.
+    run(s.fake(), "term", 30);
+    s.fake().processes.push(process(OWN, 30, ""));
+    s.lock();
+    s.force();
+    assert!(s.fake().ended.is_empty(), "{:?}", s.fake().ended);
+    assert!(s.fake().closed.iter().all(|&id| id == 30));
+    assert!(s.fake().minimised.iter().all(|&id| id == 30));
+}
+
+#[test]
+fn test_real_menu_entries_and_process_groups_are_read() {
+    let parsed = |name: &str| Scope::parse(name).map(|s| (s.launcher, s.app));
+    let got = |l: Option<&str>, a: &str| Some((l.map(str::to_owned), a.to_owned()));
+    assert_eq!(parsed(r"app-my\x2dapp-123.scope"), got(None, "my-app"));
+    assert_eq!(
+        parsed("app-flatpak-com.vivaldi.Vivaldi-715763675.scope"),
+        got(Some("flatpak"), "com.vivaldi.Vivaldi")
+    );
+    assert_eq!(
+        parsed("app-steam-app404790-393800.scope"),
+        got(Some("steam"), "app404790")
+    );
+    assert_eq!(
+        parsed(r"app-gnome-Godot\x20Engine.scope"),
+        got(Some("gnome"), "Godot Engine")
+    );
+    assert_eq!(
+        parsed("app-gnome-chat@autostart.service"),
+        got(Some("gnome"), "chat")
+    );
+    assert_eq!(parsed("run-p10240-i25124.scope"), None);
+
+    let text = "[Desktop Entry]\nType=Application\nName=Chat\nName[fr]=Causette\n\
+                StartupWMClass=chat-window\n[Desktop Action new]\nName=New window\n";
+    let entry = Entry::parse("chat", text).unwrap();
+    assert_eq!(
+        (entry.name.as_str(), entry.wm_class.as_deref()),
+        ("Chat", Some("chat-window"))
+    );
+    assert!(
+        Entry::parse(
+            "x",
+            "[Desktop Entry]\nType=Application\nName=X\nNoDisplay=true\n"
+        )
+        .is_none()
+    );
+}

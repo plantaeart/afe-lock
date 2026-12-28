@@ -58,12 +58,13 @@ pub enum Kind {
     UnlockEditor,
     FocusTimer,
     BlockScreen,
+    LockWarning,
 }
 
 use State::{Disabled, Empty, Error, Focus, Hover, Loading, On, Pressed, Rest};
 
 impl Kind {
-    pub const ALL: [Kind; 26] = [
+    pub const ALL: [Kind; 27] = [
         Kind::Button,
         Kind::IconButton,
         Kind::Switch,
@@ -90,6 +91,7 @@ impl Kind {
         Kind::UnlockEditor,
         Kind::FocusTimer,
         Kind::BlockScreen,
+        Kind::LockWarning,
     ];
 
     pub fn name(self) -> &'static str {
@@ -120,6 +122,7 @@ impl Kind {
             Kind::UnlockEditor => "UnlockEditor",
             Kind::FocusTimer => "FocusTimer",
             Kind::BlockScreen => "BlockScreen",
+            Kind::LockWarning => "LockWarning",
         }
     }
 
@@ -151,7 +154,7 @@ impl Kind {
             Kind::Input => &[Rest, Hover, Focus, Disabled, Error, Empty],
             Kind::Dropdown => &[Rest, Hover, Focus, On, Disabled, Error, Empty],
             Kind::Dialog | Kind::BlockScreen => &[Rest, Loading, Error],
-            Kind::Tooltip | Kind::TitleBar => &[Rest],
+            Kind::Tooltip | Kind::TitleBar | Kind::LockWarning => &[Rest],
             Kind::Toast | Kind::EmptyState => &[Rest, Error],
             Kind::ProgressRing => &[Rest, On, Loading, Empty],
             Kind::SideBar | Kind::BottomBar => &[Rest, Hover, Focus],

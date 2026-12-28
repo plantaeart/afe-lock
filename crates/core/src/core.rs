@@ -5,10 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::{DateTime, NaiveDate, NaiveDateTime};
 use serde::{Deserialize, Serialize};
 
+use crate::locks::strictest;
 use crate::model::*;
 
-/// Seconds between the warning and the close request, then between that and forcing it.
-pub(crate) const WARNING: u64 = 60;
+/// Seconds between the close request and forcing it.
 const FORCE_AFTER: u64 = 10;
 
 /// What is kept for good: replicated between devices and written to backups.
@@ -57,14 +57,6 @@ pub(crate) struct Window {
     pub end_utc: i64,
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-pub(crate) enum Grace {
-    /// Opened during the lock: no warning.
-    None,
-    /// The run second at which it is asked to close.
-    CloseAt(u64),
-}
-
 /// What is running on this device only.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(crate) struct Live {
@@ -78,9 +70,10 @@ pub(crate) struct Live {
     pub opened_windows: BTreeMap<Id, BTreeSet<NaiveDateTime>>,
     /// Per profile and group, the date a used-up time was unlocked for.
     pub opened_time: BTreeMap<Id, BTreeMap<Id, NaiveDate>>,
-    pub front: Option<String>,
+    pub front: BTreeSet<String>,
     open: BTreeSet<String>,
-    grace: BTreeMap<String, Grace>,
+    /// Per locked open app, the run second at which it is closed or folded.
+    grace: BTreeMap<String, u64>,
     warned: BTreeSet<String>,
 }
 
@@ -171,12 +164,23 @@ impl Core {
     pub fn tick(&mut self, tick: Tick, screen: &Screen) -> Vec<Order> {
         let same_boot = tick.boot == self.clock.boot;
         let passed = self.advance(tick);
-        let front = screen.front.as_ref().filter(|_| !screen.locked);
-        // Counted only if the same app was in front at both ends: a sleeping device adds nothing.
-        if same_boot && let Some(app) = front.filter(|&app| self.live.front.as_ref() == Some(app)) {
-            self.count(app.clone(), passed);
+        let front = if screen.locked {
+            BTreeSet::new()
+        } else {
+            screen.front.clone()
+        };
+        // Counted only for what was in front at both ends: a sleeping device adds nothing.
+        if same_boot {
+            let stayed: Vec<App> = front
+                .intersection(&self.live.front)
+                .map(|id| App {
+                    platform: self.config.platform,
+                    id: id.clone(),
+                })
+                .collect();
+            self.count(&stayed, passed);
         }
-        self.live.front = front.cloned();
+        self.live.front = front;
         self.settle();
         self.orders(screen)
     }
@@ -204,14 +208,13 @@ impl Core {
         passed
     }
 
-    fn count(&mut self, app: String, seconds: u64) {
-        let app = App {
-            platform: self.config.platform,
-            id: app,
-        };
+    /// Each group with a daily time gets the seconds once, however many of its apps run.
+    fn count(&mut self, apps: &[App], seconds: u64) {
         let today = self.moment(0).local.date();
         for group in self.data.groups.values().filter(|g| !g.deleted) {
-            if group.value.daily_minutes.is_none() || !group.value.apps.contains(&app) {
+            if group.value.daily_minutes.is_none()
+                || !apps.iter().any(|a| group.value.apps.contains(a))
+            {
                 continue;
             }
             let usage = self.data.usage.entry(group.value.id.clone()).or_default();
@@ -247,27 +250,27 @@ impl Core {
         let now = self.moment(0);
         let mut orders = Vec::new();
         for app in &screen.open {
-            let choice = self.choice(app, now);
-            let action = if let Some(choice) = choice {
-                let grace = *self.live.grace.entry(app.clone()).or_insert_with(|| {
-                    if !self.live.open.contains(app) {
-                        Grace::None
-                    } else if self.live.warned.contains(app) {
-                        Grace::CloseAt(now.run)
-                    } else {
-                        Grace::CloseAt(now.run + WARNING)
+            let action = if let Some((on_open, warning)) = self.choice(app, now) {
+                let new = !self.live.open.contains(app);
+                let warned = self.live.warned.contains(app);
+                let close_at = self
+                    .live
+                    .grace
+                    .entry(app.clone())
+                    .or_insert_with(|| now.run + if new || warned { 0 } else { warning });
+                // A stricter lock joining during the warning shortens it.
+                *close_at = (*close_at).min(now.run + warning);
+                let close_at = *close_at;
+                Some(if now.run < close_at {
+                    Action::Warn {
+                        closes_in: close_at - now.run,
                     }
-                });
-                Some(match (choice, grace) {
-                    (OnOpen::Cover, _) => Action::Cover,
-                    (OnOpen::CloseNow, _) | (OnOpen::WarnThenClose, Grace::None) => Action::Close,
-                    (OnOpen::WarnThenClose, Grace::CloseAt(at)) if now.run < at => Action::Warn {
-                        closes_in: at - now.run,
-                    },
-                    (OnOpen::WarnThenClose, Grace::CloseAt(at)) if now.run < at + FORCE_AFTER => {
-                        Action::AskClose
-                    }
-                    (OnOpen::WarnThenClose, Grace::CloseAt(_)) => Action::ForceClose,
+                } else if on_open == OnOpen::Fold {
+                    Action::Fold
+                } else if now.run < close_at + FORCE_AFTER {
+                    Action::AskClose
+                } else {
+                    Action::ForceClose
                 })
             } else {
                 self.live.grace.remove(app);
@@ -292,30 +295,38 @@ impl Core {
         orders
     }
 
-    /// How an open app is dealt with, by the strictest lock on it.
-    fn choice(&self, app: &str, at: Moment) -> Option<OnOpen> {
-        let blockers = self.blockers(app, at);
-        [OnOpen::CloseNow, OnOpen::WarnThenClose, OnOpen::Cover]
-            .into_iter()
-            .find(|choice| blockers.iter().any(|b| b.on_open == *choice))
+    /// How an open app is dealt with, all its locks together.
+    fn choice(&self, app: &str, at: Moment) -> Option<(OnOpen, u64)> {
+        self.blockers(app, at)
+            .iter()
+            .map(|b| (b.on_open, b.warning))
+            .reduce(|a, b| (strictest(a.0, b.0), a.1.min(b.1)))
     }
 
-    /// Seconds until a lock that warns first begins, if within the warning time.
+    /// Seconds until a lock begins, if within its warning time.
     fn lock_within_warning(&self, app: &str) -> Option<u64> {
-        let warns = |ahead| self.choice(app, self.moment(ahead)) == Some(OnOpen::WarnThenClose);
-        if !warns(WARNING) {
-            return None;
-        }
-        let (mut low, mut high) = (1, WARNING);
-        while low < high {
-            let middle = u64::midpoint(low, high);
-            if warns(middle) {
-                high = middle;
-            } else {
-                low = middle + 1;
+        let horizons: BTreeSet<u64> = self
+            .data
+            .groups
+            .values()
+            .filter(|g| !g.deleted && self.contains(&g.value.id, app))
+            .map(|g| u64::from(g.value.warning_minutes) * 60)
+            .filter(|&warning| warning > 0)
+            .collect();
+        horizons.into_iter().find_map(|horizon| {
+            self.choice(app, self.moment(horizon))?;
+            let (mut low, mut high) = (1, horizon);
+            while low < high {
+                let middle = u64::midpoint(low, high);
+                if self.choice(app, self.moment(middle)).is_some() {
+                    high = middle;
+                } else {
+                    low = middle + 1;
+                }
             }
-        }
-        Some(low)
+            let (_, warning) = self.choice(app, self.moment(low))?;
+            (low <= warning).then_some(low)
+        })
     }
 
     pub(crate) fn moment(&self, ahead: u64) -> Moment {

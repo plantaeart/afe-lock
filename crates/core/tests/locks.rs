@@ -195,7 +195,7 @@ fn test_t_unit_009_daily_time_counts_front_use_of_every_device() {
     s.tick();
     s.minutes(10);
     s.screen.locked = false;
-    s.screen.front = None;
+    s.screen.front.clear();
     s.tick();
     s.minutes(10);
     assert_eq!(s.core.time_left("fun"), Some(5 * 60));
@@ -245,21 +245,26 @@ fn test_t_unit_012_open_app_is_warned_then_asked_then_forced() {
     assert_eq!(action(&s.pass(1)), Some(&Action::ForceClose));
 }
 
+/// Saves group `fun` again with its own way of handling an open app.
+fn handling(s: &mut Sim, id: &str, on_open: OnOpen, warning_minutes: u32) {
+    let mut g = group(id, &["game"], None);
+    g.on_open = on_open;
+    g.warning_minutes = warning_minutes;
+    s.core.save_group(g).unwrap();
+}
+
 #[test]
-fn test_t_unit_013_close_now_and_cover() {
-    for (choice, expected) in [
-        (OnOpen::CloseNow, Action::Close),
-        (OnOpen::Cover, Action::Cover),
-    ] {
-        let mut s = one_profile(&monday("08:00"));
-        let mut p = profile("p", &["fun"]);
-        p.on_open = choice;
-        s.core.save_profile(p).unwrap();
-        s.open("game");
-        s.core.lock_now("p", 30, false).unwrap();
-        assert_eq!(action(&s.tick()), Some(&expected));
-        assert_eq!(action(&s.pass(120)), Some(&expected));
-    }
+fn test_t_unit_013_a_fold_group_is_folded_never_closed() {
+    let mut s = one_profile(&monday("08:00"));
+    handling(&mut s, "fun", OnOpen::Fold, 1);
+    s.open("game");
+    s.core.lock_now("p", 30, false).unwrap();
+    assert_eq!(action(&s.tick()), Some(&Action::Warn { closes_in: 60 }));
+    assert_eq!(action(&s.pass(60)), Some(&Action::Fold));
+    assert_eq!(action(&s.pass(120)), Some(&Action::Fold));
+    s.screen = Screen::default();
+    s.tick();
+    assert_eq!(action(&s.open("game")), Some(&Action::Fold));
 }
 
 #[test]
@@ -272,4 +277,85 @@ fn test_t_unit_014_warning_comes_before_a_scheduled_lock() {
     assert!(!s.blocked("game"));
     assert_eq!(action(&s.minutes(1)), Some(&Action::AskClose));
     assert_eq!(action(&s.pass(10)), Some(&Action::ForceClose));
+}
+
+#[test]
+fn test_t_unit_074_a_group_closes_after_a_minute_unless_told_otherwise() {
+    let new = Group::default();
+    assert_eq!((new.on_open, new.warning_minutes), (OnOpen::Close, 1));
+    let mut s = one_profile(&monday("08:00"));
+    handling(&mut s, "fun", OnOpen::Fold, 5);
+    let saved = &s.core.group("fun").unwrap().value;
+    assert_eq!((saved.on_open, saved.warning_minutes), (OnOpen::Fold, 5));
+}
+
+#[test]
+fn test_t_unit_075_a_longer_warning_starts_earlier() {
+    let mut s = one_profile(&monday("08:00"));
+    handling(&mut s, "fun", OnOpen::Close, 5);
+    interval(&mut s, "09:00", "12:00");
+    s.open("game");
+    assert_eq!(action(&s.minutes(54)), None);
+    assert_eq!(
+        action(&s.minutes(1)),
+        Some(&Action::Warn { closes_in: 300 })
+    );
+}
+
+#[test]
+fn test_t_unit_076_an_app_opened_during_a_lock_is_dealt_with_at_once() {
+    for (choice, expected) in [
+        (OnOpen::Close, Action::AskClose),
+        (OnOpen::Fold, Action::Fold),
+    ] {
+        let mut s = one_profile(&monday("08:00"));
+        handling(&mut s, "fun", choice, 5);
+        s.core.lock_now("p", 30, false).unwrap();
+        assert_eq!(action(&s.open("game")), Some(&expected));
+    }
+}
+
+#[test]
+fn test_t_unit_077_close_beats_fold_with_the_shortest_warning() {
+    let mut s = one_profile(&monday("08:00"));
+    handling(&mut s, "fun", OnOpen::Fold, 5);
+    handling(&mut s, "work", OnOpen::Close, 1);
+    s.profile("q", &["work"]);
+    s.open("game");
+    s.core.lock_now("p", 30, false).unwrap();
+    s.core.lock_now("q", 30, false).unwrap();
+    assert_eq!(action(&s.tick()), Some(&Action::Warn { closes_in: 60 }));
+    assert_eq!(action(&s.pass(60)), Some(&Action::AskClose));
+}
+
+#[test]
+fn test_t_unit_078_a_warning_is_at_most_10_minutes() {
+    let mut s = Sim::at(&monday("08:00"));
+    let mut g = group("fun", &["game"], None);
+    g.warning_minutes = 11;
+    assert_eq!(s.core.save_group(g.clone()), Err(Refusal::WarningTooLong));
+    g.warning_minutes = 10;
+    assert_eq!(s.core.save_group(g), Ok(()));
+}
+
+#[test]
+fn test_t_unit_079_no_warning_closes_at_once() {
+    let mut s = one_profile(&monday("08:00"));
+    handling(&mut s, "fun", OnOpen::Close, 0);
+    s.open("game");
+    s.core.lock_now("p", 30, false).unwrap();
+    assert_eq!(action(&s.tick()), Some(&Action::AskClose));
+    assert_eq!(action(&s.pass(10)), Some(&Action::ForceClose));
+}
+
+#[test]
+fn test_t_unit_080_a_locked_group_only_gets_stricter() {
+    let mut s = one_profile(&monday("08:00"));
+    s.core.lock_now("p", 30, false).unwrap();
+    for (choice, warning) in [(OnOpen::Fold, 1), (OnOpen::Close, 2)] {
+        let mut g = group("fun", &["game"], None);
+        (g.on_open, g.warning_minutes) = (choice, warning);
+        assert_eq!(s.core.save_group(g), Err(Refusal::Locked));
+    }
+    handling(&mut s, "fun", OnOpen::Close, 0);
 }

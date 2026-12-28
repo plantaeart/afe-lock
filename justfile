@@ -21,6 +21,10 @@ lint:
 test *args:
     cargo test --workspace --locked {{args}}
 
+# afe-lock itself: `just try --list`, `just try <app id> --minutes 2` (Linux)
+try *args:
+    cargo run --locked -p afe-lock-app -- {{args}}
+
 # Every component in every state, in a window
 gallery:
     cargo run --locked -p afe-lock-ui --bin gallery

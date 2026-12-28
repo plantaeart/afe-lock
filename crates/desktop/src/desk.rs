@@ -1,0 +1,452 @@
+//! One look a second: what is open goes to the core, its orders are carried out.
+
+use std::collections::BTreeSet;
+use std::fmt;
+use std::time::Duration;
+
+use afe_lock_core::*;
+
+use crate::apps::{
+    Entry, NAMED_AFTER_PROGRAM, Process, Scope, Window, app_of, is_launcher, launcher_of,
+};
+
+/// How often [`Desk::tick`] is to be called.
+pub const LOOK_EVERY: Duration = Duration::from_secs(1);
+/// Window class of afe-lock's warning, which is kept in the top right corner.
+pub const WARNING_WINDOW: &str = "afe-lock-warning";
+pub const BLOCK_WINDOW: &str = "afe-lock-blocked";
+/// Menu entries are read again this often, to learn of new apps.
+const ENTRIES_EVERY: u64 = 60;
+
+/// What the desktop offers. Failures of single actions are silent: the next look retries.
+pub trait System {
+    fn entries(&mut self) -> Vec<Entry>;
+    /// `None` when windows cannot be listed: the window extension is missing or off.
+    fn windows(&mut self) -> Option<Vec<Window>>;
+    /// The app groups that are running, with or without windows.
+    fn background(&mut self) -> Vec<Scope>;
+    fn processes(&mut self) -> Vec<Process>;
+    fn screen_locked(&mut self) -> bool;
+    fn own_pid(&self) -> u32;
+    /// Asks a window to close.
+    fn close(&mut self, window: u32);
+    fn minimise(&mut self, window: u32);
+    /// Puts a window above the others in the top right corner of its screen.
+    fn pin_top_right(&mut self, window: u32);
+    /// Gives a window the keyboard.
+    fn activate(&mut self, window: u32);
+    /// Asks a process to end, or with `force` ends it.
+    fn end(&mut self, pid: u32, force: bool);
+}
+
+/// The settings of the core on a desktop: what may never be closed.
+pub fn config(device: &str) -> Config {
+    Config {
+        device: device.into(),
+        platform: Platform::Desktop,
+        protected: [
+            "org.gnome.Shell",
+            "org.gnome.Settings",
+            "afe-lock",
+            WARNING_WINDOW,
+            BLOCK_WINDOW,
+        ]
+        .map(String::from)
+        .into(),
+    }
+}
+
+/// An app about to be closed or folded.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Countdown {
+    pub name: String,
+    pub seconds: u64,
+}
+
+/// A locked app that was just opened.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Blocked {
+    pub name: String,
+    pub free_at: Option<i64>,
+    pub messages: Vec<String>,
+}
+
+/// What the screens have to show after a look.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Report {
+    pub countdowns: Vec<Countdown>,
+    pub blocked: Vec<Blocked>,
+    pub extension_off: bool,
+    /// Whether the warning window belongs on screen.
+    pub show_warning: bool,
+    /// What is left of the running warning, from 1 down to 0.
+    pub warning_part: f32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DeskError {
+    ExtensionOff,
+    Refused(Refusal),
+}
+
+impl fmt::Display for DeskError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ExtensionOff => f.write_str(
+                "turn on the Window Calls GNOME extension first \
+                 (install it from extensions.gnome.org, then enable it in the Extensions app)",
+            ),
+            Self::Refused(refusal) => refusal.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for DeskError {}
+
+impl From<Refusal> for DeskError {
+    fn from(refusal: Refusal) -> Self {
+        Self::Refused(refusal)
+    }
+}
+
+/// The windows of one look, `None` when they cannot be listed.
+struct Look {
+    windows: Option<Vec<Window>>,
+    screen: Screen,
+}
+
+pub struct Desk<S: System> {
+    core: Core,
+    system: S,
+    entries: Vec<Entry>,
+    entries_read: Option<u64>,
+    open: BTreeSet<String>,
+    /// The last window of another program that had the keyboard.
+    typing_in: Option<u32>,
+    warning: Warned,
+}
+
+/// The running warning: how long it was at its longest, and whether the user closed it.
+#[derive(Default)]
+struct Warned {
+    span: u64,
+    near_end: bool,
+    /// Set once closed, with whether that was already near the end.
+    closed: Option<bool>,
+}
+
+impl<S: System> Desk<S> {
+    pub fn new(core: Core, mut system: S) -> Self {
+        let entries = system.entries();
+        Desk {
+            core,
+            system,
+            entries,
+            entries_read: None,
+            open: BTreeSet::new(),
+            typing_in: None,
+            warning: Warned::default(),
+        }
+    }
+
+    pub fn core(&self) -> &Core {
+        &self.core
+    }
+
+    /// For edits that start no lock; the calls that do are on [`Desk`].
+    pub fn core_mut(&mut self) -> &mut Core {
+        &mut self.core
+    }
+
+    pub fn system_mut(&mut self) -> &mut S {
+        &mut self.system
+    }
+
+    fn require_windows(&mut self) -> Result<(), DeskError> {
+        self.system
+            .windows()
+            .map(|_| ())
+            .ok_or(DeskError::ExtensionOff)
+    }
+
+    pub fn save_profile(&mut self, profile: Profile) -> Result<Vec<Warning>, DeskError> {
+        self.require_windows()?;
+        Ok(self.core.save_profile(profile)?)
+    }
+
+    pub fn lock_now(
+        &mut self,
+        profile: &str,
+        minutes: u32,
+        confirmed: bool,
+    ) -> Result<(), DeskError> {
+        self.require_windows()?;
+        Ok(self.core.lock_now(profile, minutes, confirmed)?)
+    }
+
+    pub fn start_session(&mut self, session: Session, confirmed: bool) -> Result<(), DeskError> {
+        self.require_windows()?;
+        Ok(self.core.start_session(session, confirmed)?)
+    }
+
+    /// Everything that can be put in a group: the menu, and open windows it lacks.
+    pub fn apps(&mut self) -> Vec<Entry> {
+        self.entries = self.system.entries();
+        let mut apps = self.entries.clone();
+        for window in self.system.windows().unwrap_or_default() {
+            let id = app_of(&self.entries, &window);
+            if !id.is_empty() && !apps.iter().any(|a| a.id == id) {
+                apps.push(Entry {
+                    id: id.to_owned(),
+                    name: id.to_owned(),
+                    wm_class: None,
+                });
+            }
+        }
+        apps
+    }
+
+    /// What is open and in front now.
+    pub fn observe(&mut self) -> Screen {
+        self.look().screen
+    }
+
+    fn look(&mut self) -> Look {
+        let windows = self.system.windows();
+        let locked = self.system.screen_locked();
+        let mut open = BTreeSet::new();
+        let mut front = BTreeSet::new();
+        for window in windows.iter().flatten() {
+            let app = app_of(&self.entries, window);
+            let launcher = window.scope.as_ref().and_then(launcher_of);
+            for id in [Some(app), launcher].into_iter().flatten() {
+                open.insert(id.to_owned());
+                if window.focused {
+                    front.insert(id.to_owned());
+                }
+            }
+        }
+        for scope in self.system.background() {
+            if self.entries.iter().any(|e| e.id == scope.app) {
+                open.insert(scope.app.clone());
+            }
+            if let Some(launcher) = launcher_of(&scope) {
+                open.insert(launcher.to_owned());
+            }
+        }
+        // Without windows nothing says what is in front: all that runs counts.
+        if windows.is_none() {
+            front.clone_from(&open);
+        }
+        if locked {
+            front.clear();
+        }
+        Look {
+            windows,
+            screen: Screen {
+                open,
+                front,
+                locked,
+            },
+        }
+    }
+
+    pub fn tick(&mut self, tick: Tick) -> Report {
+        if self
+            .entries_read
+            .is_none_or(|at| tick.mono.saturating_sub(at) >= ENTRIES_EVERY)
+        {
+            self.entries = self.system.entries();
+            self.entries_read = Some(tick.mono);
+        }
+        let Look { windows, screen } = self.look();
+        let orders = self.core.tick(tick, &screen);
+        let mut report = Report {
+            extension_off: windows.is_none(),
+            ..Report::default()
+        };
+        let blocked: BTreeSet<&str> = screen
+            .open
+            .iter()
+            .map(String::as_str)
+            .filter(|app| self.core.block(app).is_some())
+            .collect();
+        for order in &orders {
+            let windows = windows.as_deref();
+            match order.action {
+                Action::Warn { closes_in } => report.countdowns.push(Countdown {
+                    name: self.name(&order.app),
+                    seconds: closes_in,
+                }),
+                Action::Fold => match windows {
+                    Some(windows) => {
+                        for window in windows
+                            .iter()
+                            .filter(|w| belongs(&self.entries, w, &order.app))
+                        {
+                            self.system.minimise(window.id);
+                        }
+                    }
+                    // Nothing can be minimised: quitting is what is left.
+                    None => self.quit(&order.app, true, &[], &blocked),
+                },
+                Action::AskClose => {
+                    self.quit(&order.app, false, windows.unwrap_or_default(), &blocked)
+                }
+                Action::ForceClose => {
+                    self.quit(&order.app, true, windows.unwrap_or_default(), &blocked)
+                }
+            }
+        }
+        self.place_warning(windows.as_deref().unwrap_or_default());
+        for app in blocked.iter().filter(|&&app| !self.open.contains(app)) {
+            if let Some(block) = self.core.block(app) {
+                report.blocked.push(Blocked {
+                    name: self.name(app),
+                    free_at: block.free_at,
+                    messages: block.messages,
+                });
+            }
+        }
+        self.open.clone_from(&screen.open);
+        self.follow_warning(&mut report);
+        report
+    }
+
+    /// The user closed the warning: it stays away until the end is near.
+    pub fn dismiss_warning(&mut self) {
+        self.warning.closed = Some(self.warning.near_end);
+    }
+
+    fn follow_warning(&mut self, report: &mut Report) {
+        let seconds = report.countdowns.iter().map(|c| c.seconds);
+        let Some(soonest) = seconds.clone().min() else {
+            self.warning = Warned::default();
+            return;
+        };
+        let warning = &mut self.warning;
+        warning.span = seconds.fold(warning.span, u64::max);
+        warning.near_end = soonest <= if warning.span > 60 { 60 } else { 10 };
+        report.show_warning = match warning.closed {
+            None => true,
+            Some(closed_near_end) => warning.near_end && !closed_near_end,
+        };
+        // Seconds of a warning are a few hundred at most: exact as f32.
+        report.warning_part = soonest as f32 / warning.span.max(1) as f32;
+    }
+
+    /// The warning stays in its corner and never keeps the keyboard.
+    fn place_warning(&mut self, windows: &[Window]) {
+        let own = self.system.own_pid();
+        for window in windows {
+            if window.class == WARNING_WINDOW && window.pid == own {
+                self.system.pin_top_right(window.id);
+                if window.focused
+                    && let Some(other) = self.typing_in
+                    && windows.iter().any(|w| w.id == other)
+                {
+                    self.system.activate(other);
+                }
+            } else if window.focused {
+                self.typing_in = Some(window.id);
+            }
+        }
+    }
+
+    fn name(&self, app: &str) -> String {
+        self.entries
+            .iter()
+            .find(|e| e.id == app)
+            .map_or(app, |e| &e.name)
+            .to_owned()
+    }
+
+    /// Closes an app: its windows when asking, its processes when forcing. Processes it
+    /// shares with something that is not locked are never ended.
+    fn quit(&mut self, app: &str, force: bool, windows: &[Window], blocked: &BTreeSet<&str>) {
+        let mine: Vec<&Window> = windows
+            .iter()
+            .filter(|w| belongs(&self.entries, w, app))
+            .collect();
+        let processes = self.system.processes();
+        let pids = processes_of(&self.entries, &processes, app, &mine);
+        let other_group = !is_launcher(app)
+            && mine.iter().any(|w| {
+                w.scope.as_ref().is_some_and(|s| {
+                    owns(s)
+                        && s.app != app
+                        && !blocked.contains(s.app.as_str())
+                        && self.entries.iter().any(|e| e.id == s.app)
+                })
+            });
+        let shared = other_group
+            || pids.contains(&self.system.own_pid())
+            || windows.iter().any(|w| {
+                pids.contains(&w.pid) && !blocked.iter().any(|b| belongs(&self.entries, w, b))
+            });
+        if shared || pids.is_empty() {
+            for window in mine {
+                self.system.close(window.id);
+                // What stays after being asked is put out of the way.
+                if force {
+                    self.system.minimise(window.id);
+                }
+            }
+        } else if !force && !mine.is_empty() {
+            for window in mine {
+                self.system.close(window.id);
+            }
+        } else {
+            for pid in pids {
+                self.system.end(pid, force);
+            }
+        }
+    }
+}
+
+/// Whether a group says its processes belong to the app it is named for.
+fn owns(scope: &Scope) -> bool {
+    scope.launcher.as_deref() != Some(NAMED_AFTER_PROGRAM)
+}
+
+fn belongs(entries: &[Entry], window: &Window, app: &str) -> bool {
+    app_of(entries, window) == app || window.scope.as_ref().and_then(launcher_of) == Some(app)
+}
+
+/// The processes of an app: its group, the owners of its windows, and their children.
+fn processes_of(
+    entries: &[Entry],
+    processes: &[Process],
+    app: &str,
+    windows: &[&Window],
+) -> BTreeSet<u32> {
+    let launcher = is_launcher(app);
+    let in_group = |scope: &Scope| scope.app == app || launcher_of(scope) == Some(app);
+    let mut pids: BTreeSet<u32> = processes
+        .iter()
+        .filter(|p| p.scope.as_ref().is_some_and(in_group))
+        .map(|p| p.pid)
+        .chain(windows.iter().map(|w| w.pid))
+        .collect();
+    loop {
+        // A child in another menu app's group is that app, unless a launcher started it.
+        let children: Vec<u32> = processes
+            .iter()
+            .filter(|p| pids.contains(&p.parent) && !pids.contains(&p.pid))
+            .filter(|p| {
+                launcher
+                    || p.scope.as_ref().is_none_or(|s| {
+                        !owns(s) || s.app == app || !entries.iter().any(|e| e.id == s.app)
+                    })
+            })
+            .map(|p| p.pid)
+            .collect();
+        if children.is_empty() {
+            break;
+        }
+        pids.extend(children);
+    }
+    // 0 and 1 are never an app: signalling them would reach the whole session.
+    pids.retain(|&pid| pid > 1);
+    pids
+}
