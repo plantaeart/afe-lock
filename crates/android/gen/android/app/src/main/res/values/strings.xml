@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">afe-lock</string>
+    <string name="block_service_description">Leaves a locked app and goes back to the home screen. It reads only which app is in front.</string>
+</resources>
