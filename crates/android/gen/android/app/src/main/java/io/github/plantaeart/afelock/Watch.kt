@@ -18,7 +18,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.telecom.TelecomManager
 import android.util.Log
-import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityWindowInfo
 import android.view.inputmethod.InputMethodManager
 import org.json.JSONArray
 import org.json.JSONObject
@@ -64,25 +64,23 @@ object Watch {
     everySecond.run()
   }
 
-  /** Only screens of apps count: not keyboards, pop-ups or the overlay. */
-  fun seen(event: AccessibilityEvent) {
-    if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-    val name = event.packageName?.toString() ?: return
-    val screen = event.className?.toString() ?: return
-    try {
-      app.packageManager.getActivityInfo(ComponentName(name, screen), 0)
-    } catch (_: PackageManager.NameNotFoundException) {
-      return
-    }
-    front = name
-    look()
+  /**
+   * The app of the window that is used, or else of the top one. Events would miss an app
+   * brought back as it was.
+   */
+  private fun see() {
+    val apps = service?.windows?.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+    val window = apps?.firstOrNull { it.isFocused || it.isActive } ?: apps?.firstOrNull()
+    // Unreadable for a moment while screens change: what was there stays.
+    window?.root?.packageName?.let { front = it.toString() }
   }
 
   private fun clock() = JSONObject()
     .put("boot", Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT, 0))
     .put("mono", SystemClock.elapsedRealtime() / 1000)
 
-  private fun look() {
+  fun look() {
+    see()
     val power = app.getSystemService(PowerManager::class.java)
     val keyguard = app.getSystemService(KeyguardManager::class.java)
     val seen = JSONObject()
@@ -106,6 +104,7 @@ object Watch {
     // Back returns to the home page the app was opened from; Home would jump to the main one.
     service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
     handler.postDelayed({
+      see()
       val home = front == name
       if (home) service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
       // Home takes a moment and would cover a block screen started at once.

@@ -20,7 +20,8 @@ class BlockService : AccessibilityService() {
     Watch.start(this)
   }
 
-  override fun onAccessibilityEvent(event: AccessibilityEvent) = Watch.seen(event)
+  // A window changed: look now rather than at the next second.
+  override fun onAccessibilityEvent(event: AccessibilityEvent) = Watch.look()
 
   override fun onInterrupt() {}
 

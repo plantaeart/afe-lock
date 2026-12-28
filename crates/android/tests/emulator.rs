@@ -126,6 +126,12 @@ fn apk() -> PathBuf {
 
 /// A fresh install holding the lock, with the permission on.
 fn set_up() {
+    // Nothing to lock on screen when the service starts.
+    shell("input keyevent KEYCODE_HOME");
+    // The permission off before the app is touched: a service whose app is killed while
+    // on stays marked as crashed, and is told nothing.
+    shell("settings delete secure enabled_accessibility_services");
+    sleep(Duration::from_secs(3));
     adb(&["install", "-r", apk().to_str().unwrap()]);
     shell(&format!("pm clear {APP}"));
     let folder = std::env::temp_dir().join(format!("afe-lock-phone-{}", new_id()));
@@ -142,6 +148,10 @@ fn set_up() {
         "settings put secure enabled_accessibility_services {APP}/{APP}.BlockService"
     ));
     shell("settings put secure accessibility_enabled 1");
+    within(10, "the service does not run", || {
+        let state = shell("dumpsys accessibility");
+        state.contains("Crashed services:{}") && state.contains("label=afe-lock")
+    });
 }
 
 fn left() {
@@ -154,10 +164,18 @@ fn left() {
 #[ignore = "needs the virtual phone: `just android-e2e`"]
 fn t_and_010_a_lock_holds_after_a_restart_without_opening_the_app() {
     set_up();
-    shell("input keyevent KEYCODE_HOME");
     open(FREE);
     sleep(Duration::from_secs(3));
     assert!(front().contains(FREE), "a free app stays: {}", front());
+    left();
+    // Brought back as it was, which Android announces differently.
+    shell("input keyevent KEYCODE_HOME");
+    sleep(Duration::from_secs(3));
+    left();
+    // An update of the app, as a new release would be.
+    adb(&["install", "-r", apk().to_str().unwrap()]);
+    shell("input keyevent KEYCODE_HOME");
+    sleep(Duration::from_secs(5));
     left();
 
     adb(&["reboot"]);
