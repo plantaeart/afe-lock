@@ -12,13 +12,43 @@ The rules are in `specs/spec-template.yaml`; the method is the `afe-spec` skill.
 
 | Type | draft | approved | implemented | deprecated | removed | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| CORE | 0 | 0 | 0 | 0 | 0 | 0 |
-| SAFE | 0 | 0 | 0 | 0 | 0 | 0 |
+| CORE | 0 | 0 | 6 | 0 | 0 | 6 |
+| SAFE | 0 | 0 | 2 | 0 | 0 | 2 |
 | DESK | 0 | 0 | 0 | 0 | 0 | 0 |
 | AND | 0 | 0 | 0 | 0 | 0 | 0 |
 | SYNC | 0 | 0 | 0 | 0 | 0 | 0 |
 | HARD | 0 | 0 | 0 | 0 | 0 | 0 |
-| UI | 0 | 0 | 0 | 0 | 0 | 0 |
+| UI | 0 | 1 | 0 | 0 | 0 | 1 |
 | OPS | 0 | 0 | 0 | 0 | 0 | 0 |
 
-Test codes in test names: UNIT 0.
+Test codes in test names: UNIT 66.
+
+## CORE
+
+Profiles, schedules, locks, limits and unlock rules.
+
+| Code | Title | Status | Summary |
+| --- | --- | --- | --- |
+| `S-CORE-001` | Profiles and groups | implemented | Groups of desktop and phone apps stand on their own; profiles use them and say how they lock and unlock. |
+| `S-CORE-002` | When apps are locked | implemented | Interval, lock now and daily group time; what happens to an app that is already open. |
+| `S-CORE-003` | Unlocking | implemented | Unlock methods, emergency unlock, and unlocking until the next lock or for some minutes. |
+| `S-CORE-004` | Changes while a profile is locked | implemented | A locked profile can only be made stricter; its unlock settings are frozen. |
+| `S-CORE-005` | Focus sessions | implemented, high | Timer, Pomodoro and stopwatch sessions that block chosen groups on this device, the other one or both. |
+| `S-CORE-006` | Backup file | implemented, critical | Export everything to one file and restore it, without lifting a lock or revealing unlock codes. |
+
+## SAFE
+
+What must never be blocked or lost, and how a user always gets out.
+
+| Code | Title | Status | Summary |
+| --- | --- | --- | --- |
+| `S-SAFE-001` | Nothing stays locked for ever | implemented, critical | Protected apps are never blocked, no schedule covers the whole week, every lock has an end. |
+| `S-SAFE-002` | Restarts and clock changes never skip a lock | implemented, critical | Locks, used time and waits survive restarts and ignore clock and time zone tricks. |
+
+## UI
+
+Screens, palettes, messages, accessibility.
+
+| Code | Title | Status | Summary |
+| --- | --- | --- | --- |
+| `S-UI-001` | Guided profile setup | approved | A step-by-step slider creates a profile and ends on a summary; each part can also be set up on its own. |

@@ -7,7 +7,8 @@
 | Platforms | Linux (GNOME/Wayland first), Windows, Android |
 | UI | GPUI; on Android inside Tauri through `tauri-plugin-gpui` |
 | Blocks | apps only, no websites |
-| Triggers | weekly schedule, "lock now", daily limits |
+| Focus time | standalone focus sessions (custom length, Pomodoro, stopwatch, more), on phone, computer or both (`S-CORE-005`) |
+| Triggers | weekly or one-off dated intervals, "lock now", daily limits |
 | Limits | time in front; per device or a budget shared by a group of desktop and mobile apps |
 | Unlock | wait until the end, delay then confirm, printed QR code (phone scans it, or type the code under it); per profile |
 | Unlock effect | until the next lock period, or for X minutes then relock |
@@ -18,6 +19,22 @@
 | Releases | signed APK (Obtainium), Windows installer, Linux AppImage |
 | Data | SQLite on each device; every paired device keeps a full copy, the others' app lists included |
 | Recovery | a new or replaced device pairs with a surviving one, gets everything back and can take over the lost device's place; restoring never lifts an active lock |
+
+## Extra features
+
+| Feature | When |
+| --- | --- |
+| Ready-made profiles (Work, Study, Sleep) | version 1 |
+| Your own message on a block | version 1 |
+| Backup file: export and import | version 1 |
+| Usage stats per app and group | version 2 |
+| Pause before opening, instead of a block | version 2 |
+| Opens per day | later |
+| Short visits: an app closes after a few minutes | later |
+| Guard face that reacts to repeated tries | later |
+| One-tap start: phone quick-settings tile, desktop tray | later |
+| Silence notifications of blocked apps (new phone permission) | later |
+| Place-based lock, by Wi-Fi (needs location on the phone) | later |
 
 ## Platform limits
 
