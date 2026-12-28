@@ -8,6 +8,7 @@ refs:
   - docs/plan.md
   - crates/desktop/src/windows.rs
   - crates/desktop/src/pipe.rs
+  - crates/desktop/src/install_windows.rs
 related:
   - S-DESK-001
   - S-DESK-002

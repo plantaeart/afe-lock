@@ -13,16 +13,21 @@ path = "src/main.rs"
 [lints]
 workspace = true
 
-[target.'cfg(target_os = "linux")'.dependencies]
+[dependencies]
 afe-lock-core = { path = "../core" }
 afe-lock-desktop = { path = "../desktop" }
 afe-lock-ui = { path = "../ui" }
 chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
 gpui-kit = "=0.8.0"
 gpui-pre-platform = { version = "=0.3.9", features = ["font-kit", "wayland", "x11", "runtime_shaders"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
 zbus = "5.19"
 
-[target.'cfg(target_os = "linux")'.dev-dependencies]
+[target.'cfg(windows)'.dependencies]
+winsafe = { version = "0.0.29", features = ["kernel", "ole", "shell"] }
+
+[dev-dependencies]
 gpui-kit = { version = "=0.8.0", features = ["test-support"] }
 gpui-pre-platform = { version = "=0.3.9", features = ["test-support"] }
 serde_json = "1.0.157"

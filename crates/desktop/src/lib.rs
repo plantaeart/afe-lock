@@ -6,10 +6,15 @@ mod apps;
 mod bus;
 mod desk;
 #[cfg(target_os = "linux")]
+pub mod install_linux;
+#[cfg(windows)]
+pub mod install_windows;
+#[cfg(target_os = "linux")]
 mod linux;
 mod pipe;
 mod service;
 mod store;
+mod supervise;
 #[cfg(windows)]
 mod windows;
 
@@ -30,6 +35,7 @@ pub use service::{
     Answer, Link, Request, Response, SeenApp, SeenProfile, SeenSession, Service, State,
 };
 pub use store::{Store, StoreError, Trouble, new_id};
+pub use supervise::{ALREADY_RUNNING, keep_running};
 #[cfg(windows)]
 pub use windows::{Windows, now};
 

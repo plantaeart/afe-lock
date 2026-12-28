@@ -1,5 +1,6 @@
 # Every recipe runs in the Nix dev shell (`direnv allow`, or `nix develop`).
 spec_tool := ".agents/skills/afe-spec/scripts/spec.ts"
+set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
 
 default:
     @just --list
@@ -21,7 +22,8 @@ lint:
 test *args:
     cargo test --workspace --locked {{args}}
 
-# Build afe-lock, then add its background service and menu entry for you (Linux)
+# Build afe-lock, then add its background service and menu entry for you
+[linux]
 install:
     cargo build --release --locked -p afe-lock-app
     # Keeps the libraries it runs with from being cleaned away.
@@ -29,8 +31,18 @@ install:
     target/release/afe-lock install
 
 # Remove the service and the menu entry; what you set up is kept
+[linux]
 uninstall:
     "$HOME/.local/bin/afe-lock" uninstall
+
+[windows]
+install:
+    cargo build --release --locked -p afe-lock-app
+    .\target\release\afe-lock.exe install | Out-Host
+
+[windows]
+uninstall:
+    .\target\release\afe-lock.exe uninstall | Out-Host
 
 # Every screen with made-up data and this computer's apps, to click through
 preview:
@@ -44,10 +56,11 @@ gallery:
 shots out="/tmp/afe-lock-shots":
     cargo run --locked -p afe-lock-ui --example shots -- {{out}}
 
-# The Windows build from Linux: type-checked, then its tests under Wine
+# The Windows build from Linux: all type-checked, core and desktop tested under Wine
+# (Wine cannot load the screens: it lacks icuuc.dll)
 windows:
     nix develop .#windows --command cargo clippy --workspace --all-targets --locked -- -D warnings
-    nix develop .#windows --command cargo test --workspace --locked
+    nix develop .#windows --command cargo test --locked -p afe-lock-core -p afe-lock-desktop
 
 # The spec tool: check, index, show, context, status, next-test...
 spec *args:

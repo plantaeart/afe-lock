@@ -1,9 +1,8 @@
 //! The window and the service together, and installing them (S-DESK-004).
 
-#![cfg(target_os = "linux")]
+#![cfg(any(target_os = "linux", windows))]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-mod install;
 #[path = "../common/ui.rs"]
 mod ui;
 

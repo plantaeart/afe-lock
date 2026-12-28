@@ -5,8 +5,8 @@ App blocker for Linux, Windows and Android. Read `docs/plan.md` for scope and ph
 ## Layout
 
 - `crates/core` (`afe-lock-core`): all behavior. No graphics, no system calls; clock and processes are passed in.
-- `crates/desktop` (`afe-lock-desktop`): what runs on a computer and what is done to it, behind the `System` trait; `linux.rs` and `windows.rs` are the only files that touch apps and windows, `store.rs` keeps the data in the folder it is given.
-- `crates/app` (`afe-lock-app`): the program: the window, the background service (`afe-lock service`) with the warning and block windows, and `install`/`uninstall`.
+- `crates/desktop` (`afe-lock-desktop`): what runs on a computer and what is done to it, behind the `System` trait, the service, its two transports and installing; `linux.rs` and `windows.rs` are the only files that touch apps and windows, `store.rs` keeps the data in the folder it is given.
+- `crates/app` (`afe-lock-app`): the program: the window, the background service (`afe-lock service`) with the warning and block windows, and the `install`/`uninstall` commands.
 - `crates/ui` (`afe-lock-ui`): components and their gallery (`just gallery`, `just shots`).
 - `assets/mascot/`: the guard's expressions, the app's mascot. Reuse one before drawing another.
 - `specs/`: what the app does (skill `afe-spec`).
@@ -25,7 +25,7 @@ Screens use `Base*` and `Complex*`. A missing control gets a new `Base*` first; 
 
 ## Commands
 
-`nix develop` (or `direnv allow` once), then `just`: `verify` (every gate), `test`, `lint`, `fmt`, `spec`, `context`, `install`, `uninstall`.
+`nix develop` (or `direnv allow` once), then `just`: `verify` (every gate), `test`, `lint`, `fmt`, `spec`, `context`, `install`, `uninstall`, `windows` (the Windows build from Linux, under Wine; `docs/windows-checklist.md` for a real machine).
 
 ## Rules
 

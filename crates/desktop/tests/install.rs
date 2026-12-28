@@ -1,11 +1,14 @@
 //! Installing and uninstalling, in a home of the test's own (S-DESK-004).
 
+#![cfg(target_os = "linux")]
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
 use std::process::Command;
 
-use afe_lock_app::install::{Home, install, uninstall};
+use afe_lock_desktop::install_linux::{Home, install, uninstall};
 use afe_lock_desktop::new_id;
 
 struct Sim {

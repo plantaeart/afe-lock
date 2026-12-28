@@ -1,47 +1,59 @@
 //! The main window: the screens on the running service.
 
-use std::os::unix::process::CommandExt as _;
-use std::process::{Command, ExitCode, Stdio};
+use std::process::ExitCode;
 
-use afe_lock_desktop::{Client, reduced_motion};
+use afe_lock_desktop::{Link, reduced_motion};
 use afe_lock_ui::base::{self, BaseTitleBar};
 use afe_lock_ui::screens::Screens;
 use gpui_kit::assets::AllAssets;
 use gpui_kit::{AppContext as _, Bounds, WindowBounds, px, size};
-use zbus::blocking::connection::Builder;
 
 use crate::backend::Remote;
-use crate::install::UNIT;
+use crate::start_apart;
+
+#[cfg(target_os = "linux")]
+fn client() -> Result<impl Link, String> {
+    zbus::blocking::connection::Builder::session()
+        .and_then(afe_lock_desktop::Client::new)
+        .map_err(|error| format!("no desktop session: {error}"))
+}
+
+#[cfg(windows)]
+fn client() -> Result<impl Link, String> {
+    Ok(afe_lock_desktop::PipeClient::new(
+        &afe_lock_desktop::pipe_name(),
+    ))
+}
 
 /// The installed service, or without one a service of the same program.
 fn start_service() {
-    let installed = Command::new("systemctl")
-        .args(["--user", "start", UNIT])
-        .status()
-        .is_ok_and(|status| status.success());
-    if installed {
-        return;
+    #[cfg(target_os = "linux")]
+    {
+        let installed = std::process::Command::new("systemctl")
+            .args(["--user", "start", afe_lock_desktop::install_linux::UNIT])
+            .status()
+            .is_ok_and(|status| status.success());
+        if installed {
+            return;
+        }
     }
-    let started = std::env::current_exe().and_then(|program| {
-        let mut service = Command::new(program)
-            .arg("service")
-            // Its own group: closing what started the window leaves it running.
-            .process_group(0)
-            .stdin(Stdio::null())
-            .spawn()?;
-        std::thread::spawn(move || service.wait());
-        Ok(())
-    });
+    // Windows has no one to restart it, so it is started under its own supervisor.
+    let role = if cfg!(windows) {
+        "supervise"
+    } else {
+        "service"
+    };
+    let started = std::env::current_exe().and_then(|program| start_apart(&program, &[role]));
     if let Err(error) = started {
         eprintln!("the service could not be started: {error}");
     }
 }
 
 pub fn run() -> ExitCode {
-    let client = match Builder::session().and_then(Client::new) {
+    let client = match client() {
         Ok(client) => client,
         Err(error) => {
-            eprintln!("no desktop session: {error}");
+            eprintln!("{error}");
             return ExitCode::FAILURE;
         }
     };

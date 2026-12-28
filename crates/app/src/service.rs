@@ -5,6 +5,7 @@ use std::process::ExitCode;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use crate::{start_apart, view};
 use afe_lock_desktop::*;
 use afe_lock_ui::base::{self, BaseTitleBar, Root, hex, tokens};
 use afe_lock_ui::complex::{ComplexBlockScreen, ComplexLockWarning};
@@ -15,10 +16,6 @@ use gpui_kit::{
     Render, SharedString, Styled as _, Window, WindowAppearance, WindowBackgroundAppearance,
     WindowBounds, WindowHandle, WindowOptions, div, px, size,
 };
-use zbus::blocking::connection::Builder;
-
-use crate::install::Home;
-use crate::view;
 
 struct Warning {
     countdowns: Vec<Countdown>,
@@ -103,7 +100,8 @@ impl Render for BlockView {
 
 /// Options of a small window of its own, with `class` as its window class.
 fn options(class: &'static str, (width, height): (f32, f32), cx: &mut App) -> WindowOptions {
-    let mut options = BaseTitleBar::window_options("afe-lock");
+    // Windows gives no class to set: the service knows its windows by their title there.
+    let mut options = BaseTitleBar::window_options(if cfg!(windows) { class } else { "afe-lock" });
     options.app_id = Some(class.into());
     options.window_min_size = None;
     options.window_bounds = Some(WindowBounds::Windowed(Bounds::centered(
@@ -139,12 +137,7 @@ fn open_warning(
 
 /// Starts the window as a program of its own.
 fn open_window() {
-    let started = std::env::current_exe().and_then(|program| {
-        let mut window = std::process::Command::new(program).spawn()?;
-        // Collected when it ends, so that none is left over.
-        std::thread::spawn(move || window.wait());
-        Ok(())
-    });
+    let started = std::env::current_exe().and_then(|program| start_apart(&program, &[]));
     if let Err(error) = started {
         eprintln!("the window could not be started: {error}");
     }
@@ -169,12 +162,12 @@ fn is_dark(cx: &App) -> bool {
     )
 }
 
-fn lock(service: &Mutex<Service<Linux>>) -> MutexGuard<'_, Service<Linux>> {
+fn lock<S: System>(service: &Mutex<Service<S>>) -> MutexGuard<'_, Service<S>> {
     service.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Looks every second and keeps the windows matching what it saw.
-fn watch(service: Arc<Mutex<Service<Linux>>>) {
+fn watch<S: System + Send + 'static>(service: Arc<Mutex<Service<S>>>) {
     gpui_platform::application()
         .with_assets(AllAssets)
         .with_quit_mode(QuitMode::Explicit)
@@ -197,7 +190,7 @@ fn watch(service: Arc<Mutex<Service<Linux>>>) {
                     // if the windows ever stutter.
                     let (report, look) = {
                         let mut service = lock(&service);
-                        let report = service.tick(Linux::now());
+                        let report = service.tick(now());
                         (report, view::look(service.settings()))
                     };
                     cx.update(|cx| {
@@ -242,19 +235,27 @@ fn watch(service: Arc<Mutex<Service<Linux>>>) {
         });
 }
 
+fn fail(message: String) -> ExitCode {
+    eprintln!("{message}");
+    ExitCode::FAILURE
+}
+
+/// Another service answers already: this one is not needed.
+fn already() -> ExitCode {
+    println!("afe-lock is already running");
+    ExitCode::from(ALREADY_RUNNING)
+}
+
 /// `afe-lock service`: runs until the session ends.
+#[cfg(target_os = "linux")]
 pub fn run() -> ExitCode {
-    let fail = |message: String| {
-        eprintln!("{message}");
-        ExitCode::FAILURE
-    };
-    let folder = match Home::of_user() {
+    let folder = match afe_lock_desktop::install_linux::Home::of_user() {
         Ok(home) => home.data_folder(),
         Err(error) => return fail(error.to_string()),
     };
     let started = Linux::new().and_then(|system| {
-        serve(Builder::session()?, || {
-            Service::open(&folder, system, Linux::now())
+        serve(zbus::blocking::connection::Builder::session()?, || {
+            Service::open(&folder, system, now())
         })
     });
     match started {
@@ -263,10 +264,27 @@ pub fn run() -> ExitCode {
             watch(service);
             ExitCode::SUCCESS
         }
-        Ok(None) => {
-            println!("afe-lock is already running");
+        Ok(None) => already(),
+        Err(error) => fail(format!("no desktop session: {error}")),
+    }
+}
+
+/// `afe-lock service`: runs until the user logs out.
+#[cfg(windows)]
+pub fn run() -> ExitCode {
+    let folder = match afe_lock_desktop::install_windows::Places::of_user() {
+        Ok(places) => places.data_folder(),
+        Err(error) => return fail(error.to_string()),
+    };
+    let served = serve_pipe(&pipe_name(), || {
+        Service::open(&folder, Windows::new(), now())
+    });
+    match served {
+        Ok(Some(service)) => {
+            watch(service);
             ExitCode::SUCCESS
         }
-        Err(error) => fail(format!("no desktop session: {error}")),
+        Ok(None) => already(),
+        Err(error) => fail(format!("the service could not be reached: {error}")),
     }
 }

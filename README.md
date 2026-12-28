@@ -28,6 +28,8 @@ nix develop --command just uninstall   # remove both; what you set up is kept
 
 Then open afe-lock from the app menu. The service keeps locking with the window closed.
 
+The Windows build is written but **has never run on a Windows computer**: [docs/windows-checklist.md](docs/windows-checklist.md) says how to try it.
+
 ## Development
 
 ```bash

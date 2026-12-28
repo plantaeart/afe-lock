@@ -1,6 +1,6 @@
 //! What clicking through the window does on the real service (S-UI-003 to S-UI-005).
 
-#![cfg(target_os = "linux")]
+#![cfg(any(target_os = "linux", windows))]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 #[path = "../common/ui.rs"]
@@ -45,7 +45,9 @@ fn test_t_gui_013_a_lock_comes_first_with_its_end_time_left_and_apps() {
     let lock = ui.model().locks[0].clone();
     assert_eq!(lock.name, "Work");
     assert_eq!(lock.left, "2 h left");
-    assert_eq!(lock.until.len(), 5, "an hour: {}", lock.until);
+    // With the day in front when it ends after midnight.
+    let hour = lock.until.rsplit(' ').next().unwrap();
+    assert_eq!(hour.len(), 5, "an hour: {}", lock.until);
     assert_eq!(lock.part, 1.);
     let apps: Vec<&str> = lock.apps.iter().map(|a| a.name.as_ref()).collect();
     assert_eq!(apps, ["Chat", "Space Game"]);
