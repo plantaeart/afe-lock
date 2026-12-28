@@ -1,0 +1,282 @@
+//! The words of the specs as data: what the user sets up, what a platform reports and what it is told.
+
+use std::collections::BTreeSet;
+use std::fmt;
+
+use chrono::{NaiveDateTime, NaiveTime, Weekday};
+use serde::{Deserialize, Serialize};
+
+/// A stable id chosen by the caller, unique across devices.
+pub type Id = String;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Platform {
+    Desktop,
+    Phone,
+}
+
+/// An app as one kind of device knows it.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct App {
+    pub platform: Platform,
+    pub id: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Group {
+    pub id: Id,
+    pub name: String,
+    pub apps: BTreeSet<App>,
+    pub daily_minutes: Option<u32>,
+}
+
+/// An interval on chosen weekdays; an end earlier than the start runs into the next day.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Weekly {
+    pub days: Vec<Weekday>,
+    pub from: NaiveTime,
+    pub to: NaiveTime,
+}
+
+/// A one-off interval between two local moments.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Dated {
+    pub from: NaiveDateTime,
+    pub to: NaiveDateTime,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Method {
+    Wait,
+    Code,
+    Barcode,
+    Nfc,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Confirm {
+    #[default]
+    WithinFiveMinutes,
+    UntilLockEnds,
+}
+
+/// The friction chosen beforehand: which methods open, and how waiting works.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Gate {
+    pub methods: BTreeSet<Method>,
+    pub wait_minutes: u32,
+    pub confirm: Confirm,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Unlock {
+    pub gate: Gate,
+    /// How long "unlock for some minutes" lasts.
+    pub minutes: u32,
+    pub emergency: bool,
+    pub used_time_final: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum OnOpen {
+    #[default]
+    WarnThenClose,
+    CloseNow,
+    Cover,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Strength {
+    #[default]
+    Medium,
+    Hard,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Profile {
+    pub id: Id,
+    pub name: String,
+    pub groups: BTreeSet<Id>,
+    pub weekly: Vec<Weekly>,
+    pub dated: Vec<Dated>,
+    pub unlock: Unlock,
+    pub on_open: OnOpen,
+    pub strength: Strength,
+    pub message: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Mode {
+    Timer {
+        minutes: u32,
+    },
+    Pomodoro {
+        work: u32,
+        short_break: u32,
+        /// Taken instead of the short break after every fourth work period.
+        long_break: u32,
+        rounds: u32,
+    },
+    Stopwatch,
+}
+
+impl Mode {
+    pub const POMODORO: Mode = Mode::Pomodoro {
+        work: 25,
+        short_break: 5,
+        long_break: 15,
+        rounds: 4,
+    };
+}
+
+/// Which devices a focus session blocks, seen from the one that started it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Devices {
+    This,
+    Other,
+    Both,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Session {
+    pub id: Id,
+    pub name: String,
+    pub mode: Mode,
+    pub groups: BTreeSet<Id>,
+    /// `None`: stops freely.
+    pub stop: Option<Gate>,
+    pub devices: Devices,
+}
+
+/// A stored item with what replication needs: when it changed and whether it was deleted.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Record<T> {
+    pub changed: i64,
+    pub deleted: bool,
+    pub value: T,
+}
+
+/// What the platform knows about time. The core never reads a clock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tick {
+    /// Wall clock, seconds since 1970 UTC.
+    pub utc: i64,
+    /// Local time zone: seconds to add to UTC.
+    pub offset: i32,
+    /// Changes at every restart of the device.
+    pub boot: u64,
+    /// Seconds of real time since that restart, sleep included.
+    pub mono: u64,
+    /// The wall clock is set by the network, not by hand.
+    pub synced: bool,
+}
+
+/// What is on the screen; app ids are those of this device.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Screen {
+    pub open: BTreeSet<String>,
+    pub front: Option<String>,
+    pub locked: bool,
+}
+
+/// What the platform does with an open app.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Action {
+    Warn { closes_in: u64 },
+    AskClose,
+    ForceClose,
+    Close,
+    Cover,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Order {
+    pub app: String,
+    pub action: Action,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Block {
+    /// UTC seconds; `None` only for a stopwatch, which the user can stop at any time.
+    pub free_at: Option<i64>,
+    pub messages: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Warning {
+    /// An unlock method needs an object the user can lose.
+    LosingTheObjectCanStopUnlocking,
+}
+
+/// What an unlock is aimed at.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Target {
+    Profile(Id),
+    Session(Id),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Until {
+    NextPeriod,
+    Minutes,
+}
+
+/// Which device the core runs on, and the apps it must never block.
+#[derive(Clone, Debug)]
+pub struct Config {
+    pub device: Id,
+    pub platform: Platform,
+    /// Phone dialer, home screen or desktop shell, system settings and afe-lock itself.
+    pub protected: BTreeSet<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    Unknown,
+    NoGroup,
+    NoApp,
+    GroupInUse,
+    Locked,
+    NoFreeHour,
+    NoDuration,
+    DailyTimeTooShort,
+    IntervalHasNoEnd,
+    NeedsConfirmation,
+    NotLocked,
+    MethodNotAllowed,
+    WrongKey,
+    NotYet,
+    TooLate,
+    EmergencyAlreadyUsed,
+    NotABackup,
+    NewerBackup,
+    Damaged,
+}
+
+impl fmt::Display for Refusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Unknown => "this item no longer exists",
+            Self::NoGroup => "a profile or session needs at least one group",
+            Self::NoApp => "a group needs at least one app",
+            Self::GroupInUse => "a profile uses this group",
+            Self::Locked => "this cannot be made looser while a lock runs",
+            Self::NoFreeHour => "an app would have no free hour in the week",
+            Self::NoDuration => "the duration must end",
+            Self::DailyTimeTooShort => "a daily time is at least 1 minute",
+            Self::IntervalHasNoEnd => "the interval does not end after it starts",
+            Self::NeedsConfirmation => "longer than 24 hours: confirm first",
+            Self::NotLocked => "nothing is locked",
+            Self::MethodNotAllowed => "this unlock method is not enabled",
+            Self::WrongKey => "this is not the registered key",
+            Self::NotYet => "the wait is not over",
+            Self::TooLate => "the time to confirm has passed: ask again",
+            Self::EmergencyAlreadyUsed => "the emergency unlock was used in the last 7 days",
+            Self::NotABackup => "this is not an afe-lock backup, or it is damaged",
+            Self::NewerBackup => "this backup comes from a newer version",
+            Self::Damaged => "the saved data is damaged",
+        })
+    }
+}
+
+impl std::error::Error for Refusal {}

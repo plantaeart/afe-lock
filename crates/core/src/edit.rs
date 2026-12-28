@@ -1,0 +1,352 @@
+//! What the user sets up and starts, and what is refused (S-CORE-001, S-CORE-004, S-SAFE-001).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use chrono::Timelike;
+
+use crate::core::{Core, Data, Running, length};
+use crate::model::*;
+
+const DAY_MINUTES: usize = 24 * 60;
+const WEEK_MINUTES: usize = 7 * DAY_MINUTES;
+const FREE_MINUTES: usize = 60;
+/// Longer than this needs the user's confirmation.
+const LONG_SECONDS: u64 = 24 * 3600;
+
+/// Which minutes of the week the weekly intervals lock, from Monday 00:00.
+fn week(intervals: &[Weekly]) -> Vec<bool> {
+    let mut locked = vec![false; WEEK_MINUTES];
+    for interval in intervals {
+        let minute = |t: chrono::NaiveTime| (t.hour() * 60 + t.minute()) as usize;
+        let (from, to) = (minute(interval.from), minute(interval.to));
+        let length = if to < from {
+            DAY_MINUTES - from + to
+        } else {
+            to - from
+        };
+        for day in &interval.days {
+            let start = day.num_days_from_monday() as usize * DAY_MINUTES + from;
+            for i in start..start + length {
+                locked[i % WEEK_MINUTES] = true;
+            }
+        }
+    }
+    locked
+}
+
+fn has_free_hour(locked: &[bool]) -> bool {
+    let mut free = 0;
+    // Round the end of the week into its beginning.
+    (0..WEEK_MINUTES + FREE_MINUTES).any(|i| {
+        free = if locked[i % WEEK_MINUTES] {
+            0
+        } else {
+            free + 1
+        };
+        free >= FREE_MINUTES
+    })
+}
+
+/// Whether `new` locks at least all that `old` locks, with the same way out.
+fn stricter(old: &Profile, new: &Profile) -> bool {
+    let covered = week(&new.weekly);
+    new.groups.is_superset(&old.groups)
+        && week(&old.weekly)
+            .iter()
+            .zip(covered)
+            .all(|(&was, is)| !was || is)
+        && old
+            .dated
+            .iter()
+            .all(|o| new.dated.iter().any(|n| n.from <= o.from && n.to >= o.to))
+        && new.strength >= old.strength
+        && new.unlock == old.unlock
+        && new.on_open == old.on_open
+}
+
+fn keeps_apps_and_time(old: &Group, new: &Group) -> bool {
+    new.apps.is_superset(&old.apps)
+        && old
+            .daily_minutes
+            .is_none_or(|was| new.daily_minutes.is_some_and(|is| is <= was))
+}
+
+fn check_session(mode: &Mode) -> Result<(), Refusal> {
+    let empty = match *mode {
+        Mode::Timer { minutes } => minutes == 0,
+        Mode::Pomodoro { work, rounds, .. } => work == 0 || rounds == 0,
+        Mode::Stopwatch => false,
+    };
+    if empty {
+        Err(Refusal::NoDuration)
+    } else {
+        Ok(())
+    }
+}
+
+impl Core {
+    fn record<T>(&self, value: T) -> Record<T> {
+        Record {
+            changed: self.clock.utc,
+            deleted: false,
+            value,
+        }
+    }
+
+    /// Every app must keep a free hour a week, all weekly intervals together.
+    pub(crate) fn check_free_hour(&self, data: &Data) -> Result<(), Refusal> {
+        let mut apps: BTreeMap<&App, Vec<bool>> = BTreeMap::new();
+        for profile in data.profiles.values().filter(|p| !p.deleted) {
+            let locked = week(&profile.value.weekly);
+            let held = profile
+                .value
+                .groups
+                .iter()
+                .filter_map(|id| data.groups.get(id).filter(|g| !g.deleted))
+                .flat_map(|g| &g.value.apps)
+                .filter(|a| !self.config.protected.contains(&a.id))
+                .collect::<BTreeSet<_>>();
+            for app in held {
+                let all = apps.entry(app).or_insert_with(|| vec![false; WEEK_MINUTES]);
+                all.iter_mut().zip(&locked).for_each(|(a, &b)| *a |= b);
+            }
+        }
+        if apps.values().all(|locked| has_free_hour(locked)) {
+            Ok(())
+        } else {
+            Err(Refusal::NoFreeHour)
+        }
+    }
+
+    /// Frozen by a locked profile or by a session that needs a method to stop.
+    fn group_locked(&self, id: &str) -> bool {
+        self.live_profiles()
+            .any(|p| p.groups.contains(id) && self.profile_locked(&p.id))
+            || self.guarded_sessions().any(|s| s.groups.contains(id))
+    }
+
+    /// A locked profile, or a session that needs a method to stop: nothing may hand out a way round.
+    pub(crate) fn anything_locked(&self) -> bool {
+        self.any_profile_locked() || self.guarded_sessions().next().is_some()
+    }
+
+    pub(crate) fn guarded_sessions(&self) -> impl Iterator<Item = &Session> {
+        self.live
+            .running
+            .values()
+            .map(|r| &r.session)
+            .filter(|s| s.stop.is_some() && s.mode != Mode::Stopwatch)
+    }
+
+    pub fn save_group(&mut self, group: Group) -> Result<(), Refusal> {
+        if group.apps.is_empty() {
+            return Err(Refusal::NoApp);
+        }
+        if group.daily_minutes == Some(0) {
+            return Err(Refusal::DailyTimeTooShort);
+        }
+        if let Some(old) = self.live_group(&group.id)
+            && !keeps_apps_and_time(old, &group)
+            && self.group_locked(&group.id)
+        {
+            return Err(Refusal::Locked);
+        }
+        let id = group.id.clone();
+        let record = self.record(group);
+        let previous = self.data.groups.insert(id.clone(), record);
+        if let Err(refusal) = self.check_free_hour(&self.data) {
+            match previous {
+                Some(previous) => self.data.groups.insert(id, previous),
+                None => self.data.groups.remove(&id),
+            };
+            return Err(refusal);
+        }
+        Ok(())
+    }
+
+    pub fn delete_group(&mut self, id: &str) -> Result<(), Refusal> {
+        if self.live_group(id).is_none() {
+            return Err(Refusal::Unknown);
+        }
+        if self.live_profiles().any(|p| p.groups.contains(id)) {
+            return Err(Refusal::GroupInUse);
+        }
+        if self.group_locked(id) {
+            return Err(Refusal::Locked);
+        }
+        let now = self.clock.utc;
+        if let Some(record) = self.data.groups.get_mut(id) {
+            record.changed = now;
+            record.deleted = true;
+        }
+        Ok(())
+    }
+
+    fn check_groups(&self, groups: &BTreeSet<Id>) -> Result<(), Refusal> {
+        if groups.is_empty() {
+            return Err(Refusal::NoGroup);
+        }
+        if groups.iter().any(|id| self.live_group(id).is_none()) {
+            return Err(Refusal::Unknown);
+        }
+        Ok(())
+    }
+
+    pub fn save_profile(&mut self, profile: Profile) -> Result<Vec<Warning>, Refusal> {
+        self.check_groups(&profile.groups)?;
+        if profile.dated.iter().any(|d| d.to <= d.from) {
+            return Err(Refusal::IntervalHasNoEnd);
+        }
+        let locked = self.profile_locked(&profile.id);
+        if locked
+            && let Some(old) = self.data.profiles.get(&profile.id)
+            && !stricter(&old.value, &profile)
+        {
+            return Err(Refusal::Locked);
+        }
+        let warnings = if profile
+            .unlock
+            .gate
+            .methods
+            .iter()
+            .any(|&m| m != Method::Wait)
+        {
+            vec![Warning::LosingTheObjectCanStopUnlocking]
+        } else {
+            Vec::new()
+        };
+        let id = profile.id.clone();
+        let record = self.record(profile);
+        let previous = self.data.profiles.insert(id.clone(), record);
+        if let Err(refusal) = self.check_free_hour(&self.data) {
+            match previous {
+                Some(previous) => self.data.profiles.insert(id, previous),
+                None => self.data.profiles.remove(&id),
+            };
+            return Err(refusal);
+        }
+        if !locked {
+            self.forget_windows(&id);
+        }
+        Ok(warnings)
+    }
+
+    /// Drops the recorded intervals of an edited profile, except those already unlocked.
+    pub(crate) fn forget_windows(&mut self, profile: &str) {
+        let opened = self.live.opened_windows.get(profile);
+        if let Some(windows) = self.live.windows.get_mut(profile) {
+            windows.retain(|start, _| opened.is_some_and(|o| o.contains(start)));
+        }
+    }
+
+    pub fn delete_profile(&mut self, id: &str) -> Result<(), Refusal> {
+        if self.data.profiles.get(id).is_none_or(|p| p.deleted) {
+            return Err(Refusal::Unknown);
+        }
+        if self.profile_locked(id) {
+            return Err(Refusal::Locked);
+        }
+        let now = self.clock.utc;
+        if let Some(record) = self.data.profiles.get_mut(id) {
+            record.changed = now;
+            record.deleted = true;
+        }
+        self.live.windows.remove(id);
+        Ok(())
+    }
+
+    /// Registers the code of an object; only its fingerprint is kept.
+    pub fn register_key(&mut self, method: Method, code: &str) -> Result<(), Refusal> {
+        if method == Method::Wait {
+            return Err(Refusal::MethodNotAllowed);
+        }
+        if self.anything_locked() {
+            return Err(Refusal::Locked);
+        }
+        let record = self.record(crate::unlock::fingerprint(code));
+        self.data.keys.insert(method, record);
+        Ok(())
+    }
+
+    pub fn remove_key(&mut self, method: Method) -> Result<(), Refusal> {
+        if self.anything_locked() {
+            return Err(Refusal::Locked);
+        }
+        let now = self.clock.utc;
+        let record = self.data.keys.get_mut(&method).ok_or(Refusal::Unknown)?;
+        record.changed = now;
+        record.deleted = true;
+        record.value.clear();
+        Ok(())
+    }
+
+    pub fn lock_now(
+        &mut self,
+        profile: &str,
+        minutes: u32,
+        confirmed: bool,
+    ) -> Result<(), Refusal> {
+        if self.data.profiles.get(profile).is_none_or(|p| p.deleted) {
+            return Err(Refusal::Unknown);
+        }
+        if minutes == 0 {
+            return Err(Refusal::NoDuration);
+        }
+        let seconds = u64::from(minutes) * 60;
+        if seconds > LONG_SECONDS && !confirmed {
+            return Err(Refusal::NeedsConfirmation);
+        }
+        let end = self.clock.run + seconds;
+        if self
+            .live
+            .lock_now
+            .get(profile)
+            .is_some_and(|&running| end < running)
+        {
+            return Err(Refusal::Locked);
+        }
+        self.live.lock_now.insert(profile.to_owned(), end);
+        Ok(())
+    }
+
+    pub fn save_session(&mut self, session: Session) -> Result<(), Refusal> {
+        self.check_groups(&session.groups)?;
+        check_session(&session.mode)?;
+        let record = self.record(session);
+        self.data.sessions.insert(record.value.id.clone(), record);
+        Ok(())
+    }
+
+    pub fn start_session(&mut self, session: Session, confirmed: bool) -> Result<(), Refusal> {
+        self.check_groups(&session.groups)?;
+        check_session(&session.mode)?;
+        if length(&session.mode).is_some_and(|l| l > LONG_SECONDS) && !confirmed {
+            return Err(Refusal::NeedsConfirmation);
+        }
+        // Starting it again over itself would be a way to shorten it.
+        if self.guarded_sessions().any(|s| s.id == session.id) {
+            return Err(Refusal::Locked);
+        }
+        self.live.running.insert(
+            session.id.clone(),
+            Running {
+                session,
+                origin: self.config.device.clone(),
+                started: self.clock.run,
+            },
+        );
+        Ok(())
+    }
+
+    /// Stops a session that stops freely; a stopwatch always does.
+    pub fn stop_session(&mut self, id: &str) -> Result<(), Refusal> {
+        if !self.live.running.contains_key(id) {
+            return Err(Refusal::NotLocked);
+        }
+        if self.guarded_sessions().any(|s| s.id == id) {
+            return Err(Refusal::MethodNotAllowed);
+        }
+        self.live.running.remove(id);
+        Ok(())
+    }
+}

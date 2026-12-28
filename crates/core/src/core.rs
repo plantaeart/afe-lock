@@ -1,0 +1,437 @@
+//! The state of one device, its clock, and what each tick tells the platform to do.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use chrono::{DateTime, NaiveDate, NaiveDateTime};
+use serde::{Deserialize, Serialize};
+
+use crate::model::*;
+
+/// Seconds between the warning and the close request, then between that and forcing it.
+pub(crate) const WARNING: u64 = 60;
+const FORCE_AFTER: u64 = 10;
+
+/// What is kept for good: replicated between devices and written to backups.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub(crate) struct Data {
+    pub profiles: BTreeMap<Id, Record<Profile>>,
+    pub groups: BTreeMap<Id, Record<Group>>,
+    pub sessions: BTreeMap<Id, Record<Session>>,
+    /// One-way fingerprints, never the codes.
+    pub keys: BTreeMap<Method, Record<String>>,
+    pub usage: BTreeMap<Id, Usage>,
+    /// When each profile's emergency unlock was last used, UTC seconds.
+    pub emergency: BTreeMap<Id, i64>,
+}
+
+/// The time spent on a group on one date, per device.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub(crate) struct Usage {
+    pub date: NaiveDate,
+    pub by_device: BTreeMap<Id, u64>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct Running {
+    pub session: Session,
+    pub origin: Id,
+    pub started: u64,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub(crate) struct Pause {
+    pub end: u64,
+    pub emergency: bool,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub(crate) struct Pending {
+    pub ready: u64,
+    pub emergency: bool,
+}
+
+/// An interval that has begun: it keeps its end whatever the time zone does.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub(crate) struct Window {
+    pub end_local: NaiveDateTime,
+    pub end_utc: i64,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub(crate) enum Grace {
+    /// Opened during the lock: no warning.
+    None,
+    /// The run second at which it is asked to close.
+    CloseAt(u64),
+}
+
+/// What is running on this device only.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub(crate) struct Live {
+    /// Per profile, the run second at which lock now ends.
+    pub lock_now: BTreeMap<Id, u64>,
+    pub running: BTreeMap<Id, Running>,
+    pub pause: BTreeMap<Id, Pause>,
+    pub pending: Vec<(Target, Pending)>,
+    pub windows: BTreeMap<Id, BTreeMap<NaiveDateTime, Window>>,
+    /// Intervals unlocked until the next one.
+    pub opened_windows: BTreeMap<Id, BTreeSet<NaiveDateTime>>,
+    /// Per profile and group, the date a used-up time was unlocked for.
+    pub opened_time: BTreeMap<Id, BTreeMap<Id, NaiveDate>>,
+    pub front: Option<String>,
+    open: BTreeSet<String>,
+    grace: BTreeMap<String, Grace>,
+    warned: BTreeSet<String>,
+}
+
+/// Time as the core believes it: the wall clock only counts when the network sets it
+/// or after a restart, and never backwards.
+/// shortcut: a clock set by hand after boot is followed at the next restart only.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub(crate) struct Clock {
+    boot: u64,
+    mono: u64,
+    pub utc: i64,
+    /// Real seconds seen since the first start: durations are measured on this.
+    pub run: u64,
+    pub offset: i32,
+}
+
+/// A point in time, now or a little ahead.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Moment {
+    pub utc: i64,
+    pub run: u64,
+    pub local: NaiveDateTime,
+    pub ahead: u64,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Saved {
+    data: Data,
+    live: Live,
+    clock: Clock,
+}
+
+pub struct Core {
+    pub(crate) config: Config,
+    pub(crate) data: Data,
+    pub(crate) live: Live,
+    pub(crate) clock: Clock,
+}
+
+impl Core {
+    pub fn new(config: Config, tick: Tick) -> Self {
+        Core {
+            config,
+            data: Data::default(),
+            live: Live::default(),
+            clock: Clock {
+                boot: tick.boot,
+                mono: tick.mono,
+                utc: tick.utc,
+                run: 0,
+                offset: tick.offset,
+            },
+        }
+    }
+
+    /// Restores what [`Core::save`] wrote.
+    pub fn load(config: Config, state: &str, tick: Tick) -> Result<Self, Refusal> {
+        let saved: Saved = serde_json::from_str(state).map_err(|_| Refusal::Damaged)?;
+        let mut core = Core {
+            config,
+            data: saved.data,
+            live: saved.live,
+            clock: saved.clock,
+        };
+        core.advance(tick);
+        core.settle();
+        Ok(core)
+    }
+
+    /// Everything, for the platform to write to disk.
+    pub fn save(&self) -> String {
+        #[derive(Serialize)]
+        struct Borrowed<'a> {
+            data: &'a Data,
+            live: &'a Live,
+            clock: Clock,
+        }
+        // Maps with string keys and plain values: serializing cannot fail.
+        serde_json::to_string(&Borrowed {
+            data: &self.data,
+            live: &self.live,
+            clock: self.clock,
+        })
+        .unwrap_or_default()
+    }
+
+    /// Call often (about once a second) and before any other call after time has passed.
+    pub fn tick(&mut self, tick: Tick, screen: &Screen) -> Vec<Order> {
+        let same_boot = tick.boot == self.clock.boot;
+        let passed = self.advance(tick);
+        let front = screen.front.as_ref().filter(|_| !screen.locked);
+        // Counted only if the same app was in front at both ends: a sleeping device adds nothing.
+        if same_boot && let Some(app) = front.filter(|&app| self.live.front.as_ref() == Some(app)) {
+            self.count(app.clone(), passed);
+        }
+        self.live.front = front.cloned();
+        self.settle();
+        self.orders(screen)
+    }
+
+    /// Moves the clock and returns the real seconds that passed.
+    fn advance(&mut self, tick: Tick) -> u64 {
+        let clock = &mut self.clock;
+        let same_boot = tick.boot == clock.boot;
+        let passed = if same_boot {
+            tick.mono.saturating_sub(clock.mono)
+        } else {
+            u64::try_from(tick.utc - clock.utc).unwrap_or(0)
+        };
+        clock.utc = if tick.synced {
+            tick.utc
+        } else if same_boot {
+            clock.utc.saturating_add_unsigned(passed)
+        } else {
+            clock.utc.max(tick.utc)
+        };
+        clock.run += passed;
+        clock.boot = tick.boot;
+        clock.mono = tick.mono;
+        clock.offset = tick.offset;
+        passed
+    }
+
+    fn count(&mut self, app: String, seconds: u64) {
+        let app = App {
+            platform: self.config.platform,
+            id: app,
+        };
+        let today = self.moment(0).local.date();
+        for group in self.data.groups.values().filter(|g| !g.deleted) {
+            if group.value.daily_minutes.is_none() || !group.value.apps.contains(&app) {
+                continue;
+            }
+            let usage = self.data.usage.entry(group.value.id.clone()).or_default();
+            if today > usage.date {
+                *usage = Usage {
+                    date: today,
+                    by_device: BTreeMap::new(),
+                };
+            }
+            *usage
+                .by_device
+                .entry(self.config.device.clone())
+                .or_default() += seconds;
+        }
+    }
+
+    /// Drops what has ended and records the intervals that have begun.
+    fn settle(&mut self) {
+        let now = self.moment(0);
+        let run = now.run;
+        self.live.lock_now.retain(|_, end| *end > run);
+        self.live.pause.retain(|_, pause| pause.end > run);
+        self.live
+            .running
+            .retain(|_, running| !finished(&running.session.mode, run - running.started));
+        self.remember_windows();
+        let mut pending = std::mem::take(&mut self.live.pending);
+        pending.retain(|(target, _)| self.is_locked(target));
+        self.live.pending = pending;
+    }
+
+    fn orders(&mut self, screen: &Screen) -> Vec<Order> {
+        let now = self.moment(0);
+        let mut orders = Vec::new();
+        for app in &screen.open {
+            let choice = self.choice(app, now);
+            let action = if let Some(choice) = choice {
+                let grace = *self.live.grace.entry(app.clone()).or_insert_with(|| {
+                    if !self.live.open.contains(app) {
+                        Grace::None
+                    } else if self.live.warned.contains(app) {
+                        Grace::CloseAt(now.run)
+                    } else {
+                        Grace::CloseAt(now.run + WARNING)
+                    }
+                });
+                Some(match (choice, grace) {
+                    (OnOpen::Cover, _) => Action::Cover,
+                    (OnOpen::CloseNow, _) | (OnOpen::WarnThenClose, Grace::None) => Action::Close,
+                    (OnOpen::WarnThenClose, Grace::CloseAt(at)) if now.run < at => Action::Warn {
+                        closes_in: at - now.run,
+                    },
+                    (OnOpen::WarnThenClose, Grace::CloseAt(at)) if now.run < at + FORCE_AFTER => {
+                        Action::AskClose
+                    }
+                    (OnOpen::WarnThenClose, Grace::CloseAt(_)) => Action::ForceClose,
+                })
+            } else {
+                self.live.grace.remove(app);
+                let coming = self.lock_within_warning(app);
+                if coming.is_some() {
+                    self.live.warned.insert(app.clone());
+                } else {
+                    self.live.warned.remove(app);
+                }
+                coming.map(|closes_in| Action::Warn { closes_in })
+            };
+            if let Some(action) = action {
+                orders.push(Order {
+                    app: app.clone(),
+                    action,
+                });
+            }
+        }
+        self.live.grace.retain(|app, _| screen.open.contains(app));
+        self.live.warned.retain(|app| screen.open.contains(app));
+        self.live.open.clone_from(&screen.open);
+        orders
+    }
+
+    /// How an open app is dealt with, by the strictest lock on it.
+    fn choice(&self, app: &str, at: Moment) -> Option<OnOpen> {
+        let blockers = self.blockers(app, at);
+        [OnOpen::CloseNow, OnOpen::WarnThenClose, OnOpen::Cover]
+            .into_iter()
+            .find(|choice| blockers.iter().any(|b| b.on_open == *choice))
+    }
+
+    /// Seconds until a lock that warns first begins, if within the warning time.
+    fn lock_within_warning(&self, app: &str) -> Option<u64> {
+        let warns = |ahead| self.choice(app, self.moment(ahead)) == Some(OnOpen::WarnThenClose);
+        if !warns(WARNING) {
+            return None;
+        }
+        let (mut low, mut high) = (1, WARNING);
+        while low < high {
+            let middle = u64::midpoint(low, high);
+            if warns(middle) {
+                high = middle;
+            } else {
+                low = middle + 1;
+            }
+        }
+        Some(low)
+    }
+
+    pub(crate) fn moment(&self, ahead: u64) -> Moment {
+        let utc = self.clock.utc.saturating_add_unsigned(ahead);
+        Moment {
+            utc,
+            run: self.clock.run + ahead,
+            local: DateTime::from_timestamp(utc + i64::from(self.clock.offset), 0)
+                .unwrap_or_default()
+                .naive_utc(),
+            ahead,
+        }
+    }
+
+    pub(crate) fn utc_of(&self, local: NaiveDateTime) -> i64 {
+        local.and_utc().timestamp() - i64::from(self.clock.offset)
+    }
+
+    /// Whether an app is blocked now, and until when.
+    pub fn block(&self, app: &str) -> Option<Block> {
+        let now = self.moment(0);
+        let mut blockers = self.blockers(app, now);
+        if blockers.is_empty() {
+            return None;
+        }
+        let messages = blockers
+            .iter()
+            .filter_map(|b| b.message.map(str::to_owned))
+            .collect();
+        let mut free_at = None;
+        // Locks can chain: follow them to the first free moment.
+        for _ in 0..1000 {
+            let Some(end) = blockers
+                .iter()
+                .map(|b| b.until)
+                .try_fold(0, |end, until| until.map(|u| u.max(end)))
+            else {
+                return Some(Block {
+                    free_at: None,
+                    messages,
+                });
+            };
+            free_at = Some(end);
+            let ahead = u64::try_from(end - now.utc).unwrap_or(0);
+            blockers = self.blockers(app, self.moment(ahead));
+            if blockers.is_empty() {
+                break;
+            }
+        }
+        Some(Block { free_at, messages })
+    }
+
+    pub fn group(&self, id: &str) -> Option<&Record<Group>> {
+        self.data.groups.get(id)
+    }
+
+    pub fn profile(&self, id: &str) -> Option<&Record<Profile>> {
+        self.data.profiles.get(id)
+    }
+
+    pub fn saved_session(&self, id: &str) -> Option<&Record<Session>> {
+        self.data.sessions.get(id)
+    }
+
+    /// Seconds left today on a group that has a daily time.
+    pub fn time_left(&self, group: &str) -> Option<u64> {
+        let record = self.data.groups.get(group).filter(|g| !g.deleted)?;
+        let limit = u64::from(record.value.daily_minutes?) * 60;
+        Some(limit.saturating_sub(self.used(group, self.moment(0))))
+    }
+
+    /// Time another device spent on a group, as replicated: the total for that date.
+    pub fn add_usage(&mut self, group: &str, device: &str, date: NaiveDate, seconds: u64) {
+        let usage = self.data.usage.entry(group.to_owned()).or_default();
+        if date > usage.date {
+            *usage = Usage {
+                date,
+                by_device: BTreeMap::new(),
+            };
+        }
+        if date == usage.date {
+            let total = usage.by_device.entry(device.to_owned()).or_default();
+            *total = (*total).max(seconds);
+        }
+    }
+
+    /// Seconds a focus session has been running.
+    pub fn session_elapsed(&self, id: &str) -> Option<u64> {
+        let running = self.live.running.get(id)?;
+        Some(self.clock.run - running.started)
+    }
+}
+
+pub(crate) fn finished(mode: &Mode, elapsed: u64) -> bool {
+    length(mode).is_some_and(|length| elapsed >= length)
+}
+
+/// The whole duration of a session in seconds; a stopwatch has none.
+pub(crate) fn length(mode: &Mode) -> Option<u64> {
+    match *mode {
+        Mode::Timer { minutes } => Some(u64::from(minutes) * 60),
+        Mode::Pomodoro {
+            work,
+            short_break,
+            long_break,
+            rounds,
+        } => {
+            let breaks = u64::from(rounds.saturating_sub(1));
+            let long = breaks / 4;
+            Some(
+                (u64::from(rounds) * u64::from(work)
+                    + (breaks - long) * u64::from(short_break)
+                    + long * u64::from(long_break))
+                    * 60,
+            )
+        }
+        Mode::Stopwatch => None,
+    }
+}
