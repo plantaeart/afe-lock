@@ -44,6 +44,11 @@ gallery:
 shots out="/tmp/afe-lock-shots":
     cargo run --locked -p afe-lock-ui --example shots -- {{out}}
 
+# The Windows build from Linux: type-checked, then its tests under Wine
+windows:
+    nix develop .#windows --command cargo clippy --workspace --all-targets --locked -- -D warnings
+    nix develop .#windows --command cargo test --workspace --locked
+
 # The spec tool: check, index, show, context, status, next-test...
 spec *args:
     node {{spec_tool}} {{args}}

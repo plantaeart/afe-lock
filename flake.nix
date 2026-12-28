@@ -56,6 +56,21 @@
           buildInputs = guiLibs;
         };
 
+        # Builds the Windows program from Linux and runs its tests under Wine: a first
+        # check only, a real machine decides (docs/windows-checklist.md).
+        windows = pkgs.mkShell {
+          packages = tools ++ [
+            (rust [ "x86_64-pc-windows-gnu" ])
+            pkgs.pkgsCross.mingwW64.stdenv.cc
+            pkgs.wineWow64Packages.stable
+          ];
+          buildInputs = [ pkgs.pkgsCross.mingwW64.windows.pthreads ];
+          CARGO_BUILD_TARGET = "x86_64-pc-windows-gnu";
+          CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER = "x86_64-w64-mingw32-gcc";
+          CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER = "wine";
+          WINEDEBUG = "-all";
+        };
+
         default = pkgs.mkShell {
           packages = tools ++ (with pkgs; [
             (rust [ "aarch64-linux-android" "armv7-linux-androideabi" "x86_64-linux-android" ])
