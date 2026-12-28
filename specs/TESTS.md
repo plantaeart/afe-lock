@@ -183,7 +183,7 @@
 | `T-DESK-033` | `crates/app/tests/desk/main.rs` | `S-DESK-004` |
 | `T-DESK-034` | (planned) | `S-DESK-005` |
 | `T-DESK-035` | (planned) | `S-DESK-005` |
-| `T-DESK-036` | (planned) | `S-DESK-005` |
+| `T-DESK-036` | `crates/desktop/tests/pipe.rs` | `S-DESK-005` |
 | `T-DESK-037` | (planned) | `S-DESK-005` |
 | `T-DESK-038` | (planned) | `S-DESK-005` |
 | `T-DESK-039` | (planned) | `S-DESK-005` |

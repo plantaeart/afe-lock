@@ -7,6 +7,7 @@ mod bus;
 mod desk;
 #[cfg(target_os = "linux")]
 mod linux;
+mod pipe;
 mod service;
 mod store;
 
@@ -16,6 +17,7 @@ pub use bus::{Client, serve};
 pub use desk::*;
 #[cfg(target_os = "linux")]
 pub use linux::{Linux, reduced_motion};
+pub use pipe::{PipeClient, pipe_name, serve_pipe};
 pub use service::{
     Answer, Link, Request, Response, SeenApp, SeenProfile, SeenSession, Service, State,
 };
