@@ -5,7 +5,7 @@ App blocker for Linux, Windows and Android. Read `docs/plan.md` for scope and ph
 ## Layout
 
 - `crates/core` (`afe-lock-core`): all behavior. No graphics, no system calls; clock and processes are passed in.
-- `crates/desktop` (`afe-lock-desktop`): what runs on a computer and what is done to it, behind the `System` trait; `linux.rs` is the only file that touches apps and windows, `store.rs` keeps the data in the folder it is given.
+- `crates/desktop` (`afe-lock-desktop`): what runs on a computer and what is done to it, behind the `System` trait; `linux.rs` and `windows.rs` are the only files that touch apps and windows, `store.rs` keeps the data in the folder it is given.
 - `crates/app` (`afe-lock-app`): the program: the window, the background service (`afe-lock service`) with the warning and block windows, and `install`/`uninstall`.
 - `crates/ui` (`afe-lock-ui`): components and their gallery (`just gallery`, `just shots`).
 - `assets/mascot/`: the guard's expressions, the app's mascot. Reuse one before drawing another.

@@ -1,6 +1,6 @@
 //! Which app a window, a menu entry or a group of processes belongs to.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -201,7 +201,13 @@ pub struct Process {
 }
 
 /// Apps whose games and programs are locked with them.
-const LAUNCHERS: [&str; 7] = [
+const LAUNCHERS: [&str; 12] = [
+    // Windows programs, by their file name.
+    "steam.exe",
+    "epicgameslauncher.exe",
+    "heroic.exe",
+    "galaxyclient.exe",
+    "battle.net.exe",
     "steam",
     "com.valvesoftware.Steam",
     "heroic",
@@ -221,6 +227,46 @@ pub(crate) fn launcher_of(scope: &Scope) -> Option<&str> {
         .into_iter()
         .flatten()
         .find(|name| is_launcher(name))
+}
+
+/// A process as Windows lists it.
+pub struct Running {
+    pub pid: u32,
+    pub parent: u32,
+    /// The file name of its program.
+    pub program: String,
+    /// When it started, or 0 when that cannot be asked.
+    pub started: u64,
+}
+
+/// Each process with the app it belongs to: its program, and the launcher above it.
+/// Windows gives the id of a process that ended to a new one, so a parent counts only
+/// if it started before its child.
+pub fn family(running: &[Running]) -> Vec<Process> {
+    let by_pid: BTreeMap<u32, &Running> = running.iter().map(|p| (p.pid, p)).collect();
+    let parent_of = |child: &Running| {
+        by_pid
+            .get(&child.parent)
+            .copied()
+            .filter(|parent| parent.started != 0 && parent.started <= child.started)
+    };
+    running
+        .iter()
+        .map(|process| {
+            let launcher = std::iter::successors(parent_of(process), |p| parent_of(p))
+                // Two processes started in the same instant could name each other.
+                .take(running.len())
+                .find(|above| is_launcher(&above.program));
+            Process {
+                pid: process.pid,
+                parent: parent_of(process).map_or(0, |p| p.pid),
+                scope: Some(Scope {
+                    launcher: launcher.map(|above| above.program.clone()),
+                    app: process.program.clone(),
+                }),
+            }
+        })
+        .collect()
 }
 
 /// The app a window belongs to; its class when the menu has nothing for it.

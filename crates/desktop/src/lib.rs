@@ -10,18 +10,28 @@ mod linux;
 mod pipe;
 mod service;
 mod store;
+#[cfg(windows)]
+mod windows;
 
-pub use apps::{Entry, NAMED_AFTER_PROGRAM, Process, Scope, Window, menu_folders};
+pub use apps::{Entry, NAMED_AFTER_PROGRAM, Process, Running, Scope, Window, family, menu_folders};
 #[cfg(target_os = "linux")]
 pub use bus::{Client, serve};
 pub use desk::*;
 #[cfg(target_os = "linux")]
 pub use linux::{Linux, reduced_motion};
+
+/// The time as the core wants it.
+#[cfg(target_os = "linux")]
+pub fn now() -> afe_lock_core::Tick {
+    Linux::now()
+}
 pub use pipe::{PipeClient, pipe_name, serve_pipe};
 pub use service::{
     Answer, Link, Request, Response, SeenApp, SeenProfile, SeenSession, Service, State,
 };
 pub use store::{Store, StoreError, Trouble, new_id};
+#[cfg(windows)]
+pub use windows::{Windows, now};
 
 /// Whether the desktop asks for less movement; only GNOME is asked for now.
 #[cfg(not(target_os = "linux"))]

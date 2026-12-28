@@ -446,3 +446,20 @@ fn test_t_desk_031_a_listed_app_has_the_icon_of_its_menu_entry() {
         ]
     );
 }
+
+#[test]
+fn test_t_desk_035_the_windows_shell_and_settings_are_never_touched() {
+    let apps = [
+        "explorer.exe",
+        "systemsettings.exe",
+        "applicationframehost.exe",
+    ];
+    let mut s = Sim::new(&apps, OnOpen::Close, None);
+    for (at, app) in apps.iter().enumerate() {
+        run(s.fake(), app, 10 + at as u32);
+    }
+    s.lock();
+    s.force();
+    assert!(s.fake().ended.is_empty(), "{:?}", s.fake().ended);
+    assert!(s.fake().closed.is_empty() && s.fake().minimised.is_empty());
+}

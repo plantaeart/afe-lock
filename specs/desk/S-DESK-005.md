@@ -6,6 +6,8 @@ status: draft
 summary: The same lock on Windows - which apps are seen, how they are closed, and how the service runs.
 refs:
   - docs/plan.md
+  - crates/desktop/src/windows.rs
+  - crates/desktop/src/pipe.rs
 related:
   - S-DESK-001
   - S-DESK-002
