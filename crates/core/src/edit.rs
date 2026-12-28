@@ -407,6 +407,8 @@ impl Core {
             return Err(Refusal::Locked);
         }
         self.live.lock_now.insert(profile.to_owned(), end);
+        // Asked to lock: minutes it was unlocked for are over.
+        self.live.pause.remove(profile);
         Ok(())
     }
 

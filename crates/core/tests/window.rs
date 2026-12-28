@@ -124,3 +124,15 @@ fn a_deleted_focus_is_no_longer_listed() {
     assert_eq!(sim.core.saved_sessions().count(), 0);
     assert_eq!(sim.core.delete_session("deep"), Err(Refusal::Unknown));
 }
+
+#[test]
+fn locking_now_ends_the_minutes_a_profile_was_unlocked_for() {
+    let mut sim = fun();
+    sim.profile("work", &["fun"]);
+    sim.core.lock_now("work", 60, false).unwrap();
+    sim.unlock("work", Until::Minutes);
+    assert!(!sim.blocked("game"));
+
+    sim.core.lock_now("work", 60, false).unwrap();
+    assert!(sim.blocked("game"));
+}
