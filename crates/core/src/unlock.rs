@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 use crate::core::{Core, Pause, Pending};
 use crate::model::*;
 
-const CONFIRM_SECONDS: u64 = 5 * 60;
+pub(crate) const CONFIRM_SECONDS: u64 = 5 * 60;
 const EMERGENCY_WAIT_SECONDS: u64 = 3600;
 const EMERGENCY_EVERY_SECONDS: i64 = 7 * 86_400;
 

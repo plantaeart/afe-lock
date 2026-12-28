@@ -136,8 +136,6 @@ pub struct Screens<B: Backend> {
     error: Option<SharedString>,
     toast: Option<SharedString>,
     toast_turns: u8,
-    /// Makes ids for new items; the real window will ask the service.
-    made: u32,
     /// How many cards fit side by side.
     columns: u16,
 }
@@ -190,7 +188,6 @@ impl<B: Backend> Screens<B> {
             error: None,
             toast: None,
             toast_turns: 0,
-            made: 0,
             columns: 3,
         }
     }
@@ -247,11 +244,6 @@ impl<B: Backend> Screens<B> {
         self.question = None;
         self.error = None;
         cx.notify();
-    }
-
-    fn new_id(&mut self, kind: &str) -> String {
-        self.made += 1;
-        format!("new-{kind}-{}", self.made)
     }
 
     /// Asks the backend; a refusal stays on screen next to what was asked.

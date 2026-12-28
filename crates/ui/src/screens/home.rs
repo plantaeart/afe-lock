@@ -8,7 +8,9 @@ use gpui_kit::{
 };
 
 use super::model::said;
-use super::{Action, Backend, Lock, Page, Question, Screens, Section, Then, Way, groups, profiles};
+use super::{
+    Action, Backend, Lock, Page, Question, Screens, Section, Then, Unlocked, Way, groups, profiles,
+};
 use crate::base::{
     BaseButton, BaseDialog, BaseInput, BaseProgressRing, BaseSegmented, focus_all, note,
 };
@@ -101,8 +103,25 @@ impl<B: Backend> Screens<B> {
             let hero = self.hero(index, lock, cx);
             page = page.child(div().id(("lock", index)).child(hero));
         }
+        for (index, open) in self.model.open.iter().enumerate() {
+            page = page.child(self.unlocked(index, open, cx));
+        }
         let body = page.children(self.today(cx)).child(self.lock_now_cards(cx));
         Page::new(header, body)
+    }
+
+    /// Says that a profile is unlocked, and until when.
+    fn unlocked(&self, index: usize, open: &Unlocked, cx: &mut Context<Self>) -> ComplexCard {
+        let until = match &open.until {
+            Some(hour) => format!("until {hour}"),
+            None => "until the next lock".to_owned(),
+        };
+        let text = format!("{} is unlocked {until}.", open.name);
+        let card = ComplexCard::new(("open", index)).child(text);
+        match self.model.profiles.iter().find(|p| p.id == open.profile) {
+            Some(profile) => card.on_click(Self::open_profile(profile.clone(), cx)),
+            None => card,
+        }
     }
 
     fn new_profile_from_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {

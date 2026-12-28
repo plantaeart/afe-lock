@@ -147,6 +147,7 @@
 | `T-GUI-050` | `crates/ui/tests/screens.rs` | `S-UI-005` |
 | `T-GUI-051` | `crates/ui/tests/screens.rs` | `S-UI-005` |
 | `T-GUI-052` | `crates/ui/tests/screens.rs` | `S-UI-003` |
+| `T-GUI-053` | `crates/ui/tests/screens.rs` | `S-UI-003` |
 | `T-DESK-001` | `crates/desktop/tests/desk.rs` | `S-DESK-001` |
 | `T-DESK-002` | `crates/desktop/tests/desk.rs` | `S-DESK-001` |
 | `T-DESK-003` | `crates/desktop/tests/desk.rs` | `S-DESK-001` |
@@ -163,13 +164,13 @@
 | `T-DESK-014` | `crates/desktop/tests/desk.rs` | `S-DESK-002` |
 | `T-DESK-015` | `crates/desktop/tests/desk.rs` | `S-DESK-002` |
 | `T-DESK-016` | `crates/desktop/tests/desk.rs` | `S-DESK-002` |
-| `T-DESK-017` | (planned) | `S-DESK-003` |
-| `T-DESK-018` | (planned) | `S-DESK-003` |
-| `T-DESK-019` | (planned) | `S-DESK-003` |
-| `T-DESK-020` | (planned) | `S-DESK-003` |
-| `T-DESK-021` | (planned) | `S-DESK-003` |
-| `T-DESK-022` | (planned) | `S-DESK-003` |
-| `T-DESK-023` | (planned) | `S-DESK-003` |
+| `T-DESK-017` | `crates/desktop/tests/store.rs` | `S-DESK-003` |
+| `T-DESK-018` | `crates/desktop/tests/store.rs` | `S-DESK-003` |
+| `T-DESK-019` | `crates/desktop/tests/store.rs` | `S-DESK-003` |
+| `T-DESK-020` | `crates/desktop/tests/store.rs` | `S-DESK-003` |
+| `T-DESK-021` | `crates/desktop/tests/store.rs` | `S-DESK-003` |
+| `T-DESK-022` | `crates/desktop/tests/store.rs` | `S-DESK-003` |
+| `T-DESK-023` | `crates/desktop/tests/store.rs` | `S-DESK-003` |
 | `T-DESK-024` | (planned) | `S-DESK-004` |
 | `T-DESK-025` | (planned) | `S-DESK-004` |
 | `T-DESK-026` | (planned) | `S-DESK-004` |
@@ -178,3 +179,5 @@
 | `T-DESK-029` | (planned) | `S-DESK-004` |
 | `T-DESK-030` | (planned) | `S-DESK-004` |
 | `T-DESK-031` | `crates/desktop/tests/desk.rs` | `S-DESK-001` |
+| `T-DESK-032` | `crates/desktop/tests/store.rs` | `S-DESK-003` |
+| `T-DESK-033` | (planned) | `S-DESK-004` |

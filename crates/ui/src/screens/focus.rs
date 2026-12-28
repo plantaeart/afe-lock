@@ -89,7 +89,7 @@ fn labelled(label: &'static str, control: BaseSegmented) -> AnyElement {
 impl<B: Backend> Screens<B> {
     pub(super) fn new_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let session = Session {
-            id: self.new_id("session"),
+            id: self.backend.new_id("session"),
             name: next_name("Focus", self.model.saved.iter().map(|s| s.name.as_str())),
             icon: "headphones".into(),
             mode: Mode::Timer { minutes: 25 },

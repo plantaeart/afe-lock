@@ -54,6 +54,15 @@ pub struct Lock {
     pub way: Way,
 }
 
+/// A profile that is unlocked for now.
+#[derive(Clone, Debug)]
+pub struct Unlocked {
+    pub profile: Id,
+    pub name: String,
+    /// The hour it locks again; `None` at the next lock.
+    pub until: Option<String>,
+}
+
 /// Why something is refused, as a sentence on screen.
 pub(super) fn said(refusal: Refusal) -> String {
     let text = refusal.to_string();
@@ -97,6 +106,7 @@ pub struct Model {
     pub groups: Vec<Group>,
     pub profiles: Vec<Profile>,
     pub locks: Vec<Lock>,
+    pub open: Vec<Unlocked>,
     /// Groups a running lock holds: apps cannot be taken out of them.
     pub held: BTreeSet<Id>,
     pub daily: Vec<Daily>,
@@ -131,6 +141,8 @@ pub enum Action {
 /// Where the screens get their data: the service, or made-up data for a preview.
 pub trait Backend: 'static {
     fn model(&self) -> Model;
+    /// An id for a new item of this kind, that no saved one has.
+    fn new_id(&mut self, kind: &str) -> String;
     /// Done, with something to say about it, or refused with the reason.
     fn run(&mut self, action: Action) -> Result<Option<String>, String>;
     /// Called once a second.

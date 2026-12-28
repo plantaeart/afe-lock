@@ -53,14 +53,6 @@ fn scheduled(profile: &Profile, at: NaiveDateTime) -> Vec<(NaiveDateTime, NaiveD
 }
 
 impl Core {
-    pub(crate) fn live_profiles(&self) -> impl Iterator<Item = &Profile> {
-        self.data
-            .profiles
-            .values()
-            .filter(|r| !r.deleted)
-            .map(|r| &r.value)
-    }
-
     pub(crate) fn live_group(&self, id: &str) -> Option<&Group> {
         self.data
             .groups
@@ -83,7 +75,7 @@ impl Core {
     pub(crate) fn remember_windows(&mut self) {
         let now = self.moment(0);
         let running: Vec<_> = self
-            .live_profiles()
+            .profiles()
             .flat_map(|p| {
                 scheduled(p, now.local)
                     .into_iter()
@@ -226,7 +218,7 @@ impl Core {
 
     pub(crate) fn any_profile_locked(&self) -> bool {
         let now = self.moment(0);
-        self.live_profiles().any(|p| !self.holds(p, now).is_empty())
+        self.profiles().any(|p| !self.holds(p, now).is_empty())
     }
 
     pub(crate) fn blockers<'a>(&'a self, app: &str, at: Moment) -> Vec<Blocker<'a>> {
@@ -234,7 +226,7 @@ impl Core {
         if self.config.protected.contains(app) {
             return blockers;
         }
-        for profile in self.live_profiles() {
+        for profile in self.profiles() {
             let pause = self.live.pause.get(&profile.id).filter(|p| at.run < p.end);
             for hold in self.holds(profile, at) {
                 let kept = pause.is_none_or(|p| {

@@ -34,7 +34,7 @@ impl<B: Backend> Screens<B> {
         cx: &mut Context<Self>,
     ) {
         let group = Group {
-            id: self.new_id("group"),
+            id: self.backend.new_id("group"),
             name: next_name("Group", self.model.groups.iter().map(|g| g.name.as_str())),
             ..Group::default()
         };

@@ -10,7 +10,9 @@ use chrono::{Local, NaiveTime, TimeDelta, Weekday};
 use gpui_kit::{Context, Window};
 
 use super::model::said;
-use super::{Action, AppItem, Backend, Daily, Lock, Model, Next, Running, Screens, Section, Way};
+use super::{
+    Action, AppItem, Backend, Daily, Lock, Model, Next, Running, Screens, Section, Unlocked, Way,
+};
 use crate::complex::{AppFace, AppView};
 use crate::design::Look;
 
@@ -29,6 +31,8 @@ pub struct Fake {
     model: Model,
     /// Seconds the focus session has run.
     focused: u64,
+    /// How many ids were given out.
+    made: u32,
 }
 
 fn group(id: &str, name: &str, icon: &str, apps: Vec<String>) -> Group {
@@ -217,6 +221,7 @@ impl Fake {
                 ..Model::default()
             },
             focused: 0,
+            made: 0,
         };
         if scenario == Scenario::FirstRun {
             return fake;
@@ -335,6 +340,7 @@ impl Fake {
             (h, m) => format!("{h} h {m} min left"),
         };
         self.model.locks.retain(|l| l.profile != id);
+        self.model.open.retain(|o| o.profile != id);
         self.model.locks.push(Lock {
             profile: profile.id.clone(),
             name: profile.name.clone(),
@@ -347,7 +353,18 @@ impl Fake {
         self.hold();
     }
 
-    fn unlock(&mut self, id: &str) {
+    fn unlock(&mut self, id: &str, until: Until) {
+        let Some(profile) = self.model.profiles.iter().find(|p| p.id == id) else {
+            return;
+        };
+        let back = (until == Until::Minutes)
+            .then(|| Local::now() + TimeDelta::minutes(i64::from(profile.unlock.minutes)));
+        self.model.open.retain(|o| o.profile != id);
+        self.model.open.push(Unlocked {
+            profile: id.to_owned(),
+            name: profile.name.clone(),
+            until: back.map(|at| at.format("%H:%M").to_string()),
+        });
         self.model.locks.retain(|l| l.profile != id);
         self.hold();
     }
@@ -405,6 +422,11 @@ fn ways(profile: &Profile) -> Way {
 impl Backend for Fake {
     fn model(&self) -> Model {
         self.model.clone()
+    }
+
+    fn new_id(&mut self, kind: &str) -> String {
+        self.made += 1;
+        format!("new-{kind}-{}", self.made)
     }
 
     fn tick(&mut self) {
@@ -473,7 +495,7 @@ impl Backend for Fake {
             }
             Action::Confirm { target, until } => {
                 match &target {
-                    Target::Profile(id) => self.unlock(id),
+                    Target::Profile(id) => self.unlock(id, until),
                     Target::Session(_) => self.model.running = None,
                 }
                 return Ok(Some(match until {
@@ -565,7 +587,7 @@ impl Backend for Fake {
 }
 
 /// The pages worth a picture, with the height that shows all of each.
-pub const PAGES: [(&str, Scenario, f32); 24] = [
+pub const PAGES: [(&str, Scenario, f32); 25] = [
     ("01-home-locked", Scenario::Locked, 820.),
     ("02-home-waiting", Scenario::Locked, 900.),
     ("03-home-ready", Scenario::Locked, 900.),
@@ -590,6 +612,7 @@ pub const PAGES: [(&str, Scenario, f32); 24] = [
     ("22-focus-running", Scenario::Free, 700.),
     ("23-home-lock", Scenario::Free, 700.),
     ("24-settings", Scenario::Free, 900.),
+    ("25-home-unlocked", Scenario::Locked, 700.),
 ];
 
 impl Screens<Fake> {
@@ -607,18 +630,22 @@ impl Screens<Fake> {
         self.show(section, cx);
         let work = Target::Profile("work".into());
         match name {
-            "home-waiting" | "home-ready" => {
-                self.run(
-                    Action::Ask {
-                        target: work,
-                        emergency: false,
-                    },
-                    window,
-                    cx,
-                );
-                let seconds = if name == "home-ready" { WAIT } else { 3 };
+            "home-waiting" | "home-ready" | "home-unlocked" => {
+                let ask = Action::Ask {
+                    target: work.clone(),
+                    emergency: false,
+                };
+                self.run(ask, window, cx);
+                let seconds = if name == "home-waiting" { 3 } else { WAIT };
                 for _ in 0..seconds {
                     self.backend.tick();
+                }
+                if name == "home-unlocked" {
+                    let confirm = Action::Confirm {
+                        target: work,
+                        until: Until::Minutes,
+                    };
+                    self.run(confirm, window, cx);
                 }
                 self.refresh(window, cx);
             }

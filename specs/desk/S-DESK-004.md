@@ -19,6 +19,7 @@ tests:
   - T-DESK-028
   - T-DESK-029
   - T-DESK-030
+  - T-DESK-033
 risk: critical
 ---
 
@@ -35,6 +36,7 @@ A blocker that only works while its window is open blocks nothing.
 - R5 The window shall read and change what is set up and locked only through the service.
 - R6 If the service is not running, the window shall say so and offer to start it.
 - R7 When the user installs, the system shall add the service and afe-lock in the app menu; uninstalling removes both and keeps the data.
+- R8 While the window is open, the system shall show a change the service made, such as a lock starting, within 2 seconds.
 
 ## Invariants
 
@@ -49,6 +51,7 @@ A blocker that only works while its window is open blocks nothing.
 - A5 (R5) Given a window and a service, when a group is saved in the window, then the service has it and blocks by it. [T-DESK-028]
 - A6 (R6) Given no service, when the window is opened, then it says so and can start it. [T-DESK-029]
 - A7 (R7) Given an install then an uninstall in a temporary home, then the service and menu entry appear then vanish and the data stays. [T-DESK-030]
+- A8 (R8) Given an open window, when the service starts a scheduled lock, then the window shows it within 2 seconds. [T-DESK-033]
 
 ## Decisions
 

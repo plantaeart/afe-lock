@@ -247,8 +247,10 @@ impl RenderOnce for ComplexCard {
                 .child(icon(Tone::Error.icon(), 16.))
                 .child(message)
         });
+        let name = self.id.clone();
         let card = div()
             .id(self.id)
+            .debug_selector(move || name.to_string())
             .flex()
             .flex_col()
             .gap_2()

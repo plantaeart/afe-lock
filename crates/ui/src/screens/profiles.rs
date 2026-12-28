@@ -201,7 +201,7 @@ fn changed(before: &Profile, now: &Profile) -> Changed {
 impl<B: Backend> Screens<B> {
     pub(super) fn new_profile(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mut profile = Profile {
-            id: self.new_id("profile"),
+            id: self.backend.new_id("profile"),
             name: next_name(
                 "Profile",
                 self.model.profiles.iter().map(|p| p.name.as_str()),

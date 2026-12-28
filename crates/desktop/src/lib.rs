@@ -5,11 +5,13 @@ mod apps;
 mod desk;
 #[cfg(target_os = "linux")]
 mod linux;
+mod store;
 
 pub use apps::{Entry, NAMED_AFTER_PROGRAM, Process, Scope, Window, menu_folders};
 pub use desk::*;
 #[cfg(target_os = "linux")]
 pub use linux::{Linux, reduced_motion};
+pub use store::{Store, StoreError, Trouble, new_id};
 
 /// Whether the desktop asks for less movement; only GNOME is asked for now.
 #[cfg(not(target_os = "linux"))]

@@ -191,12 +191,12 @@ impl Core {
     /// Whether saving profile `id` as `new`, or deleting it, would raise a daily time that
     /// another locked profile counts on: the lowest of all applies.
     fn raises_a_locked_time(&self, id: &str, new: Option<&Profile>) -> bool {
-        self.live_profiles()
+        self.profiles()
             .filter(|p| p.id != id && self.profile_locked(&p.id))
             .flat_map(|p| self.data.times(p))
             .any(|(timed, ..)| {
                 let after = self
-                    .live_profiles()
+                    .profiles()
                     .filter(|p| p.id != id)
                     .chain(new)
                     .flat_map(|p| self.data.times(p))
@@ -209,7 +209,7 @@ impl Core {
 
     /// Frozen by a locked profile or by a session that needs a method to stop.
     fn group_locked(&self, id: &str) -> bool {
-        self.live_profiles()
+        self.profiles()
             .any(|p| p.groups.contains_key(id) && self.profile_locked(&p.id))
             || self.guarded_sessions().any(|s| s.groups.contains(id))
     }
@@ -255,7 +255,7 @@ impl Core {
         if self.live_group(id).is_none() {
             return Err(Refusal::Unknown);
         }
-        if self.live_profiles().any(|p| p.groups.contains_key(id)) {
+        if self.profiles().any(|p| p.groups.contains_key(id)) {
             return Err(Refusal::GroupInUse);
         }
         if self.group_locked(id) {

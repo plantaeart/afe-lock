@@ -2,6 +2,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::time::Duration;
+
 use afe_lock_core::{Mode, Session};
 use afe_lock_ui::base;
 use afe_lock_ui::design::Look;
@@ -63,6 +65,14 @@ impl Ui {
             .unwrap_or_else(|| panic!("{id} is not on the screen"));
         self.cx.simulate_click(bounds.center(), Modifiers::none());
         self.cx.run_until_parked();
+    }
+
+    /// Lets the screens' own seconds pass.
+    fn wait(&mut self, seconds: u64) {
+        for _ in 0..seconds {
+            self.cx.executor().advance_clock(Duration::from_secs(1));
+            self.cx.run_until_parked();
+        }
     }
 
     fn typed(&mut self, text: &str) {
@@ -312,4 +322,20 @@ fn test_t_gui_052_home_offers_a_new_profile_in_its_header() {
     let mut ui = Ui::open(Section::Home);
     ui.click("new-profile");
     assert_eq!(ui.at(), (Section::Profiles, Some(0)));
+}
+
+#[test]
+fn test_t_gui_053_home_says_a_profile_is_unlocked_and_until_when() {
+    let mut ui = Ui::open(Section::Home);
+    ui.click("lock-now-0");
+    ui.click("lock-1");
+    ui.click("unlock-0");
+    // The preview's wait is ten seconds.
+    ui.wait(11);
+    ui.click("some-0");
+    let model = ui.model();
+    assert!(model.locks.is_empty());
+    assert_eq!(model.open[0].profile, "work");
+    assert!(model.open[0].until.is_some());
+    assert!(ui.shows("open-0"));
 }

@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 afe-lock-core = { path = "../core" }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
