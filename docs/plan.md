@@ -14,7 +14,10 @@
 | Already-open apps | user's choice: warn then close (default), close now, or cover/minimise |
 | Strength | Medium or Hard, per profile, on all three platforms |
 | Sync | QR pairing, encrypted peer-to-peer (iroh), no account; profiles and lock state |
+| On a blocked app (Android) | stay on the home page it was opened from: Back, then Home only if the app is still in front |
 | Releases | signed APK (Obtainium), Windows installer, Linux AppImage |
+| Data | SQLite on each device; every paired device keeps a full copy, the others' app lists included |
+| Recovery | a new or replaced device pairs with a surviving one, gets everything back and can take over the lost device's place; restoring never lifts an active lock |
 
 ## Platform limits
 
@@ -26,17 +29,27 @@
 
 `gpui-pre` 0.3.9, `gpui-component` 0.8.0, `tauri-plugin-gpui` 0.1.1. Change them together.
 
+## UI components
+
+`Base*` components wrap `gpui-component`; `Complex*` components are built from `Base*`; screens use both. See `AGENTS.md`.
+
 ## Phases
 
 0. Setup.
 1. Throwaway proof. Passes only if, on a flagship and a low-end Android phone: GPUI draws, takes touch and keyboard input and scrolls a 100-app list smoothly; the Kotlin service sends a blocked app home with the afe-lock screen closed and gets the verdict from Rust; a QR code scans; "lock now" still arrives after 30 minutes with the screen off; and the same GPUI version opens a window on Linux. If it fails, stop and decide.
 2. Logo.
-3. Core (`S-CORE`, `S-SAFE`).
+3. Core (`S-CORE`, `S-SAFE`). Records carry a stable id, a change time and a deletion marker from the start, so replication and recovery need no rewrite.
 4. Desktop (`S-DESK`, `S-UI`).
 5. Android (`S-AND`).
-6. Sync (`S-SYNC`).
+6. Sync and recovery (`S-SYNC`): the SQLite stores replicate; a test wipes one device and restores it from the other.
 7. Hard mode on Linux, Windows and Android (`S-HARD`).
 8. Release (`S-OPS`).
+
+## Findings from the proof
+
+- Never register the Android context from Rust (`install_android_jni_context`): Tauri already does, and a second registration aborts the process. A restarting service turns that into a crash loop.
+- A panic must not cross a JNI function: catch it there.
+- At first launch the top inset is zero until the insets change (the keyboard opens), so the status bar covers the header.
 
 ## Main risks
 
