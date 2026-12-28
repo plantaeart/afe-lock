@@ -1,3 +1,5 @@
+<img src="assets/logo/afe-lock.svg" alt="afe-lock: an angry padlock guard" width="128">
+
 # afe-lock
 
 Block distracting apps for a chosen period, on Linux, Windows and Android. Simple, local, no account.
