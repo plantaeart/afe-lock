@@ -1,7 +1,7 @@
 //! From what the service knows to what the screens show: words, hours and icons. No rule
 //! is decided here.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use afe_lock_core::*;
 use afe_lock_desktop::{SeenProfile, SeenSession, State};
@@ -114,7 +114,8 @@ fn waiting(wait: Wait, total: u64, minutes: u32) -> Way {
     }
 }
 
-fn profile_way(seen: &SeenProfile, clock: &Clock) -> Way {
+/// `keys` are the registered objects this device can read.
+fn profile_way(seen: &SeenProfile, keys: &BTreeSet<Method>, clock: &Clock) -> Way {
     let unlock = &seen.profile.unlock;
     if let Some(wait) = seen.wait {
         let total = match wait {
@@ -126,11 +127,15 @@ fn profile_way(seen: &SeenProfile, clock: &Clock) -> Way {
         return waiting(wait, total, unlock.minutes);
     }
     let wait = unlock.gate.methods.contains(&Method::Wait);
-    if !wait && !unlock.emergency {
+    let [scan, tap] = [Method::Barcode, Method::Nfc]
+        .map(|method| unlock.gate.methods.contains(&method) && keys.contains(&method));
+    if !wait && !unlock.emergency && !scan && !tap {
         return Way::None;
     }
     Way::Ask {
         wait,
+        scan,
+        tap,
         emergency: unlock
             .emergency
             .then(|| seen.status.emergency_back.map(|back| clock.hour(back))),
@@ -148,6 +153,8 @@ fn session_way(seen: &SeenSession) -> Way {
         None => Way::Free,
         Some(gate) if gate.methods.contains(&Method::Wait) => Way::Ask {
             wait: true,
+            scan: false,
+            tap: false,
             emergency: None,
         },
         Some(_) => Way::None,
@@ -184,6 +191,11 @@ pub fn free_words(free_at: Option<i64>) -> String {
 
 pub fn view(state: State) -> Model {
     let platform = state.platform;
+    let keys = if platform == Platform::Phone {
+        state.keys
+    } else {
+        BTreeSet::new()
+    };
     let clock = Clock {
         now: Local::now(),
         counted: state.now,
@@ -242,7 +254,7 @@ pub fn view(state: State) -> Model {
             until: clock.hour(end),
             left: time_left(left),
             part: part(left, seconds(status.locked_since.unwrap_or(state.now))),
-            way: profile_way(seen, &clock),
+            way: profile_way(seen, &keys, &clock),
             paused: matches!(status.open, Some(Opened::Until(_))),
         });
     }
@@ -252,6 +264,7 @@ pub fn view(state: State) -> Model {
         phone: platform == Platform::Phone,
         missing: Vec::new(),
         blocked: None,
+        keys,
         daily: state
             .daily
             .into_iter()

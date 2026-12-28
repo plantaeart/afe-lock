@@ -4,9 +4,9 @@
 use std::collections::BTreeSet;
 use std::mem;
 
-use afe_lock_core::{Config, Platform, Tick};
+use afe_lock_core::{Config, Method, Platform, Target, Tick};
 use afe_lock_desktop::{
-    Blocked, Countdown, Entry, Process, Scope, Service, System, Window, config,
+    Blocked, Countdown, Entry, Process, Request, Response, Scope, Service, System, Window, config,
 };
 use serde::{Deserialize, Serialize};
 
@@ -120,6 +120,58 @@ impl System for Phone {
         "turn on afe-lock's accessibility permission first \
          (Settings, Accessibility, Installed apps, afe-lock)"
             .into()
+    }
+}
+
+/// Why an object could not be read.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Trouble {
+    CameraRefused,
+    NoNfc,
+    NfcOff,
+}
+
+/// What reading an object gave.
+pub enum Read {
+    /// The barcode's value, or the tag's serial number.
+    Code(String),
+    Trouble(Trouble),
+}
+
+/// An object was read: without a target it is registered, with one it unlocks. What there
+/// is to say about it.
+pub fn take_key(
+    service: &mut Service<Phone>,
+    method: Method,
+    target: Option<Target>,
+    read: Read,
+) -> Option<String> {
+    let code = match read {
+        Read::Code(code) => code,
+        Read::Trouble(trouble) => {
+            return Some(
+                match trouble {
+                    Trouble::CameraRefused => "Allow the camera to scan a barcode",
+                    Trouble::NoNfc => "This phone has no NFC",
+                    Trouble::NfcOff => "Turn on NFC first",
+                }
+                .into(),
+            );
+        }
+    };
+    let request = match target {
+        Some(target) => Request::ReadKey {
+            target,
+            method,
+            code,
+        },
+        None => Request::RegisterKey { method, code },
+    };
+    match service.handle(request) {
+        Ok(Response::Done(said)) => said,
+        Ok(Response::State(_)) => None,
+        Err(refusal) => Some(refusal),
     }
 }
 

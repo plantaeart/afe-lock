@@ -248,8 +248,7 @@ impl Core {
                         on_open,
                         warning,
                         message: profile.message.as_deref(),
-                        way_out: profile.unlock.emergency
-                            || profile.unlock.gate.methods.contains(&Method::Wait),
+                        way_out: profile.unlock.emergency || self.way_out(&profile.unlock.gate),
                     });
                 }
             }
@@ -272,7 +271,7 @@ impl Core {
                         .session
                         .stop
                         .as_ref()
-                        .is_none_or(|gate| gate.methods.contains(&Method::Wait)),
+                        .is_none_or(|gate| self.way_out(gate)),
                 });
             }
         }

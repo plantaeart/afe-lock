@@ -1,11 +1,14 @@
 //! The ways out of a lock (S-CORE-003).
 
+use std::collections::BTreeSet;
+
 use sha2::{Digest, Sha256};
 
 use crate::core::{Core, Pause, Pending};
 use crate::model::*;
 
-pub(crate) const CONFIRM_SECONDS: u64 = 5 * 60;
+/// How long a finished wait, or a key just presented, can be confirmed.
+pub const CONFIRM_SECONDS: u64 = 5 * 60;
 const EMERGENCY_WAIT_SECONDS: u64 = 3600;
 pub(crate) const EMERGENCY_EVERY_SECONDS: i64 = 7 * 86_400;
 
@@ -111,6 +114,34 @@ impl Core {
         Ok(())
     }
 
+    /// The methods whose object is registered.
+    pub fn keys(&self) -> BTreeSet<Method> {
+        let registered = self.data.keys.iter().filter(|(_, key)| !key.deleted);
+        registered.map(|(&method, _)| method).collect()
+    }
+
+    /// Whether this code would open the target now; [`Core::present`] does it.
+    pub fn check_key(&self, target: &Target, method: Method, code: &str) -> Result<(), Refusal> {
+        if method == Method::Wait || !self.gate(target)?.methods.contains(&method) {
+            return Err(Refusal::MethodNotAllowed);
+        }
+        let registered = self.data.keys.get(&method).filter(|k| !k.deleted);
+        if registered.is_none_or(|k| k.value != fingerprint(code)) {
+            return Err(Refusal::WrongKey);
+        }
+        Ok(())
+    }
+
+    /// Whether a lock with this gate can be left before its end. Objects are read by a
+    /// phone only.
+    pub(crate) fn way_out(&self, gate: &Gate) -> bool {
+        gate.methods.iter().any(|method| {
+            *method == Method::Wait
+                || self.config.platform == Platform::Phone
+                    && self.data.keys.get(method).is_some_and(|k| !k.deleted)
+        })
+    }
+
     /// Presents a scanned or typed code.
     pub fn present(
         &mut self,
@@ -119,13 +150,7 @@ impl Core {
         code: &str,
         until: Until,
     ) -> Result<(), Refusal> {
-        if method == Method::Wait || !self.gate(target)?.methods.contains(&method) {
-            return Err(Refusal::MethodNotAllowed);
-        }
-        let registered = self.data.keys.get(&method).filter(|k| !k.deleted);
-        if registered.is_none_or(|k| k.value != fingerprint(code)) {
-            return Err(Refusal::WrongKey);
-        }
+        self.check_key(target, method, code)?;
         self.open_lock(target, until, false);
         Ok(())
     }

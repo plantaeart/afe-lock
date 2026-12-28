@@ -42,6 +42,18 @@ pub enum Request {
     },
     Export,
     Import(String),
+    /// Takes the object just read as the one of its method.
+    RegisterKey {
+        method: Method,
+        code: String,
+    },
+    RemoveKey(Method),
+    /// An object was read to unlock: [`Request::Confirm`] then says until when.
+    ReadKey {
+        target: Target,
+        method: Method,
+        code: String,
+    },
 }
 
 /// What is done, with something to say about it or the backup asked for.
@@ -97,6 +109,8 @@ pub struct State {
     pub saved: Vec<Session>,
     pub running: Vec<SeenSession>,
     pub settings: BTreeMap<String, String>,
+    /// The methods whose object is registered.
+    pub keys: BTreeSet<Method>,
     /// What the user has to know, as sentences.
     pub problems: Vec<String>,
 }
@@ -110,6 +124,16 @@ pub struct Service<S: System> {
     damaged: Option<String>,
     unsaved: Option<String>,
     extension_off: bool,
+    read: Option<ReadKey>,
+}
+
+/// A right object just read, waiting to be told until when it unlocks.
+struct ReadKey {
+    target: Target,
+    method: Method,
+    code: String,
+    /// The `mono` of the reading.
+    at: u64,
 }
 
 fn files(paths: &[PathBuf]) -> String {
@@ -138,6 +162,7 @@ impl<S: System> Service<S> {
             damaged,
             unsaved: None,
             extension_off: false,
+            read: None,
         }
     }
 
@@ -201,7 +226,14 @@ impl<S: System> Service<S> {
                 None
             }
             Request::Confirm { target, until } => {
-                self.desk.core_mut().confirm(&target, until).map_err(core)?;
+                match self.read_for(&target) {
+                    Some((method, code, _)) => {
+                        let done = self.desk.core_mut().present(&target, method, &code, until);
+                        done.map_err(core)?;
+                        self.read = None;
+                    }
+                    None => self.desk.core_mut().confirm(&target, until).map_err(core)?,
+                }
                 match (target, until) {
                     (Target::Session(_), _) => said("Stopped"),
                     (_, Until::NextPeriod) => said("Unlocked until the next lock"),
@@ -261,6 +293,30 @@ impl<S: System> Service<S> {
                 self.desk.core_mut().import(&backup).map_err(core)?;
                 said("Backup imported")
             }
+            Request::RegisterKey { method, code } => {
+                let done = self.desk.core_mut().register_key(method, &code);
+                done.map_err(core)?;
+                said("Registered")
+            }
+            Request::RemoveKey(method) => {
+                self.desk.core_mut().remove_key(method).map_err(core)?;
+                None
+            }
+            Request::ReadKey {
+                target,
+                method,
+                code,
+            } => {
+                let checked = self.desk.core().check_key(&target, method, &code);
+                checked.map_err(core)?;
+                self.read = Some(ReadKey {
+                    target,
+                    method,
+                    code,
+                    at: self.last.mono,
+                });
+                None
+            }
         };
         // On disk before the window is told it is done.
         let saved = self.store.keep(self.desk.core(), self.last);
@@ -269,6 +325,13 @@ impl<S: System> Service<S> {
             Some(_) => said("Done, but it could not be saved yet"),
             None => done,
         }))
+    }
+
+    /// The object read for this target, and how long it can still be confirmed.
+    fn read_for(&self, target: &Target) -> Option<(Method, String, u64)> {
+        let read = self.read.as_ref().filter(|r| &r.target == target)?;
+        let left = CONFIRM_SECONDS.checked_sub(self.last.mono.saturating_sub(read.at))?;
+        Some((read.method, read.code.clone(), left))
     }
 
     fn state(&self) -> State {
@@ -291,9 +354,13 @@ impl<S: System> Service<S> {
             profiles: core
                 .profiles()
                 .filter_map(|profile| {
+                    let target = Target::Profile(profile.id.clone());
+                    let read = self
+                        .read_for(&target)
+                        .map(|(.., left)| Wait::Ready { left: Some(left) });
                     Some(SeenProfile {
                         status: core.status(&profile.id)?,
-                        wait: core.wait(&Target::Profile(profile.id.clone())),
+                        wait: read.or_else(|| core.wait(&target)),
                         profile: profile.clone(),
                     })
                 })
@@ -316,6 +383,7 @@ impl<S: System> Service<S> {
                 })
                 .collect(),
             settings: self.store.settings.clone(),
+            keys: core.keys(),
             problems: self
                 .damaged
                 .iter()

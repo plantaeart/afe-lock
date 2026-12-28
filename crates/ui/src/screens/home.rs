@@ -1,6 +1,6 @@
 //! What is locked now, today's time and a lock in one press (S-UI-003).
 
-use afe_lock_core::{Id, Profile, Target, Until, parse_minutes};
+use afe_lock_core::{Id, Method, Profile, Target, Until, parse_minutes};
 use gpui_kit::assets::IconName;
 use gpui_kit::{
     AnyElement, App, ClickEvent, Context, FontWeight, InteractiveElement as _, IntoElement,
@@ -247,7 +247,23 @@ impl<B: Backend> Screens<B> {
                 )
                 .into_any_element()
             }
-            Way::Ask { wait, emergency } => {
+            Way::Ask {
+                wait,
+                scan,
+                tap,
+                emergency,
+            } => {
+                let mut read = |shown: &bool, id: &'static str, label: &'static str, method| {
+                    let target = Some(target.clone());
+                    shown.then(|| {
+                        BaseButton::new((id, index), label)
+                            .edit()
+                            .icon(IconName::LockOpen)
+                            .on_click(self.on(Action::ReadKey { method, target }, cx))
+                    })
+                };
+                let scanned = read(scan, "scan", "Scan the barcode", Method::Barcode);
+                let tapped = read(tap, "tap", "Tap the NFC tag", Method::Nfc);
                 let unlock = wait.then(|| {
                     let label = match target {
                         Target::Profile(_) => "Unlock...",
@@ -273,7 +289,12 @@ impl<B: Backend> Screens<B> {
                         .child(button)
                         .children(when)
                 });
-                row.children(unlock).children(urgent).into_any_element()
+                row.flex_wrap()
+                    .children(unlock)
+                    .children(scanned)
+                    .children(tapped)
+                    .children(urgent)
+                    .into_any_element()
             }
             Way::Waiting {
                 left,

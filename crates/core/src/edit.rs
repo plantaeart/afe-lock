@@ -361,6 +361,10 @@ impl Core {
         if method == Method::Wait {
             return Err(Refusal::MethodNotAllowed);
         }
+        // A 4 byte number starting with 08 is drawn anew at each reading (ISO 14443-3).
+        if method == Method::Nfc && code.len() == 8 && code.starts_with("08") {
+            return Err(Refusal::RandomTag);
+        }
         if self.anything_locked() {
             return Err(Refusal::Locked);
         }

@@ -9,7 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use afe_lock_app::backend::Remote;
 use afe_lock_app::view::free_words;
-use afe_lock_core::Tick;
+use afe_lock_core::{Method, Target, Tick};
 use afe_lock_desktop::{Answer, Entry, Link, Request, Response, Service};
 use afe_lock_ui::base;
 use afe_lock_ui::screens::{Action, Backend, Model, Notice, Permission, Screens, said};
@@ -24,7 +24,7 @@ use tauri::Manager as _;
 use tauri::plugin::PluginHandle;
 use tauri_plugin_gpui::{GpuiConfig, GpuiOptions, GpuiWindowExt as _, on_back, set_back_enabled};
 
-use crate::{Phone, Seen, look};
+use crate::{Phone, Read, Seen, Trouble, look, take_key};
 
 /// The service of this process: the accessibility service and the screens share it.
 static SERVICE: Mutex<Option<Service<Phone>>> = Mutex::new(None);
@@ -189,8 +189,14 @@ impl Link for Inside {
 
 type Native = PluginHandle<tauri::Wry>;
 
-/// Calls Kotlin, off the screens' thread: the call waits for Android's own.
-fn native(app: &tauri::AppHandle, name: &'static str, payload: Value, then: fn(Value) -> Value) {
+/// Calls Kotlin, off the screens' thread: the call waits for Android's own. What `then`
+/// makes of the answer is told to the user.
+fn native(
+    app: &tauri::AppHandle,
+    name: &'static str,
+    payload: Value,
+    then: impl FnOnce(Value) -> Value + Send + 'static,
+) {
     let plugin = app.state::<Native>().inner().clone();
     thread::spawn(
         move || match plugin.run_mobile_plugin::<Value>(name, payload) {
@@ -205,6 +211,24 @@ fn native(app: &tauri::AppHandle, name: &'static str, payload: Value, then: fn(V
             Err(error) => log::error!("{name}: {error}"),
         },
     );
+}
+
+/// An object Kotlin has read, or why not; nothing when the user gave up.
+fn read(answer: Value, method: Method, target: Option<Target>) -> Value {
+    let read = if let Some(code) = answer.get("code").and_then(Value::as_str) {
+        Read::Code(code.to_owned())
+    } else if let Some(trouble) = answer.get("trouble") {
+        match Trouble::deserialize(trouble) {
+            Ok(trouble) => Read::Trouble(trouble),
+            Err(_) => return Value::Null,
+        }
+    } else {
+        return Value::Null;
+    };
+    let text = locked(&SERVICE)
+        .as_mut()
+        .and_then(|service| take_key(service, method, target, read));
+    text.map_or(Value::Null, |text| json!({ "text": said(text) }))
 }
 
 /// A backup Kotlin has read: imported, and what came of it to tell the user.
@@ -259,6 +283,12 @@ impl Backend for Pocket {
                 native(&self.app, "save", payload, |answer| answer);
             }
             Action::Import(_) => native(&self.app, "open", Value::Null, import),
+            Action::ReadKey { method, target } => {
+                let payload = json!({ "nfc": method == Method::Nfc });
+                native(&self.app, "read", payload, move |answer| {
+                    read(answer, method, target)
+                });
+            }
             other => return self.remote.run(other),
         }
         Ok(None)

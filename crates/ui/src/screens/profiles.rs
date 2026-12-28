@@ -180,6 +180,14 @@ fn way_out(profile: &Profile) -> String {
     }
 }
 
+fn set_method(profile: &mut Profile, method: Method, on: bool) {
+    if on {
+        profile.unlock.gate.methods.insert(method);
+    } else {
+        profile.unlock.gate.methods.remove(&method);
+    }
+}
+
 /// What differs between two states of a profile.
 struct Changed {
     name: bool,
@@ -890,6 +898,40 @@ impl<B: Backend> Screens<B> {
                     }));
             parts.push("Confirm".into_any_element());
             parts.push(confirm.into_any_element());
+        }
+        if self.model.phone {
+            type Object = (
+                Method,
+                &'static str,
+                &'static str,
+                &'static str,
+                fn(&mut Profile, bool),
+            );
+            let objects: [Object; 2] = [
+                (
+                    Method::Barcode,
+                    "unlock-barcode",
+                    "Unlock by scanning the barcode",
+                    "register-barcode-first",
+                    |p, on| set_method(p, Method::Barcode, on),
+                ),
+                (
+                    Method::Nfc,
+                    "unlock-nfc",
+                    "Unlock by tapping the NFC tag",
+                    "register-nfc-first",
+                    |p, on| set_method(p, Method::Nfc, on),
+                ),
+            ];
+            for (method, id, name, first, set) in objects {
+                let on = unlock.gate.methods.contains(&method);
+                if self.model.keys.contains(&method) || on {
+                    parts.push(switch(id, name, on, set, cx));
+                } else {
+                    let how = note(format!("{name}: register it in Settings first."), cx);
+                    parts.push(how.debug_selector(|| first.into()).into_any_element());
+                }
+            }
         }
         parts.push(switch(
             "urgent",

@@ -14,3 +14,4 @@ pub use crate::edit::{next_name, parse_daily_minutes, parse_minutes, rule_strict
 pub use model::*;
 pub use saved::{Kind, Saved, Stored};
 pub use status::{DailyTime, Opened, Phase, Status, Wait};
+pub use unlock::CONFIRM_SECONDS;

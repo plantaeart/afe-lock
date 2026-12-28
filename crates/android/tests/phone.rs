@@ -5,6 +5,7 @@
 use std::fs;
 use std::path::PathBuf;
 
+use afe_lock_android::Trouble;
 use afe_lock_android::*;
 use afe_lock_core::*;
 use afe_lock_desktop::*;
@@ -281,4 +282,101 @@ fn t_and_011_a_killed_process_finds_everything_again() {
     let state = sim.state();
     assert_eq!(state.groups.len(), 1);
     assert_eq!(state.profiles.len(), 1);
+}
+
+impl Sim {
+    /// As what reading the object gave.
+    fn read(&mut self, method: Method, target: Option<Target>, read: Read) -> Option<String> {
+        take_key(&mut self.service, method, target, read)
+    }
+
+    /// The game locked by a profile with these ways out.
+    fn locked_with(&mut self, method: Method) {
+        self.set_up(&[GAME], at_once());
+        let mut profile = self.state().profiles[0].profile.clone();
+        profile.unlock.gate.methods = [method].into();
+        self.ok(Request::SaveProfile(profile));
+        self.lock();
+    }
+
+    fn unlock(&mut self) -> Result<Response, String> {
+        self.service.handle(Request::Confirm {
+            target: Target::Profile("p".into()),
+            until: Until::NextPeriod,
+        })
+    }
+
+    fn is_locked(&mut self) -> bool {
+        self.front(CHAT);
+        left(&self.front(GAME)).is_some()
+    }
+}
+
+fn code(text: &str) -> Read {
+    Read::Code(text.into())
+}
+
+fn work() -> Option<Target> {
+    Some(Target::Profile("p".into()))
+}
+
+#[test]
+fn t_and_013_objects_are_kept_as_fingerprints_and_not_replaced_during_a_lock() {
+    let mut sim = Sim::new();
+    sim.read(Method::Barcode, None, code("3017620422003"));
+    sim.read(Method::Nfc, None, code("04a1b2c3d4e5f6"));
+    assert_eq!(sim.state().keys, [Method::Barcode, Method::Nfc].into());
+    let folder = sim.folder.clone();
+    let saved = fs::read_dir(&folder)
+        .unwrap()
+        .map(|file| String::from_utf8_lossy(&fs::read(file.unwrap().path()).unwrap()).into_owned())
+        .collect::<String>();
+    assert!(!saved.contains("3017620422003") && !saved.contains("04a1b2c3d4e5f6"));
+
+    sim.locked_with(Method::Barcode);
+    let said = sim.read(Method::Barcode, None, code("other")).unwrap();
+    assert!(said.contains("lock"), "{said}");
+    let refused = sim.service.handle(Request::RemoveKey(Method::Barcode));
+    assert!(refused.is_err());
+}
+
+#[test]
+fn t_and_015_only_the_registered_barcode_opens() {
+    let mut sim = Sim::new();
+    sim.read(Method::Barcode, None, code("milk"));
+    sim.locked_with(Method::Barcode);
+    let blocked = sim.front(GAME).blocked.unwrap();
+    assert!(blocked.unlockable, "the block screen offers the way out");
+
+    sim.read(Method::Barcode, work(), code("bread"));
+    assert!(sim.unlock().is_err(), "another barcode opens nothing");
+    assert!(sim.is_locked());
+
+    sim.read(Method::Barcode, work(), code("milk"));
+    let ready = sim.state().profiles[0].wait;
+    assert!(matches!(ready, Some(Wait::Ready { .. })), "{ready:?}");
+    sim.unlock().unwrap();
+    assert!(!sim.is_locked());
+}
+
+#[test]
+fn t_and_016_the_registered_tag_opens_and_nfc_that_is_off_is_said() {
+    let mut sim = Sim::new();
+    sim.read(Method::Nfc, None, code("04a1b2c3d4e5f6"));
+    sim.locked_with(Method::Nfc);
+    let said = sim.read(Method::Nfc, work(), Read::Trouble(Trouble::NfcOff));
+    assert!(said.unwrap().contains("NFC"));
+    assert!(sim.is_locked());
+
+    sim.read(Method::Nfc, work(), code("04a1b2c3d4e5f6"));
+    sim.unlock().unwrap();
+    assert!(!sim.is_locked());
+}
+
+#[test]
+fn t_and_017_a_tag_with_a_random_number_is_not_registered() {
+    let mut sim = Sim::new();
+    let said = sim.read(Method::Nfc, None, code("08a1b2c3")).unwrap();
+    assert!(said.contains("new number"), "{said}");
+    assert!(sim.state().keys.is_empty());
 }

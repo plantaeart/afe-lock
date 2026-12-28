@@ -1,29 +1,39 @@
 package io.github.plantaeart.afelock
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.nfc.NfcAdapter
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.result.ActivityResult
+import androidx.appcompat.app.AlertDialog
+import app.tauri.PermissionState
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
+import app.tauri.annotation.Permission
+import app.tauri.annotation.PermissionCallback
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanIntentResult
+import com.journeyapps.barcodescanner.ScanOptions
 
 @InvokeArg
 class Told {
   var permission: String? = null
   var content: String? = null
   var text: String? = null
+  var nfc: Boolean = false
 }
 
 /** What the screens ask of Android. */
-@TauriPlugin
+@TauriPlugin(permissions = [Permission(strings = [Manifest.permission.CAMERA], alias = "camera")])
 class LockPlugin(private val activity: Activity) : Plugin(activity) {
   private var backup = ""
 
@@ -95,6 +105,74 @@ class LockPlugin(private val activity: Activity) : Plugin(activity) {
       }.onSuccess { answer.put("content", it) }
     }
     invoke.resolve(answer)
+  }
+
+  /** Reads the barcode with the camera, or the number of an NFC tag. */
+  @Command
+  fun read(invoke: Invoke) {
+    if (invoke.parseArgs(Told::class.java).nfc) {
+      tap(invoke)
+    } else if (getPermissionState("camera") != PermissionState.GRANTED) {
+      requestPermissionForAlias("camera", invoke, "cameraAsked")
+    } else {
+      scan(invoke)
+    }
+  }
+
+  @PermissionCallback
+  fun cameraAsked(invoke: Invoke) {
+    if (getPermissionState("camera") == PermissionState.GRANTED) {
+      scan(invoke)
+    } else {
+      invoke.resolve(JSObject().put("trouble", "camera_refused"))
+    }
+  }
+
+  private fun scan(invoke: Invoke) {
+    val options = ScanOptions()
+      .setPrompt("Scan the barcode")
+      .setBeepEnabled(false)
+      .setOrientationLocked(false)
+    startActivityForResult(invoke, ScanContract().createIntent(activity, options), "scanned")
+  }
+
+  @ActivityCallback
+  fun scanned(invoke: Invoke, result: ActivityResult) {
+    val answer = JSObject()
+    ScanIntentResult.parseActivityResult(result.resultCode, result.data).contents
+      ?.let { answer.put("code", it) }
+    invoke.resolve(answer)
+  }
+
+  private fun tap(invoke: Invoke) {
+    val adapter = NfcAdapter.getDefaultAdapter(activity)
+    if (adapter == null || !adapter.isEnabled) {
+      invoke.resolve(JSObject().put("trouble", if (adapter == null) "no_nfc" else "nfc_off"))
+      return
+    }
+    activity.runOnUiThread {
+      var dialog: AlertDialog? = null
+      var done = false
+      fun finish(answer: JSObject) {
+        if (done) return
+        done = true
+        adapter.disableReaderMode(activity)
+        dialog?.dismiss()
+        invoke.resolve(answer)
+      }
+      dialog = AlertDialog.Builder(activity)
+        .setMessage("Hold the tag to the back of the phone.")
+        .setNegativeButton("Cancel") { _, _ -> finish(JSObject()) }
+        .setOnCancelListener { finish(JSObject()) }
+        .show()
+      val kinds = NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_NFC_B or
+        NfcAdapter.FLAG_READER_NFC_F or NfcAdapter.FLAG_READER_NFC_V or
+        NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK
+      adapter.enableReaderMode(activity, { tag ->
+        val code = tag.id.joinToString("") { "%02x".format(it) }
+        activity.runOnUiThread { finish(JSObject().put("code", code)) }
+      }, kinds, null)
+    }
   }
 
   @Command

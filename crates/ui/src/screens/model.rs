@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use afe_lock_core::{Group, Id, Profile, Session, Target, Until};
+use afe_lock_core::{Group, Id, Method, Profile, Session, Target, Until};
 
 use crate::complex::{AppFace, AppView};
 use crate::design::Look;
@@ -27,6 +27,9 @@ pub enum Way {
     /// Ways that can be asked for now.
     Ask {
         wait: bool,
+        /// A phone's ways: the barcode, the NFC tag.
+        scan: bool,
+        tap: bool,
         /// `None`: not offered. `Some(Some(when))`: used, back at `when`.
         emergency: Option<Option<String>>,
     },
@@ -129,6 +132,8 @@ pub struct Model {
     /// Permissions the phone has not given, the most needed first.
     pub missing: Vec<Permission>,
     pub blocked: Option<Notice>,
+    /// The objects registered on a phone.
+    pub keys: BTreeSet<Method>,
     pub apps: Vec<AppItem>,
     pub groups: Vec<Group>,
     pub profiles: Vec<Profile>,
@@ -179,6 +184,13 @@ pub enum Action {
     Import(PathBuf),
     /// Starts the service when none answers.
     StartService,
+    /// Reads an object with the phone: without a target to register it, with one to
+    /// unlock it.
+    ReadKey {
+        method: Method,
+        target: Option<Target>,
+    },
+    RemoveKey(Method),
     /// Asks the phone for a permission.
     Allow(Permission),
     /// Closes the block screen, with `leave` also afe-lock itself.

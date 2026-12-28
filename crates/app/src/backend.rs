@@ -95,7 +95,10 @@ impl<L: Link> Remote<L> {
                 return Ok(None);
             }
             // A phone answers these itself, before they get here.
-            Action::Allow(_) | Action::CloseBlock { .. } => return Ok(None),
+            Action::Allow(_) | Action::CloseBlock { .. } | Action::ReadKey { .. } => {
+                return Ok(None);
+            }
+            Action::RemoveKey(method) => Request::RemoveKey(method),
         };
         self.ask(request)
     }

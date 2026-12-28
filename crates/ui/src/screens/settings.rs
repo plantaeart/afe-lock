@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use afe_lock_core::Method;
 use gpui_kit::assets::IconName;
 use gpui_kit::{Context, ParentElement as _, PathPromptOptions, Styled as _, Window, div};
 
@@ -99,11 +100,50 @@ impl<B: Backend> Screens<B> {
             let rows: Vec<_> = rows.collect();
             ComplexSection::new("Permissions").children(rows)
         });
+        let objects = self.model.phone.then(|| {
+            let rows = [
+                (
+                    Method::Barcode,
+                    "Barcode",
+                    "register-barcode",
+                    "remove-barcode",
+                ),
+                (Method::Nfc, "NFC tag", "register-nfc", "remove-nfc"),
+            ]
+            .map(|(method, name, register, remove)| {
+                let known = self.model.keys.contains(&method);
+                let label = if known { "Replace" } else { "Register" };
+                let read = Action::ReadKey {
+                    method,
+                    target: None,
+                };
+                let register = BaseButton::new(register, label)
+                    .secondary()
+                    .on_click(self.on(read, cx));
+                let remove = known.then(|| {
+                    BaseButton::new(remove, "Remove")
+                        .quiet()
+                        .on_click(self.on(Action::RemoveKey(method), cx))
+                });
+                let state = if known { "registered" } else { "none yet" };
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(format!("{name}: {state}"))
+                    .child(div().flex().gap_2().child(register).children(remove))
+            });
+            ComplexSection::new("Unlock objects")
+                .child("Put them out of reach: unlocking needs a walk to them.")
+                .children(rows)
+        });
         let body = div()
             .flex()
             .flex_col()
             .gap_6()
             .children(permissions)
+            .children(objects)
             .child(
                 ComplexSection::new("Colours")
                     .child(div().flex().flex_wrap().gap_1().children(swatches))

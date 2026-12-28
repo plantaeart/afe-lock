@@ -430,6 +430,8 @@ fn ways(profile: &Profile) -> Way {
     }
     Way::Ask {
         wait,
+        scan: false,
+        tap: false,
         emergency: profile.unlock.emergency.then_some(None),
     }
 }
@@ -489,6 +491,8 @@ impl Backend for Fake {
         if let Some(running) = &mut self.model.running {
             let ask = Way::Ask {
                 wait: true,
+                scan: false,
+                tap: false,
                 emergency: None,
             };
             step(&mut running.way, None, &ask);
@@ -566,6 +570,8 @@ impl Backend for Fake {
                 let way = if session.stop.is_some() && session.mode != Mode::Stopwatch {
                     Way::Ask {
                         wait: true,
+                        scan: false,
+                        tap: false,
                         emergency: None,
                     }
                 } else {
@@ -595,6 +601,13 @@ impl Backend for Fake {
             // The made-up service is always there.
             Action::StartService => {}
             // The made-up phone gives what it is asked for.
+            // The made-up phone reads whatever it is shown.
+            Action::ReadKey { method, .. } => {
+                self.model.keys.insert(method);
+            }
+            Action::RemoveKey(method) => {
+                self.model.keys.remove(&method);
+            }
             Action::Allow(permission) => self.model.missing.retain(|&p| p != permission),
             Action::CloseBlock { .. } => self.model.blocked = None,
             Action::Import(_) => {
