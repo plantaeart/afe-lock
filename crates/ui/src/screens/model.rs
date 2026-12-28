@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use afe_lock_core::{Group, Id, Profile, Refusal, Session, Target, Until};
+use afe_lock_core::{Group, Id, Profile, Session, Target, Until};
 
 use crate::complex::{AppFace, AppView};
 use crate::design::Look;
@@ -35,8 +35,8 @@ pub enum Way {
         part: f32,
         emergency: bool,
     },
-    /// The wait is over; confirm within `left` seconds.
-    Ready { left: u64, minutes: u32 },
+    /// The wait is over; confirm within `left` seconds, or until the lock ends.
+    Ready { left: Option<u64>, minutes: u32 },
 }
 
 /// A profile that is locked now.
@@ -52,6 +52,8 @@ pub struct Lock {
     /// What is left of it, from 1 down to 0.
     pub part: f32,
     pub way: Way,
+    /// Unlocked for some minutes: it is still a locked profile, shown as unlocked.
+    pub paused: bool,
 }
 
 /// A profile that is unlocked for now.
@@ -64,7 +66,7 @@ pub struct Unlocked {
 }
 
 /// Why something is refused, as a sentence on screen.
-pub(super) fn said(refusal: Refusal) -> String {
+pub fn said(refusal: impl std::fmt::Display) -> String {
     let text = refusal.to_string();
     let mut letters = text.chars();
     letters
@@ -117,13 +119,26 @@ pub struct Model {
     pub look: Look,
     /// How apps are listed when they are picked.
     pub view: AppView,
+    /// No service answers: nothing can be shown or changed.
+    pub offline: bool,
+    /// What the user has to know, such as data that could not be saved.
+    pub notices: Vec<String>,
 }
 
 #[derive(Clone, Debug)]
 pub enum Action {
-    LockNow { profile: Id, minutes: u32 },
-    Ask { target: Target, emergency: bool },
-    Confirm { target: Target, until: Until },
+    LockNow {
+        profile: Id,
+        minutes: u32,
+    },
+    Ask {
+        target: Target,
+        emergency: bool,
+    },
+    Confirm {
+        target: Target,
+        until: Until,
+    },
     SaveGroup(Group),
     DeleteGroup(Id),
     SaveProfile(Profile),
@@ -134,8 +149,11 @@ pub enum Action {
     Forget(Id),
     SetLook(Look),
     SetView(AppView),
-    Export,
-    Import,
+    /// Writes a backup of everything to this file.
+    Export(PathBuf),
+    Import(PathBuf),
+    /// Starts the service when none answers.
+    StartService,
 }
 
 /// Where the screens get their data: the service, or made-up data for a preview.

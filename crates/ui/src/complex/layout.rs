@@ -507,8 +507,10 @@ impl RenderOnce for ComplexPaletteSwatch {
         };
         let bar =
             |width: f32, color: u32| div().h(px(6.)).w(px(width)).rounded_full().bg(hex(color));
+        let selector = self.id.clone();
         let swatch = div()
             .id(self.id)
+            .debug_selector(move || selector.to_string())
             .role(Role::RadioButton)
             .aria_label(self.palette.name)
             .aria_selected(self.chosen)

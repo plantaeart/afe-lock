@@ -34,6 +34,7 @@ fn entry(
     let clear = hex(c.surface).opacity(0.);
     let element = div()
         .id((bar, index))
+        .debug_selector(move || format!("{bar}-{index}"))
         .role(Role::Tab)
         .aria_label(item.name)
         .aria_selected(current)

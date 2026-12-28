@@ -125,6 +125,7 @@ dependencies = [
  "chrono",
  "gpui-kit",
  "gpui-pre-platform",
+ "serde_json",
 ]
 
 [[package]]

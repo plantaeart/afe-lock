@@ -1,7 +1,9 @@
 //! Colours and backup (S-UI-005).
 
+use std::path::PathBuf;
+
 use gpui_kit::assets::IconName;
-use gpui_kit::{Context, ParentElement as _, Styled as _, Window, div};
+use gpui_kit::{Context, ParentElement as _, PathPromptOptions, Styled as _, Window, div};
 
 use super::{Action, Backend, Page, Screens, dark_window};
 use crate::base::{BaseButton, BaseSegmented};
@@ -11,6 +13,43 @@ use crate::design::{Mode, PALETTES, is_dark, palette};
 const MODES: [Mode; 3] = [Mode::System, Mode::Light, Mode::Dark];
 
 impl<B: Backend> Screens<B> {
+    /// Asks where to write the backup, then writes it.
+    fn export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let home = std::env::var_os("HOME").map_or_else(std::env::temp_dir, PathBuf::from);
+        let chosen = cx.prompt_for_new_path(&home, Some("afe-lock-backup.json"));
+        cx.spawn_in(window, async move |this, cx| {
+            // Closed without a choice: nothing to do.
+            if let Ok(Ok(Some(path))) = chosen.await {
+                this.update_in(cx, |this, window, cx| {
+                    this.run(Action::Export(path), window, cx)
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
+    /// Asks for a backup, then reads it.
+    fn import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let chosen = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: None,
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            if let Ok(Ok(Some(paths))) = chosen.await
+                && let Some(path) = paths.into_iter().next()
+            {
+                this.update_in(cx, |this, window, cx| {
+                    this.run(Action::Import(path), window, cx)
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
     pub(super) fn settings(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Page {
         let look = self.model.look;
         let dark = is_dark(look.mode, dark_window(window));
@@ -37,11 +76,11 @@ impl<B: Backend> Screens<B> {
         let export = BaseButton::new("export", "Export...")
             .secondary()
             .icon(IconName::Upload)
-            .on_click(self.on(Action::Export, cx));
+            .on_click(cx.listener(|this, _, window, cx| this.export(window, cx)));
         let import = BaseButton::new("import", "Import...")
             .secondary()
             .icon(IconName::Download)
-            .on_click(self.on(Action::Import, cx));
+            .on_click(cx.listener(|this, _, window, cx| this.import(window, cx)));
         let error = self.error_line(cx);
         let body = div()
             .flex()

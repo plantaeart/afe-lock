@@ -349,6 +349,7 @@ impl Fake {
             left,
             part: 0.66,
             way: ways(&profile),
+            paused: false,
         });
         self.hold();
     }
@@ -447,12 +448,14 @@ impl Backend for Fake {
                         .find(|m| Some(m.0.as_str()) == id)
                         .map_or(15, |m| m.1);
                     *way = Way::Ready {
-                        left: CONFIRM,
+                        left: Some(CONFIRM),
                         minutes,
                     };
                 }
             }
-            Way::Ready { left, .. } => {
+            Way::Ready {
+                left: Some(left), ..
+            } => {
                 *left = left.saturating_sub(second);
                 if *left == 0 {
                     *way = ask.clone();
@@ -574,8 +577,10 @@ impl Backend for Fake {
             Action::Forget(id) => self.model.saved.retain(|s| s.id != id),
             Action::SetLook(look) => self.model.look = look,
             Action::SetView(view) => self.model.view = view,
-            Action::Export => return Ok(Some("Backup written (not really: preview)".into())),
-            Action::Import => {
+            Action::Export(_) => return Ok(Some("Backup written (not really: preview)".into())),
+            // The made-up service is always there.
+            Action::StartService => {}
+            Action::Import(_) => {
                 if !self.model.locks.is_empty() {
                     return refused(Refusal::Locked);
                 }

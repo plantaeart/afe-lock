@@ -60,8 +60,10 @@ fn stack(
                 .child(icon(IconName::Lock, 9.))
         });
         let name = app.name;
+        let selector = format!("{id}-{name}");
         div()
             .id((id, index))
+            .debug_selector(move || selector)
             .relative()
             .flex_none()
             .child(app_icon(app.icon.as_deref(), size))
@@ -78,14 +80,17 @@ fn stack(
         .children((more > 0).then(|| note(format!("+{more}"), cx).text_xs()))
 }
 
-fn devices(desktop: bool, phone: bool, cx: &App) -> Div {
-    let mark = |name| icon(name, 15.);
+fn devices(desktop: bool, phone: bool, of: &SharedString, cx: &App) -> Div {
+    let mark = |kind: &'static str, name| {
+        let selector = format!("{kind}-{of}");
+        icon(name, 15.).debug_selector(move || selector)
+    };
     div()
         .flex()
         .gap_1()
         .text_color(hex(tokens(cx).c.muted))
-        .children(desktop.then(|| mark(IconName::Monitor)))
-        .children(phone.then(|| mark(IconName::Smartphone)))
+        .children(desktop.then(|| mark("computer", IconName::Monitor)))
+        .children(phone.then(|| mark("phone", IconName::Smartphone)))
 }
 
 fn pill(text: SharedString, color: Hsla, mark: Option<IconName>) -> Div {
@@ -352,7 +357,7 @@ impl RenderOnce for ComplexLockHero {
                 div()
                     .text_size(px(30.))
                     .font_weight(FontWeight::BOLD)
-                    .child(self.name),
+                    .child(self.name.clone()),
             )
             .child(
                 div()
@@ -361,7 +366,7 @@ impl RenderOnce for ComplexLockHero {
                     .items_center()
                     .gap_2()
                     .child(note(self.about, cx))
-                    .child(devices(self.desktop, self.phone, cx)),
+                    .child(devices(self.desktop, self.phone, &self.name, cx)),
             )
             .child(
                 div()
@@ -696,8 +701,8 @@ impl RenderOnce for ComplexProfileCard {
                         div()
                             .flex()
                             .flex_col()
-                            .child(title(self.name))
-                            .child(devices(self.desktop, self.phone, cx)),
+                            .child(title(self.name.clone()))
+                            .child(devices(self.desktop, self.phone, &self.name, cx)),
                     ),
             )
             .child(status);

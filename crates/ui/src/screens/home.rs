@@ -39,7 +39,7 @@ fn clock(seconds: u64) -> String {
 
 impl<B: Backend> Screens<B> {
     pub(super) fn home(&mut self, cx: &mut Context<Self>) -> Page {
-        let calm = self.model.locks.is_empty() && self.model.running.is_none();
+        let calm = self.model.locks.iter().all(|l| l.paused) && self.model.running.is_none();
         let new = BaseButton::new("new-profile", "New profile")
             .primary()
             .icon(IconName::Plus)
@@ -99,7 +99,7 @@ impl<B: Backend> Screens<B> {
         }
 
         let locks = self.model.locks.clone();
-        for (index, lock) in locks.iter().enumerate() {
+        for (index, lock) in locks.iter().filter(|l| !l.paused).enumerate() {
             let hero = self.hero(index, lock, cx);
             page = page.child(div().id(("lock", index)).child(hero));
         }
@@ -294,6 +294,10 @@ impl<B: Backend> Screens<B> {
                     .into_any_element()
             }
             Way::Ready { left, minutes } => {
+                let within = left.map_or_else(
+                    || "Confirm before the lock ends".to_owned(),
+                    |left| format!("Confirm within {}", clock(left)),
+                );
                 let confirm = |until| Action::Confirm {
                     target: target.clone(),
                     until,
@@ -308,7 +312,7 @@ impl<B: Backend> Screens<B> {
                         .flex_col()
                         .gap_2()
                         .child(row.child(stop))
-                        .child(note(format!("Confirm within {}", clock(*left)), cx))
+                        .child(note(within, cx))
                         .into_any_element();
                 }
                 let next = BaseButton::new(("next", index), "Unlock until the next lock")
@@ -322,7 +326,7 @@ impl<B: Backend> Screens<B> {
                     .flex_col()
                     .gap_2()
                     .child(row.child(some).child(next))
-                    .child(note(format!("Confirm within {}", clock(*left)), cx))
+                    .child(note(within, cx))
                     .into_any_element()
             }
         }

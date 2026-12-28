@@ -3,7 +3,8 @@
 use afe_lock_core::{App, Group, ICONS, Id, Platform, next_name};
 use gpui_kit::assets::IconName;
 use gpui_kit::{
-    AnyElement, App as Ui, Context, IntoElement, ParentElement as _, Styled as _, Window, div,
+    AnyElement, App as Ui, Context, InteractiveElement as _, IntoElement, ParentElement as _,
+    Styled as _, Window, div,
 };
 
 use super::editor::Stepper;
@@ -331,7 +332,10 @@ impl<B: Backend> Screens<B> {
             return Page::new(Self::header("Groups", ""), div());
         };
         let held = self.model.held.contains(&form.group.id);
-        let locked = held.then(|| note("A lock holds this group: no app can be taken out.", cx));
+        let locked = held.then(|| {
+            note("A lock holds this group: no app can be taken out.", cx)
+                .debug_selector(|| "held-note".into())
+        });
         let title = if form.at.new {
             "New group".to_owned()
         } else {

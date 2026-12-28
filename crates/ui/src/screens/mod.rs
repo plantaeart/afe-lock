@@ -21,12 +21,12 @@ use gpui_kit::{
 };
 
 use crate::base::{
-    self, BaseDialog, BaseLift, BaseTile, BaseToast, TextState, app_icon, appear, hex, icon_tile,
-    tokens,
+    self, BaseButton, BaseDialog, BaseLift, BaseTile, BaseToast, TextState, app_icon, appear, hex,
+    icon_tile, tokens,
 };
 use crate::complex::{
-    AppFace, ComplexActions, ComplexBottomBar, ComplexPageHeader, ComplexSideBar, ComplexSteps,
-    GroupChip, NavItem,
+    AppFace, ComplexActions, ComplexBottomBar, ComplexCard, ComplexEmptyState, ComplexPageHeader,
+    ComplexSideBar, ComplexSteps, GroupChip, NavItem,
 };
 use crate::design::{Motion, Tier, Tone, tier};
 pub use model::*;
@@ -208,6 +208,16 @@ impl<B: Backend> Screens<B> {
 
     pub fn backend_mut(&mut self) -> &mut B {
         &mut self.backend
+    }
+
+    /// What is shown.
+    pub fn model(&self) -> &Model {
+        &self.model
+    }
+
+    /// Why the last thing asked was refused.
+    pub fn error(&self) -> Option<&str> {
+        self.error.as_deref()
     }
 
     /// Reads the data again, for instance after it was changed from outside.
@@ -431,6 +441,29 @@ impl<B: Backend> Screens<B> {
             .into_any_element()
     }
 
+    /// All there is to show while no service answers.
+    fn offline(&self, cx: &mut Context<Self>) -> gpui_kit::Div {
+        let start = BaseButton::new("start-service", "Start it")
+            .primary()
+            .on_click(self.on(Action::StartService, cx));
+        let c = tokens(cx).c;
+        div()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(hex(c.background))
+            .text_color(hex(c.text))
+            .text_size(px(15.))
+            .child(
+                ComplexEmptyState::new(
+                    "afe-lock is not running",
+                    "Nothing can be locked or changed until its service runs.",
+                )
+                .action(start),
+            )
+    }
+
     fn dialog(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let question = self.question.as_ref()?;
         let dialog = BaseDialog::new(
@@ -471,6 +504,9 @@ pub(crate) fn dark_window(window: &Window) -> bool {
 
 impl<B: Backend> Render for Screens<B> {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.model.offline {
+            return self.offline(cx);
+        }
         let c = tokens(cx).c;
         let layout = tier(window.viewport_size().width.into());
         self.columns = match layout {
@@ -508,6 +544,16 @@ impl<B: Backend> Render for Screens<B> {
             Section::Focus => self.focus_page(cx),
             Section::Settings => self.settings(window, cx),
         };
+        let notices: Vec<_> = self
+            .model
+            .notices
+            .iter()
+            .enumerate()
+            .map(|(index, text)| {
+                ComplexCard::new(("notice", index))
+                    .child(div().text_color(hex(c.danger)).child(text.clone()))
+            })
+            .collect();
         // A number for what is shown: another page or step moves in, scrolled to its top.
         let shown = (current * 10 + self.stepper().map_or(0, |at| at.step + 1)) as u64;
         let body = appear(
@@ -542,6 +588,7 @@ impl<B: Backend> Render for Screens<B> {
         let scrolled = column()
             .pt_2()
             .pb(px(room))
+            .children(notices)
             .child(body)
             .child(div().debug_selector(|| "page-end".into()).h(px(1.)));
         let main = div()

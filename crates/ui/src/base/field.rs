@@ -109,7 +109,9 @@ impl RenderOnce for BaseInput {
         } else {
             hex(c.border).opacity(0.55)
         };
+        let selector = self.name.clone();
         let field = div()
+            .debug_selector(move || selector.to_string())
             .flex()
             .items_center()
             .w(px(if self.narrow { 90. } else { 220. }))
