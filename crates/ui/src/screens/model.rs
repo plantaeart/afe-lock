@@ -102,8 +102,33 @@ pub struct Running {
     pub way: Way,
 }
 
+/// What a phone must be allowed to do before afe-lock works there (S-AND-003).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Permission {
+    /// To know which app is in front, and to leave it.
+    Accessibility,
+    /// To keep running while a lock does.
+    Battery,
+    Notifications,
+}
+
+/// A locked app a phone has just left, for its block screen (S-AND-002).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Notice {
+    pub name: String,
+    /// When it is free, in words.
+    pub free: String,
+    pub message: Option<String>,
+    pub unlockable: bool,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Model {
+    /// The screens are on a phone.
+    pub phone: bool,
+    /// Permissions the phone has not given, the most needed first.
+    pub missing: Vec<Permission>,
+    pub blocked: Option<Notice>,
     pub apps: Vec<AppItem>,
     pub groups: Vec<Group>,
     pub profiles: Vec<Profile>,
@@ -154,6 +179,12 @@ pub enum Action {
     Import(PathBuf),
     /// Starts the service when none answers.
     StartService,
+    /// Asks the phone for a permission.
+    Allow(Permission),
+    /// Closes the block screen, with `leave` also afe-lock itself.
+    CloseBlock {
+        leave: bool,
+    },
 }
 
 /// Where the screens get their data: the service, or made-up data for a preview.

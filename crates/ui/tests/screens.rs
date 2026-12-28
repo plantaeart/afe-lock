@@ -8,7 +8,7 @@ use afe_lock_core::{Mode, Session};
 use afe_lock_ui::base;
 use afe_lock_ui::design::Look;
 use afe_lock_ui::screens::fake::{Fake, Scenario};
-use afe_lock_ui::screens::{Backend as _, Model, Screens, Section};
+use afe_lock_ui::screens::{Backend as _, Model, Notice, Screens, Section};
 use gpui_kit::{
     AppContext as _, Entity, Modifiers, ScrollDelta, ScrollWheelEvent, TestAppContext,
     VisualTestContext, point, px, size,
@@ -23,6 +23,14 @@ struct Ui {
 impl Ui {
     /// In a window `height` high, by default tall enough to show a whole page.
     fn sized(height: f32) -> Ui {
+        Ui::on(Fake::new(Scenario::Free, Look::default()), height)
+    }
+
+    fn with(backend: Fake) -> Ui {
+        Ui::on(backend, 4000.)
+    }
+
+    fn on(backend: Fake, height: f32) -> Ui {
         let mut cx = TestAppContext::single();
         cx.update(|cx| {
             gpui_kit::init(cx);
@@ -31,7 +39,6 @@ impl Ui {
         });
         let mut screens = None;
         let window = cx.add_window(|window, cx| {
-            let backend = Fake::new(Scenario::Free, Look::default());
             let view = cx.new(|cx| Screens::new(backend, window, cx));
             screens = Some(view.clone());
             gpui_kit::base::Root::new(view, window, cx)
@@ -338,4 +345,27 @@ fn test_t_gui_053_home_says_a_profile_is_unlocked_and_until_when() {
     assert_eq!(model.open[0].profile, "work");
     assert!(model.open[0].until.is_some());
     assert!(ui.shows("open-0"));
+}
+
+#[test]
+fn test_t_gui_061_a_phone_shows_the_block_screen_and_no_fold_choice() {
+    let notice = Notice {
+        name: "Chat".into(),
+        free: "free at 17:00".into(),
+        message: Some("Back to work".into()),
+        unlockable: true,
+    };
+    let mut ui = Ui::with(
+        Fake::new(Scenario::Free, Look::default())
+            .phone(&[])
+            .blocked(notice),
+    );
+    ui.click("blocked-1");
+    assert_eq!(ui.at().0, Section::Home);
+    assert!(ui.model().blocked.is_none());
+    ui.go(Section::Profiles);
+    ui.click("edit-profile-0");
+    ui.click("step-2");
+    assert!(ui.shows("rule-warning-0-0"), "the Blocking step");
+    assert!(!ui.shows("rule-open-0-0"), "no fold on a phone");
 }

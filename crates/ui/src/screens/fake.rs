@@ -11,7 +11,8 @@ use gpui_kit::{Context, Window};
 
 use super::model::said;
 use super::{
-    Action, AppItem, Backend, Daily, Lock, Model, Next, Running, Screens, Section, Unlocked, Way,
+    Action, AppItem, Backend, Daily, Lock, Model, Next, Notice, Permission, Running, Screens,
+    Section, Unlocked, Way,
 };
 use crate::complex::{AppFace, AppView};
 use crate::design::Look;
@@ -273,6 +274,19 @@ impl Fake {
             fake.lock("work", 161);
         }
         fake
+    }
+
+    /// The same on a phone that has not given these permissions.
+    pub fn phone(mut self, missing: &[Permission]) -> Fake {
+        self.model.phone = true;
+        self.model.missing = missing.to_vec();
+        self
+    }
+
+    /// With a locked app just left.
+    pub fn blocked(mut self, notice: Notice) -> Fake {
+        self.model.blocked = Some(notice);
+        self
     }
 
     /// When the free profiles lock next, in made-up words.
@@ -580,6 +594,9 @@ impl Backend for Fake {
             Action::Export(_) => return Ok(Some("Backup written (not really: preview)".into())),
             // The made-up service is always there.
             Action::StartService => {}
+            // The made-up phone gives what it is asked for.
+            Action::Allow(permission) => self.model.missing.retain(|&p| p != permission),
+            Action::CloseBlock { .. } => self.model.blocked = None,
             Action::Import(_) => {
                 if !self.model.locks.is_empty() {
                     return refused(Refusal::Locked);

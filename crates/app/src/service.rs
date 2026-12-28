@@ -52,19 +52,7 @@ impl BlockView {
 
 impl Render for BlockView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let until = self
-            .blocked
-            .free_at
-            .and_then(|at| chrono::DateTime::from_timestamp(at, 0))
-            .map_or_else(
-                || "until the session is stopped".to_owned(),
-                |at| {
-                    format!(
-                        "free at {}",
-                        at.with_timezone(&chrono::Local).format("%H:%M")
-                    )
-                },
-            );
+        let until = crate::view::free_words(self.blocked.free_at);
         let screen = ComplexBlockScreen::new("blocked", &self.blocked.name, until)
             .frameless()
             .on_back(|_, window, _| window.remove_window());

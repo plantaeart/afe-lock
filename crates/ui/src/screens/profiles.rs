@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use afe_lock_core::{
-    App, Confirm, ICONS, Id, Method, OnOpen, Platform, Profile, Rule, Weekly, next_name,
-    parse_daily_minutes, rule_stricter,
+    App, Confirm, ICONS, Id, Method, OnOpen, Profile, Rule, Weekly, next_name, parse_daily_minutes,
+    rule_stricter,
 };
 use chrono::{NaiveTime, Timelike as _, Weekday};
 use gpui_kit::assets::IconName;
@@ -639,13 +639,17 @@ impl<B: Backend> Screens<B> {
             }));
             let mut row = ComplexRuleRow::new(group.name.clone(), group.icon.clone())
                 .apps(self.faces([&group.id]))
-                .switch("Advanced", switch)
-                .control("An open app", open)
+                .switch("Advanced", switch);
+            // A phone cannot fold an app away.
+            if !self.model.phone {
+                row = row.control("An open app", open);
+            }
+            row = row
                 .control("Warn first", warning)
                 .control("Daily time, all its apps", daily);
             if advanced {
                 let apps = self.model.apps.iter().filter_map(|item| {
-                    let held = |a: &&App| a.platform == Platform::Desktop && a.id == item.id;
+                    let held = |a: &&App| a.platform == self.platform() && a.id == item.id;
                     Some((item, group.apps.iter().find(held)?))
                 });
                 let lines: Vec<_> = apps

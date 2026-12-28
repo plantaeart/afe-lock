@@ -172,7 +172,18 @@ fn running(seen: SeenSession) -> Running {
     }
 }
 
+/// When a blocked app is free, in words.
+pub fn free_words(free_at: Option<i64>) -> String {
+    free_at
+        .and_then(|at| DateTime::from_timestamp(at, 0))
+        .map_or_else(
+            || "until the session is stopped".to_owned(),
+            |at| format!("free at {}", at.with_timezone(&Local).format("%H:%M")),
+        )
+}
+
 pub fn view(state: State) -> Model {
+    let platform = state.platform;
     let clock = Clock {
         now: Local::now(),
         counted: state.now,
@@ -238,15 +249,14 @@ pub fn view(state: State) -> Model {
     next.sort();
 
     Model {
+        phone: platform == Platform::Phone,
+        missing: Vec::new(),
+        blocked: None,
         daily: state
             .daily
             .into_iter()
-            // A phone's app has no time to show here.
-            .filter(|d| {
-                d.app
-                    .as_ref()
-                    .is_none_or(|a| a.platform == Platform::Desktop)
-            })
+            // Another kind of device's app has no time to show here.
+            .filter(|d| d.app.as_ref().is_none_or(|a| a.platform == platform))
             .map(|d| Daily {
                 group: d.group,
                 app: d.app.map(|a| a.id),

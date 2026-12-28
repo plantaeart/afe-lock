@@ -121,6 +121,9 @@ version = "0.1.0"
 dependencies = [
  "afe-lock-core",
  "afe-lock-desktop",
+ "afe-lock-ui",
+ "gpui-kit",
+ "gpui-pre-platform",
  "serde",
  "serde_json",
 ]

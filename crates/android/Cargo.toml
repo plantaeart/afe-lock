@@ -17,3 +17,8 @@ afe-lock-core = { path = "../core" }
 afe-lock-desktop = { path = "../desktop" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+
+[dev-dependencies]
+afe-lock-ui = { path = "../ui" }
+gpui-kit = { version = "=0.8.0", features = ["test-support"] }
+gpui-pre-platform = { version = "=0.3.9", features = ["test-support"] }

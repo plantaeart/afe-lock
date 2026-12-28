@@ -82,10 +82,28 @@ impl<B: Backend> Screens<B> {
             .icon(IconName::Download)
             .on_click(cx.listener(|this, _, window, cx| this.import(window, cx)));
         let error = self.error_line(cx);
+        let permissions = (!self.model.missing.is_empty()).then(|| {
+            let rows = self.model.missing.iter().enumerate().map(|(index, &p)| {
+                let allow = BaseButton::new(("allow-permission", index), "Allow")
+                    .secondary()
+                    .on_click(self.on(Action::Allow(p), cx));
+                let (title, why) = Self::words(p);
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(title)
+                    .child(why)
+                    .child(div().flex().child(allow))
+            });
+            let rows: Vec<_> = rows.collect();
+            ComplexSection::new("Permissions").children(rows)
+        });
         let body = div()
             .flex()
             .flex_col()
             .gap_6()
+            .children(permissions)
             .child(
                 ComplexSection::new("Colours")
                     .child(div().flex().flex_wrap().gap_1().children(swatches))

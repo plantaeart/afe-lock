@@ -10,6 +10,7 @@ mod model;
 mod profiles;
 mod settings;
 
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 use afe_lock_core::{Id, Platform};
@@ -25,8 +26,8 @@ use crate::base::{
     icon_tile, tokens,
 };
 use crate::complex::{
-    AppFace, ComplexActions, ComplexBottomBar, ComplexCard, ComplexEmptyState, ComplexPageHeader,
-    ComplexSideBar, ComplexSteps, GroupChip, NavItem,
+    AppFace, ComplexActions, ComplexBlockScreen, ComplexBottomBar, ComplexCard, ComplexEmptyState,
+    ComplexPageHeader, ComplexSideBar, ComplexSteps, GroupChip, NavItem,
 };
 use crate::design::{Motion, Tier, Tone, tier};
 pub use model::*;
@@ -138,6 +139,8 @@ pub struct Screens<B: Backend> {
     toast_turns: u8,
     /// How many cards fit side by side.
     columns: u16,
+    /// Permissions put off until the next start, or until asked for in Settings.
+    later: BTreeSet<Permission>,
 }
 
 impl<B: Backend> Screens<B> {
@@ -189,6 +192,7 @@ impl<B: Backend> Screens<B> {
             toast: None,
             toast_turns: 0,
             columns: 3,
+            later: BTreeSet::new(),
         }
     }
 
@@ -334,6 +338,15 @@ impl<B: Backend> Screens<B> {
             .collect()
     }
 
+    /// The kind of device whose apps are picked here.
+    fn platform(&self) -> Platform {
+        if self.model.phone {
+            Platform::Phone
+        } else {
+            Platform::Desktop
+        }
+    }
+
     /// Whether these groups hold computer apps, and phone apps.
     fn devices<'a>(&self, groups: impl IntoIterator<Item = &'a Id>) -> (bool, bool) {
         groups
@@ -441,6 +454,78 @@ impl<B: Backend> Screens<B> {
             .into_any_element()
     }
 
+    /// What a permission is asked for, and why.
+    fn words(permission: Permission) -> (&'static str, &'static str) {
+        match permission {
+            Permission::Accessibility => (
+                "Let afe-lock see your apps",
+                "The accessibility permission tells it which app is in front, so it can leave a locked one.",
+            ),
+            Permission::Battery => (
+                "Let it keep running",
+                "With no battery limit, your phone does not stop afe-lock while a lock runs.",
+            ),
+            Permission::Notifications => (
+                "Let it notify you",
+                "So that afe-lock can tell you about your locks.",
+            ),
+        }
+    }
+
+    /// A whole screen of its own, over the sections.
+    fn alone(content: impl IntoElement, cx: &App) -> gpui_kit::Div {
+        let c = tokens(cx).c;
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap_2()
+            .px_6()
+            .bg(hex(c.background))
+            .text_color(hex(c.text))
+            .text_size(px(15.))
+            .child(content)
+    }
+
+    /// Asks for one permission, at first use.
+    fn setup(&self, permission: Permission, cx: &mut Context<Self>) -> gpui_kit::Div {
+        let (title, why) = Self::words(permission);
+        let allow = BaseButton::new("allow", "Allow")
+            .primary()
+            .on_click(self.on(Action::Allow(permission), cx));
+        let later = BaseButton::new("later", "Later")
+            .quiet()
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.later.insert(permission);
+                cx.notify();
+            }));
+        let ask = ComplexEmptyState::new(title, why).action(allow);
+        Self::alone(ask, cx).child(later)
+    }
+
+    /// The locked app a phone has just left.
+    fn block_screen(&self, notice: &Notice, cx: &mut Context<Self>) -> gpui_kit::Div {
+        let screen = ComplexBlockScreen::new("blocked", notice.name.clone(), notice.free.clone())
+            .frameless()
+            .on_back(self.on(Action::CloseBlock { leave: true }, cx));
+        let screen = if notice.unlockable {
+            // The locks that can be left are on Home.
+            screen.on_unlock(cx.listener(|this, _, window, cx| {
+                this.run(Action::CloseBlock { leave: false }, window, cx);
+                this.show(Section::Home, cx);
+            }))
+        } else {
+            screen.without_unlock()
+        };
+        let screen = match &notice.message {
+            Some(message) => screen.message(message.clone()),
+            None => screen,
+        };
+        Self::alone(screen, cx)
+    }
+
     /// All there is to show while no service answers.
     fn offline(&self, cx: &mut Context<Self>) -> gpui_kit::Div {
         let start = BaseButton::new("start-service", "Start it")
@@ -506,6 +591,13 @@ impl<B: Backend> Render for Screens<B> {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.model.offline {
             return self.offline(cx);
+        }
+        if let Some(notice) = self.model.blocked.clone() {
+            return self.block_screen(&notice, cx);
+        }
+        let asked = self.model.missing.iter().find(|p| !self.later.contains(p));
+        if let Some(&permission) = asked {
+            return self.setup(permission, cx);
         }
         let c = tokens(cx).c;
         let layout = tier(window.viewport_size().width.into());

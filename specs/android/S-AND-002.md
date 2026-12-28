@@ -16,6 +16,7 @@ tests:
   - T-AND-007
   - T-AND-008
   - T-AND-009
+  - T-GUI-061
 risk: critical
 ---
 
@@ -40,7 +41,7 @@ A lock acts on the locked app and nothing else, and never traps the user.
 - A1 (R1, I1) Given a locked app, when it is opened, then it is left; an app that is not locked stays. [T-AND-005]
 - A2 (R2) Given a lock with a message, when a blocked app is opened, then the block screen gives its name, the free time and the message. [T-AND-006]
 - A3 (R3) Given a 1 minute warning and the app in front, when lock now starts, then a countdown shows and the app is left when it ends. [T-AND-007]
-- A4 (R4) Given a locked app of a fold group, when it is opened, then it is left like any other, and the Blocking step has no fold choice. [T-AND-008]
+- A4 (R4) Given a locked app of a fold group, when it is opened, then it is left like any other, and the Blocking step has no fold choice. [T-AND-008, T-GUI-061]
 - A5 (R5) Given a group listing the dialer, Settings and afe-lock, when the profile is locked, then none is touched. [T-AND-009]
 
 ## Decisions

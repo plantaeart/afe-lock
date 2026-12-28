@@ -1,6 +1,6 @@
 //! Groups of apps: one row each, and three steps to make one (S-UI-004).
 
-use afe_lock_core::{App, Group, ICONS, Id, Platform, next_name};
+use afe_lock_core::{App, Group, ICONS, Id, next_name};
 use gpui_kit::assets::IconName;
 use gpui_kit::{
     AnyElement, App as Ui, Context, InteractiveElement as _, IntoElement, ParentElement as _,
@@ -260,6 +260,7 @@ impl<B: Backend> Screens<B> {
             // A lock keeps what the group already holds.
             fixed: held && form.before.apps.iter().any(|x| x.id == a.id),
         });
+        let platform = self.platform();
         let picker = ComplexAppPicker::new("group-apps", picks)
             .view(self.model.view)
             .count(group.apps.len())
@@ -272,7 +273,7 @@ impl<B: Backend> Screens<B> {
                     return;
                 };
                 let app = App {
-                    platform: Platform::Desktop,
+                    platform,
                     id: id.clone(),
                 };
                 this.error = None;
