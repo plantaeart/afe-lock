@@ -14,14 +14,14 @@ The rules are in `specs/spec-template.yaml`; the method is the `afe-spec` skill.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | CORE | 0 | 1 | 6 | 0 | 0 | 7 |
 | SAFE | 0 | 0 | 2 | 0 | 0 | 2 |
-| DESK | 1 | 0 | 4 | 0 | 0 | 5 |
+| DESK | 0 | 1 | 4 | 0 | 0 | 5 |
 | AND | 0 | 0 | 0 | 0 | 0 | 0 |
 | SYNC | 0 | 0 | 0 | 0 | 0 | 0 |
 | HARD | 0 | 0 | 0 | 0 | 0 | 0 |
 | UI | 0 | 2 | 3 | 0 | 0 | 5 |
 | OPS | 0 | 0 | 0 | 0 | 0 | 0 |
 
-Test codes in test names: UNIT 84, GUI 53, DESK 39.
+Test codes in test names: UNIT 84, GUI 53, DESK 41.
 
 ## CORE
 
@@ -56,7 +56,7 @@ Blocking on Linux and Windows.
 | `S-DESK-002` | Closing, folding and warning on Linux | implemented, critical | How a blocked app is quit or minimised, what the user sees, and what is never touched. |
 | `S-DESK-003` | Saving on the computer | implemented, critical | Everything set up and every running lock is kept in SQLite and restored at start. |
 | `S-DESK-004` | Running in the background | implemented, critical | A service starts at login, restarts after a crash and blocks with the window closed. |
-| `S-DESK-005` | Blocking on Windows | draft, critical | The same lock on Windows - which apps are seen, how they are closed, and how the service runs. |
+| `S-DESK-005` | Blocking on Windows | approved, critical | The same lock on Windows - which apps are seen, how they are closed, and how the service runs. |
 
 ## UI
 

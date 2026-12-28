@@ -25,7 +25,7 @@ fn until(system: &mut Windows, mut found: impl FnMut(&[Window]) -> bool) -> bool
 
 #[test]
 #[ignore = "opens and closes a window on the desktop"]
-fn a_notepad_is_seen_folded_and_closed() {
+fn test_t_desk_041_a_notepad_is_seen_folded_and_closed() {
     let tick = now();
     println!(
         "boot {} mono {} offset {}",

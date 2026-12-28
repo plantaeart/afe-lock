@@ -187,3 +187,5 @@
 | `T-DESK-037` | `crates/desktop/tests/supervise.rs` | `S-DESK-005` |
 | `T-DESK-038` | `crates/desktop/tests/family.rs` | `S-DESK-005` |
 | `T-DESK-039` | `crates/desktop/tests/install_windows.rs` | `S-DESK-005` |
+| `T-DESK-040` | `crates/desktop/tests/install_windows.rs` | `S-DESK-005` |
+| `T-DESK-041` | `crates/desktop/tests/windows_live.rs` | `S-DESK-005` |

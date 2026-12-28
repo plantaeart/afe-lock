@@ -2,7 +2,7 @@
 code: S-DESK-005
 title: "Blocking on Windows"
 type: DESK
-status: draft
+status: approved
 summary: The same lock on Windows - which apps are seen, how they are closed, and how the service runs.
 refs:
   - docs/plan.md
@@ -21,6 +21,8 @@ tests:
   - T-DESK-037
   - T-DESK-038
   - T-DESK-039
+  - T-DESK-040
+  - T-DESK-041
 risk: critical
 ---
 
@@ -50,6 +52,8 @@ A lock set up on Windows holds as it does on Linux.
 - A4 (R5) Given a service that ends, then it is started again; one that found another running is not. [T-DESK-037]
 - A5 (I1) Given a process whose parent id was given to a newer process, then it is nobody's child. [T-DESK-038]
 - A6 (R7) Given an install then an uninstall in temporary folders, then what was added vanishes and the data stays. [T-DESK-039]
+- A7 (R1) Given a Start menu shortcut, then its app is offered by the shortcut's name and the file name of its program. [T-DESK-040]
+- A8 (R2) Given a real window on Windows, when it is looked at, folded and closed, then it is seen and then gone. [T-DESK-041]
 
 ## Decisions
 

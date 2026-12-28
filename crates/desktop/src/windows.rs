@@ -58,8 +58,9 @@ pub fn now() -> Tick {
     }
 }
 
-#[derive(Default)]
 pub struct Windows {
+    /// The folders of the Start menu.
+    menu: Vec<PathBuf>,
     /// The windows of the last look, by the id given for each.
     handles: HashMap<u32, w::HWND>,
     /// Programs whose icon was already asked for.
@@ -201,7 +202,16 @@ fn draw(pairs: Vec<(PathBuf, PathBuf)>) {
 
 impl Windows {
     pub fn new() -> Windows {
-        Windows::default()
+        Windows::reading(menu())
+    }
+
+    /// Reads the Start menu from these folders.
+    pub fn reading(menu: Vec<PathBuf>) -> Windows {
+        Windows {
+            menu,
+            handles: HashMap::new(),
+            drawn: HashSet::new(),
+        }
     }
 
     fn close_window(window: &w::HWND) {
@@ -211,13 +221,19 @@ impl Windows {
     }
 }
 
+impl Default for Windows {
+    fn default() -> Windows {
+        Windows::new()
+    }
+}
+
 impl System for Windows {
     fn entries(&mut self) -> Vec<Entry> {
         // Shortcuts are read through COM, which each thread starts for itself.
         let _com = w::CoInitializeEx(co::COINIT::APARTMENTTHREADED);
         let mut links = Vec::new();
-        for folder in menu() {
-            shortcuts(&folder, &mut links);
+        for folder in &self.menu {
+            shortcuts(folder, &mut links);
         }
         let icons = icon_folder();
         let _ = fs::create_dir_all(&icons);
