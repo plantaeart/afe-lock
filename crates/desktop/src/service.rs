@@ -54,6 +54,11 @@ pub enum Response {
 /// An answer, or why it is refused.
 pub type Answer = Result<Response, String>;
 
+/// The way from a window to the service; `None` when no service answers.
+pub trait Link: 'static {
+    fn call(&mut self, request: &Request) -> Option<Answer>;
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct SeenApp {
     pub id: String,

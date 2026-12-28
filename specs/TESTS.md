@@ -174,7 +174,7 @@
 | `T-DESK-024` | (planned) | `S-DESK-004` |
 | `T-DESK-025` | (planned) | `S-DESK-004` |
 | `T-DESK-026` | `crates/desktop/tests/service.rs` | `S-DESK-004` |
-| `T-DESK-027` | (planned) | `S-DESK-004` |
+| `T-DESK-027` | `crates/desktop/tests/bus.rs` | `S-DESK-004` |
 | `T-DESK-028` | (planned) | `S-DESK-004` |
 | `T-DESK-029` | (planned) | `S-DESK-004` |
 | `T-DESK-030` | (planned) | `S-DESK-004` |

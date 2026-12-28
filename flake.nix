@@ -42,6 +42,7 @@
         nodejs # runs the afe-spec and afe-verify scripts
         shellcheck
         gitleaks
+        dbus # its daemon gives the bus tests a bus of their own
         git
         gh
         pkg-config
