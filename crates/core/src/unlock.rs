@@ -7,7 +7,7 @@ use crate::model::*;
 
 pub(crate) const CONFIRM_SECONDS: u64 = 5 * 60;
 const EMERGENCY_WAIT_SECONDS: u64 = 3600;
-const EMERGENCY_EVERY_SECONDS: i64 = 7 * 86_400;
+pub(crate) const EMERGENCY_EVERY_SECONDS: i64 = 7 * 86_400;
 
 pub(crate) fn fingerprint(code: &str) -> String {
     Sha256::digest(code.as_bytes())

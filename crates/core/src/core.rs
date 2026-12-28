@@ -127,6 +127,9 @@ pub(crate) struct Live {
     pub opened_time: BTreeMap<Id, BTreeMap<Id, NaiveDate>>,
     pub front: BTreeSet<String>,
     open: BTreeSet<String>,
+    /// Per locked profile, the run second it was first seen locked.
+    #[serde(default)]
+    pub since: BTreeMap<Id, u64>,
     /// Per locked open app, the run second at which it is closed or folded.
     grace: BTreeMap<String, u64>,
     warned: BTreeSet<String>,
@@ -318,9 +321,23 @@ impl Core {
             .running
             .retain(|_, running| !finished(&running.session.mode, run - running.started));
         self.remember_windows();
+        self.remember_since();
         let mut pending = std::mem::take(&mut self.live.pending);
         pending.retain(|(target, _)| self.is_locked(target));
         self.live.pending = pending;
+    }
+
+    fn remember_since(&mut self) {
+        let now = self.moment(0);
+        let locked: Vec<Id> = self
+            .profiles()
+            .filter(|p| !self.holds(p, now).is_empty())
+            .map(|p| p.id.clone())
+            .collect();
+        self.live.since.retain(|id, _| locked.contains(id));
+        for id in locked {
+            self.live.since.entry(id).or_insert(now.run);
+        }
     }
 
     fn orders(&mut self, screen: &Screen) -> Vec<Order> {
@@ -440,6 +457,7 @@ impl Core {
             .iter()
             .filter_map(|b| b.message.map(str::to_owned))
             .collect();
+        let unlockable = blockers.iter().any(|b| b.way_out);
         let mut free_at = None;
         // Locks can chain: follow them to the first free moment.
         for _ in 0..1000 {
@@ -451,6 +469,7 @@ impl Core {
                 return Some(Block {
                     free_at: None,
                     messages,
+                    unlockable,
                 });
             };
             free_at = Some(end);
@@ -460,7 +479,11 @@ impl Core {
                 break;
             }
         }
-        Some(Block { free_at, messages })
+        Some(Block {
+            free_at,
+            messages,
+            unlockable,
+        })
     }
 
     pub fn group(&self, id: &str) -> Option<&Record<Group>> {

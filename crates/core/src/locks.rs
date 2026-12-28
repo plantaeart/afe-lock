@@ -4,6 +4,7 @@ use chrono::{Datelike, NaiveDateTime, TimeDelta};
 
 use crate::core::{Core, Moment, Running, Timed, Window, finished};
 use crate::model::*;
+use crate::status::Phase;
 
 /// Seconds an open app is warned by a focus session.
 pub(crate) const SESSION_WARNING: u64 = 60;
@@ -21,6 +22,7 @@ pub(crate) struct Blocker<'a> {
     /// Seconds an open app is warned first.
     pub warning: u64,
     pub message: Option<&'a str>,
+    pub way_out: bool,
 }
 
 pub(crate) fn strictest(a: OnOpen, b: OnOpen) -> OnOpen {
@@ -246,6 +248,8 @@ impl Core {
                         on_open,
                         warning,
                         message: profile.message.as_deref(),
+                        way_out: profile.unlock.emergency
+                            || profile.unlock.gate.methods.contains(&Method::Wait),
                     });
                 }
             }
@@ -263,6 +267,12 @@ impl Core {
                     on_open: running.session.on_open,
                     warning: SESSION_WARNING,
                     message: None,
+                    // One that stops freely is the easiest way out there is.
+                    way_out: running
+                        .session
+                        .stop
+                        .as_ref()
+                        .is_none_or(|gate| gate.methods.contains(&Method::Wait)),
                 });
             }
         }
@@ -280,13 +290,30 @@ impl Core {
 }
 
 /// `None` outside a work period; otherwise the seconds of work left, unknown for a stopwatch.
-fn work_left(mode: &Mode, mut elapsed: u64) -> Option<Option<u64>> {
+fn work_left(mode: &Mode, elapsed: u64) -> Option<Option<u64>> {
+    let phase = phase(mode, elapsed)?;
+    (!phase.resting).then(|| phase.length.map(|_| phase.seconds))
+}
+
+/// Where a session is after `elapsed` seconds; `None` once it is over.
+pub(crate) fn phase(mode: &Mode, mut elapsed: u64) -> Option<Phase> {
     if finished(mode, elapsed) {
         return None;
     }
+    let part = |length: u64, elapsed: u64, round, resting| Phase {
+        seconds: length - elapsed,
+        length: Some(length),
+        round,
+        resting,
+    };
     match *mode {
-        Mode::Stopwatch => Some(None),
-        Mode::Timer { minutes } => Some(Some(u64::from(minutes) * 60 - elapsed)),
+        Mode::Stopwatch => Some(Phase {
+            seconds: elapsed,
+            length: None,
+            round: None,
+            resting: false,
+        }),
+        Mode::Timer { minutes } => Some(part(u64::from(minutes) * 60, elapsed, None, false)),
         Mode::Pomodoro {
             work,
             short_break,
@@ -295,8 +322,9 @@ fn work_left(mode: &Mode, mut elapsed: u64) -> Option<Option<u64>> {
         } => {
             let work = u64::from(work) * 60;
             for round in 1..=rounds {
+                let at = Some((round, rounds));
                 if elapsed < work {
-                    return Some(Some(work - elapsed));
+                    return Some(part(work, elapsed, at, false));
                 }
                 elapsed -= work;
                 let rest = if round % 4 == 0 {
@@ -306,7 +334,7 @@ fn work_left(mode: &Mode, mut elapsed: u64) -> Option<Option<u64>> {
                 };
                 let rest = u64::from(rest) * 60;
                 if elapsed < rest {
-                    return None;
+                    return Some(part(rest, elapsed, at, true));
                 }
                 elapsed -= rest;
             }

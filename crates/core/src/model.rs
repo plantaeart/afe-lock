@@ -300,6 +300,8 @@ pub struct Block {
     /// UTC seconds; `None` only for a stopwatch, which the user can stop at any time.
     pub free_at: Option<i64>,
     pub messages: Vec<String>,
+    /// At least one of the locks on it has a way out.
+    pub unlockable: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

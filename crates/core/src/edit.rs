@@ -208,7 +208,7 @@ impl Core {
     }
 
     /// Frozen by a locked profile or by a session that needs a method to stop.
-    fn group_locked(&self, id: &str) -> bool {
+    pub(crate) fn group_locked(&self, id: &str) -> bool {
         self.profiles()
             .any(|p| p.groups.contains_key(id) && self.profile_locked(&p.id))
             || self.guarded_sessions().any(|s| s.groups.contains(id))
