@@ -1,0 +1,206 @@
+use gpui_kit::{
+    AnyView, App, AppContext as _, ClickEvent, Context, ElementId, InteractiveElement as _,
+    IntoElement, ParentElement as _, Render, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window, div, px,
+};
+
+use super::button::{BaseButton, Click};
+use super::theme::{heading, hex, icon, note, tokens};
+use crate::catalogue::State;
+use crate::design::Tone;
+
+/// A short name shown over what is pointed at.
+pub struct BaseTooltip {
+    text: SharedString,
+}
+
+impl BaseTooltip {
+    pub fn view(text: SharedString, cx: &mut App) -> AnyView {
+        cx.new(|_| BaseTooltip { text }).into()
+    }
+
+    /// The bubble itself.
+    pub fn bubble(text: impl Into<SharedString>, cx: &App) -> gpui_kit::Div {
+        let c = tokens(cx).c;
+        div()
+            .px_2()
+            .py_1()
+            .rounded(px(8.))
+            .text_sm()
+            .bg(hex(c.text))
+            .text_color(hex(c.background))
+            .child(text.into())
+    }
+}
+
+impl Render for BaseTooltip {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        BaseTooltip::bubble(self.text.clone(), cx)
+    }
+}
+
+/// A question to answer before something happens.
+#[derive(IntoElement)]
+pub struct BaseDialog {
+    id: &'static str,
+    title: SharedString,
+    text: SharedString,
+    action: SharedString,
+    danger: bool,
+    preview: Option<State>,
+    error: Option<SharedString>,
+    on_cancel: Option<Click>,
+    on_confirm: Option<Click>,
+}
+
+impl BaseDialog {
+    pub fn new(
+        id: &'static str,
+        title: impl Into<SharedString>,
+        text: impl Into<SharedString>,
+        action: impl Into<SharedString>,
+    ) -> Self {
+        BaseDialog {
+            id,
+            title: title.into(),
+            text: text.into(),
+            action: action.into(),
+            danger: false,
+            preview: None,
+            error: None,
+            on_cancel: None,
+            on_confirm: None,
+        }
+    }
+
+    pub fn danger(mut self) -> Self {
+        self.danger = true;
+        self
+    }
+
+    pub fn preview(mut self, state: State) -> Self {
+        self.preview = Some(state);
+        self
+    }
+
+    pub fn error(mut self, message: impl Into<SharedString>) -> Self {
+        self.error = Some(message.into());
+        self
+    }
+
+    pub fn on_cancel(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_cancel = Some(Box::new(handler));
+        self
+    }
+
+    pub fn on_confirm(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_confirm = Some(Box::new(handler));
+        self
+    }
+}
+
+impl RenderOnce for BaseDialog {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let c = tokens(cx).c;
+        let cancel = BaseButton::new(ElementId::from((self.id, 0_usize)), "Cancel").quiet();
+        let cancel = match self.on_cancel {
+            Some(handler) => cancel.on_click(handler),
+            None => cancel,
+        };
+        let confirm = BaseButton::new(ElementId::from((self.id, 1_usize)), self.action);
+        let confirm = if self.danger {
+            confirm.danger()
+        } else {
+            confirm.primary()
+        };
+        let confirm = match self.preview {
+            Some(State::Loading) => confirm.preview(State::Loading),
+            _ => confirm,
+        };
+        let confirm = match self.on_confirm {
+            Some(handler) => confirm.on_click(handler),
+            None => confirm,
+        };
+        let confirm = confirm.disabled(self.error.is_some());
+        let error = self.error.map(|message| {
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .text_sm()
+                .text_color(hex(c.danger))
+                .child(icon(Tone::Error.icon(), 16.))
+                .child(message)
+        });
+        div()
+            .id(self.id)
+            .role(Role::Dialog)
+            .aria_label(self.title.clone())
+            .flex()
+            .flex_col()
+            .gap_3()
+            .w(px(340.))
+            .p_5()
+            .rounded(px(16.))
+            .border_1()
+            .border_color(hex(c.border))
+            .bg(hex(c.surface))
+            .text_color(hex(c.text))
+            .shadow_lg()
+            .child(heading(self.title))
+            .child(note(self.text, cx))
+            .children(error)
+            .child(
+                div()
+                    .flex()
+                    .justify_end()
+                    .gap_2()
+                    .child(cancel)
+                    .child(confirm),
+            )
+    }
+}
+
+/// A short report that goes away by itself.
+#[derive(IntoElement)]
+pub struct BaseToast {
+    tone: Tone,
+    text: SharedString,
+}
+
+impl BaseToast {
+    pub fn new(tone: Tone, text: impl Into<SharedString>) -> Self {
+        BaseToast {
+            tone,
+            text: text.into(),
+        }
+    }
+}
+
+impl RenderOnce for BaseToast {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let c = tokens(cx).c;
+        let color = hex(self.tone.color(c));
+        div()
+            .flex()
+            .items_center()
+            .gap_3()
+            .px_4()
+            .py_3()
+            .w(px(340.))
+            .rounded(px(10.))
+            .border_1()
+            .border_color(color.opacity(0.3))
+            .bg(hex(c.surface))
+            .text_color(hex(c.text))
+            .shadow_lg()
+            .child(div().text_color(color).child(icon(self.tone.icon(), 18.)))
+            .child(self.text)
+    }
+}

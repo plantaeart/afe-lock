@@ -5,6 +5,8 @@ App blocker for Linux, Windows and Android. Read `docs/plan.md` for scope and ph
 ## Layout
 
 - `crates/core` (`afe-lock-core`): all behavior. No graphics, no system calls; clock and processes are passed in.
+- `crates/ui` (`afe-lock-ui`): components and their gallery (`just gallery`, `just shots`).
+- `assets/mascot/`: the guard's expressions, the app's mascot. Reuse one before drawing another.
 - `specs/`: what the app does (skill `afe-spec`).
 - `.agents/skills`: installed skills (`skills-lock.json`). Never edit them here.
 

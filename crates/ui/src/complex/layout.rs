@@ -1,0 +1,492 @@
+use gpui_kit::{
+    AnyElement, App, ClickEvent, ElementId, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
+    Window, div, px,
+};
+
+use crate::base::{BaseButton, heading, hex, icon, note, tokens};
+use crate::catalogue::State;
+use crate::design::{Palette, Tone};
+use crate::face::{Face, face};
+
+type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+/// Page title with a line that says what the page is for; its action goes to the right.
+#[derive(IntoElement)]
+pub struct ComplexPageHeader {
+    title: SharedString,
+    about: SharedString,
+    action: Option<AnyElement>,
+}
+
+impl ComplexPageHeader {
+    pub fn new(title: impl Into<SharedString>, about: impl Into<SharedString>) -> Self {
+        ComplexPageHeader {
+            title: title.into(),
+            about: about.into(),
+            action: None,
+        }
+    }
+
+    pub fn action(mut self, action: impl IntoElement) -> Self {
+        self.action = Some(action.into_any_element());
+        self
+    }
+}
+
+impl RenderOnce for ComplexPageHeader {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        div()
+            .flex()
+            .flex_wrap()
+            .items_start()
+            .justify_between()
+            .gap_4()
+            .w_full()
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(
+                        div()
+                            .text_2xl()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(self.title),
+                    )
+                    .child(note(self.about, cx)),
+            )
+            .children(self.action)
+    }
+}
+
+/// A titled part of a page. Space separates sections, not lines.
+#[derive(IntoElement)]
+pub struct ComplexSection {
+    title: SharedString,
+    children: Vec<AnyElement>,
+    empty: Option<SharedString>,
+}
+
+impl ComplexSection {
+    pub fn new(title: impl Into<SharedString>) -> Self {
+        ComplexSection {
+            title: title.into(),
+            children: Vec::new(),
+            empty: None,
+        }
+    }
+
+    /// What to say when there is nothing in it.
+    pub fn empty(mut self, text: impl Into<SharedString>) -> Self {
+        self.empty = Some(text.into());
+        self
+    }
+}
+
+impl ParentElement for ComplexSection {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.children.extend(elements);
+    }
+}
+
+impl RenderOnce for ComplexSection {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let empty = self
+            .children
+            .is_empty()
+            .then_some(self.empty)
+            .flatten()
+            .map(|text| note(text, cx));
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .w_full()
+            .child(heading(self.title))
+            .children(empty)
+            .children(self.children)
+    }
+}
+
+/// The one surface content sits on. Never put one inside another.
+#[derive(IntoElement)]
+pub struct ComplexCard {
+    id: ElementId,
+    children: Vec<AnyElement>,
+    preview: Option<State>,
+    chosen: bool,
+    error: Option<SharedString>,
+    on_click: Option<Click>,
+}
+
+impl ComplexCard {
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        ComplexCard {
+            id: id.into(),
+            children: Vec::new(),
+            preview: None,
+            chosen: false,
+            error: None,
+            on_click: None,
+        }
+    }
+
+    pub fn preview(mut self, state: State) -> Self {
+        self.preview = Some(state);
+        self
+    }
+
+    pub fn chosen(mut self, chosen: bool) -> Self {
+        self.chosen = chosen;
+        self
+    }
+
+    pub fn error(mut self, message: impl Into<SharedString>) -> Self {
+        self.error = Some(message.into());
+        self
+    }
+
+    pub fn on_click(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_click = Some(Box::new(handler));
+        self
+    }
+}
+
+impl ParentElement for ComplexCard {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.children.extend(elements);
+    }
+}
+
+impl RenderOnce for ComplexCard {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let c = tokens(cx).c;
+        // At rest a quiet edge; the full edge only when pointed at, focused, chosen or wrong.
+        let edge = match (&self.error, self.chosen, self.preview) {
+            (Some(_), _, _) => hex(c.danger),
+            (None, true, _) | (None, false, Some(State::Focus)) => hex(c.accent),
+            (None, false, Some(State::Hover)) => hex(c.border),
+            _ => hex(c.border).opacity(0.45),
+        };
+        let error = self.error.map(|message| {
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .text_sm()
+                .text_color(hex(c.danger))
+                .child(icon(Tone::Error.icon(), 16.))
+                .child(message)
+        });
+        let card = div()
+            .id(self.id)
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_4()
+            .w_full()
+            .rounded(px(16.))
+            .border_2()
+            .border_color(edge)
+            .bg(hex(c.surface))
+            .children(self.children)
+            .children(error);
+        match self.on_click {
+            Some(handler) => card
+                .role(Role::Button)
+                .tab_index(0)
+                .cursor_pointer()
+                .hover(move |s| s.border_color(hex(c.border)))
+                .focus_visible(move |s| s.border_color(hex(c.accent)))
+                .on_click(handler),
+            None => card,
+        }
+    }
+}
+
+/// One item of a list: a picture, a name, a line about it and its actions.
+#[derive(IntoElement)]
+pub struct ComplexRow {
+    id: ElementId,
+    name: SharedString,
+    about: SharedString,
+    leading: Option<AnyElement>,
+    actions: Vec<AnyElement>,
+    preview: Option<State>,
+    chosen: bool,
+    disabled: bool,
+}
+
+impl ComplexRow {
+    pub fn new(
+        id: impl Into<ElementId>,
+        name: impl Into<SharedString>,
+        about: impl Into<SharedString>,
+    ) -> Self {
+        ComplexRow {
+            id: id.into(),
+            name: name.into(),
+            about: about.into(),
+            leading: None,
+            actions: Vec::new(),
+            preview: None,
+            chosen: false,
+            disabled: false,
+        }
+    }
+
+    pub fn leading(mut self, element: impl IntoElement) -> Self {
+        self.leading = Some(element.into_any_element());
+        self
+    }
+
+    pub fn action(mut self, element: impl IntoElement) -> Self {
+        self.actions.push(element.into_any_element());
+        self
+    }
+
+    pub fn preview(mut self, state: State) -> Self {
+        self.preview = Some(state);
+        self
+    }
+
+    pub fn chosen(mut self, chosen: bool) -> Self {
+        self.chosen = chosen;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+}
+
+impl RenderOnce for ComplexRow {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let c = tokens(cx).c;
+        let clear = hex(c.surface).opacity(0.);
+        let edge = if self.chosen || self.preview == Some(State::Focus) {
+            hex(c.accent)
+        } else {
+            clear
+        };
+        let bg = if self.chosen {
+            hex(c.accent_soft)
+        } else if self.preview == Some(State::Hover) {
+            hex(c.raised)
+        } else {
+            clear
+        };
+        let name = div().child(self.name);
+        let name = if self.chosen {
+            name.font_weight(FontWeight::SEMIBOLD)
+        } else {
+            name.font_weight(FontWeight::MEDIUM)
+        };
+        let chosen = self.chosen;
+        let row = div()
+            .id(self.id)
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_3()
+            .p_3()
+            .w_full()
+            .rounded(px(10.))
+            .border_2()
+            .border_color(edge)
+            .bg(bg)
+            .children(self.leading)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w(px(140.))
+                    .child(name)
+                    .child(note(self.about, cx)),
+            )
+            .child(div().flex().flex_none().gap_1().children(self.actions));
+        if self.disabled {
+            row.opacity(0.45)
+        } else if self.preview.is_none() && !chosen {
+            row.hover(move |s| s.bg(hex(c.raised)))
+        } else {
+            row
+        }
+    }
+}
+
+/// Shown instead of an empty list: what is missing and what to do next.
+#[derive(IntoElement)]
+pub struct ComplexEmptyState {
+    title: SharedString,
+    text: SharedString,
+    face: Face,
+    action: Option<BaseButton>,
+    error: bool,
+}
+
+impl ComplexEmptyState {
+    pub fn new(title: impl Into<SharedString>, text: impl Into<SharedString>) -> Self {
+        ComplexEmptyState {
+            title: title.into(),
+            text: text.into(),
+            face: Face::Sleeping,
+            action: None,
+            error: false,
+        }
+    }
+
+    pub fn action(mut self, action: BaseButton) -> Self {
+        self.action = Some(action);
+        self
+    }
+
+    /// Something could not be read.
+    pub fn error(mut self) -> Self {
+        self.error = true;
+        self.face = Face::Roar;
+        self
+    }
+}
+
+impl RenderOnce for ComplexEmptyState {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let c = tokens(cx).c;
+        let title = div().flex().items_center().gap_2();
+        let title = if self.error {
+            title
+                .text_color(hex(c.danger))
+                .child(icon(Tone::Error.icon(), 18.))
+        } else {
+            title
+        };
+        div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap_3()
+            .p_6()
+            .w_full()
+            .text_center()
+            .child(face(self.face, 72.))
+            .child(title.child(heading(self.title)))
+            .child(note(self.text, cx))
+            .children(self.action)
+    }
+}
+
+/// A palette in its own colours, to choose from.
+#[derive(IntoElement)]
+pub struct ComplexPaletteSwatch {
+    id: ElementId,
+    palette: &'static Palette,
+    dark: bool,
+    chosen: bool,
+    preview: Option<State>,
+    on_click: Option<Click>,
+}
+
+impl ComplexPaletteSwatch {
+    pub fn new(id: impl Into<ElementId>, palette: &'static Palette, dark: bool) -> Self {
+        ComplexPaletteSwatch {
+            id: id.into(),
+            palette,
+            dark,
+            chosen: false,
+            preview: None,
+            on_click: None,
+        }
+    }
+
+    pub fn chosen(mut self, chosen: bool) -> Self {
+        self.chosen = chosen;
+        self
+    }
+
+    pub fn preview(mut self, state: State) -> Self {
+        self.preview = Some(state);
+        self
+    }
+
+    pub fn on_click(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_click = Some(Box::new(handler));
+        self
+    }
+}
+
+impl RenderOnce for ComplexPaletteSwatch {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let shown = if self.dark {
+            self.palette.dark
+        } else {
+            self.palette.light
+        };
+        let c = tokens(cx).c;
+        // The preview has its own edge; a second one shows only when it means something.
+        let edge = match self.preview {
+            _ if self.chosen => hex(c.accent),
+            Some(State::Focus) => hex(c.accent),
+            Some(State::Hover) => hex(c.border),
+            _ => hex(c.border).opacity(0.),
+        };
+        let bar =
+            |width: f32, color: u32| div().h(px(6.)).w(px(width)).rounded_full().bg(hex(color));
+        let swatch = div()
+            .id(self.id)
+            .role(Role::RadioButton)
+            .aria_label(self.palette.name)
+            .aria_selected(self.chosen)
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_2()
+            .w(px(132.))
+            .rounded(px(10.))
+            .border_2()
+            .border_color(edge)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .h(px(44.))
+                    .px_2()
+                    .rounded(px(10.))
+                    .border_1()
+                    .border_color(hex(shown.border))
+                    .bg(hex(shown.background))
+                    .child(div().size(px(16.)).rounded_full().bg(hex(shown.accent)))
+                    .child(bar(46., shown.text))
+                    .child(bar(18., shown.muted)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .justify_between()
+                    .text_sm()
+                    .child(self.palette.name)
+                    .children(
+                        self.chosen
+                            .then(|| icon(gpui_kit::assets::IconName::Check, 14.)),
+                    ),
+            );
+        match self.on_click {
+            Some(handler) => swatch
+                .tab_index(0)
+                .cursor_pointer()
+                .hover(move |s| s.border_color(hex(c.border)))
+                .focus_visible(move |s| s.border_color(hex(c.accent)))
+                .on_click(handler),
+            None => swatch,
+        }
+    }
+}

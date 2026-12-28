@@ -31,6 +31,11 @@ testCode:
       roots: [crates/core/tests]
       suffix: .rs
       style: name
+    GUI:
+      description: afe-lock-ui without a window, palettes, layout tiers, component states and boundaries
+      roots: [crates/ui/tests]
+      suffix: .rs
+      style: name
 
 risk:
   levels: [critical, high, normal]

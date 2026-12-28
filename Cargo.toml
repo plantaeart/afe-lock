@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core"]
+members = ["crates/core", "crates/ui"]
 
 [workspace.package]
 version = "0.1.0"
@@ -16,3 +16,8 @@ unsafe_code = "deny"
 all = { level = "deny", priority = -1 }
 unwrap_used = "deny"
 expect_used = "deny"
+
+# GPUI and its text stack are unusable unoptimised.
+[profile.dev.package."*"]
+opt-level = 1
+debug = false
