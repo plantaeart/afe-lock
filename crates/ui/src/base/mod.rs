@@ -3,17 +3,23 @@
 
 mod button;
 mod field;
+mod icon;
+mod motion;
 mod overlay;
 mod progress;
 mod theme;
+mod tile;
 mod toggle;
 mod window;
 
-pub use button::{BaseButton, BaseIconButton};
-pub use field::{BaseDropdown, BaseInput, TextState, text_state};
+pub use button::{BaseButton, BaseIconButton, button_looks};
+pub use field::{BaseDropdown, BaseInput, TextState, focus_all, text_state};
+pub use icon::{BaseAppIcon, app_icon, icon_picture, icon_pixels};
+pub use motion::{BaseLift, appear};
 pub use overlay::{BaseDialog, BaseToast, BaseTooltip};
 pub use progress::BaseProgressRing;
-pub use theme::{Tokens, apply, heading, hex, icon, note, tokens};
+pub use theme::{Paint, Paints, Tokens, apply, heading, hex, hue, icon, icon_tile, note, tokens};
+pub use tile::BaseTile;
 pub use toggle::{BaseCheckbox, BaseSegmented, BaseSwitch};
 pub use window::BaseTitleBar;
 

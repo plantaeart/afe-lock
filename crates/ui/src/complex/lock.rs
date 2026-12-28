@@ -25,6 +25,8 @@ pub struct ComplexFocusTimer {
     time: SharedString,
     running: bool,
     stopping: bool,
+    status: Option<SharedString>,
+    button: bool,
     on_toggle: Option<Click>,
 }
 
@@ -37,12 +39,26 @@ impl ComplexFocusTimer {
             time: time.into(),
             running: false,
             stopping: false,
+            status: None,
+            button: true,
             on_toggle: None,
         }
     }
 
     pub fn running(mut self, running: bool) -> Self {
         self.running = running;
+        self
+    }
+
+    /// What the session is doing, in place of the usual words.
+    pub fn status(mut self, status: impl Into<SharedString>) -> Self {
+        self.status = Some(status.into());
+        self
+    }
+
+    /// For a screen that draws the ways out itself.
+    pub fn without_button(mut self) -> Self {
+        self.button = false;
         self
     }
 
@@ -80,13 +96,15 @@ impl RenderOnce for ComplexFocusTimer {
             Some(handler) => button.on_click(handler),
             None => button,
         };
-        let status = if self.stopping {
-            "Stops in 4:12"
-        } else if self.running {
-            "Focusing"
-        } else {
-            "Ready"
-        };
+        let status = self.status.unwrap_or_else(|| {
+            SharedString::from(if self.stopping {
+                "Stops in 4:12"
+            } else if self.running {
+                "Focusing"
+            } else {
+                "Ready"
+            })
+        });
         div()
             .flex()
             .flex_col()
@@ -104,12 +122,12 @@ impl RenderOnce for ComplexFocusTimer {
                     .disabled(self.running),
             )
             .child(
-                BaseProgressRing::new(self.part, self.time)
+                BaseProgressRing::new("timer", self.part, self.time)
                     .running(self.running)
                     .large(),
             )
             .child(note(status, cx))
-            .child(button)
+            .children(self.button.then_some(button))
     }
 }
 
@@ -200,7 +218,7 @@ impl RenderOnce for ComplexBlockScreen {
                 .flex_col()
                 .items_center()
                 .gap_2()
-                .child(BaseProgressRing::new(0.4, left).running(true))
+                .child(BaseProgressRing::new("waiting", 0.4, left).running(true))
                 .child(note("Then confirm to unlock.", cx))
         });
         let error = self.error.map(|text| {

@@ -28,6 +28,13 @@
       "source": "plantaeart/afe-sanctuary-skills",
       "sourceType": "github"
     },
+    "afe-design-board": {
+      "commit": "dc8405c365ba99308af36c34004c3cb0d88d2d96",
+      "computedHash": "a11ea3cdac3110d7b4810fcbf634a67145f7653b0ce7687a1eeb8fa8648ece1c",
+      "skillPath": "skills/core/afe-design-board/SKILL.md",
+      "source": "plantaeart/afe-sanctuary-skills",
+      "sourceType": "github"
+    },
     "afe-get-context": {
       "commit": "d952ace41a65f7eccead47f0cc14ec17bade44e7",
       "computedHash": "f93d4cdfd75989e52137566feec11a1e5567ad58fdb34380b7ae26fed4d0eae1",

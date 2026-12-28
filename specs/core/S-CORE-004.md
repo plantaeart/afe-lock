@@ -21,6 +21,8 @@ tests:
   - T-UNIT-045
   - T-UNIT-073
   - T-UNIT-080
+  - T-UNIT-084
+  - T-UNIT-088
 ---
 
 ## Intent
@@ -29,13 +31,13 @@ A lock is worth nothing if the profile behind it can be weakened while it runs.
 
 ## Rules
 
-- R1 While a profile is locked, the system shall accept added apps, groups and intervals, a longer interval or lock now, a lower daily time, a change from fold to close, a shorter warning and a change from Medium to Hard.
-- R2 While a profile is locked, the system shall refuse removed apps, groups or intervals, a shorter lock, a higher daily time, close to fold, a longer warning, Hard to Medium and deletion.
+- R1 While a profile is locked, the system shall accept added apps, groups and intervals, a longer interval or lock now, a change from Medium to Hard, for a group or an app in it a lower or new daily time, and for a group fold to close and a shorter warning.
+- R2 While a profile is locked, the system shall refuse removed apps, groups or intervals, a shorter lock, Hard to Medium, deletion, for a group or an app in it a higher or removed daily time, and for a group close to fold and a longer warning.
 - R3 While a profile is locked, the system shall refuse any change to its unlock settings.
 - R4 While any profile is locked, or a focus session that needs a method to stop is running, the system shall refuse to register, replace or remove a printed code, barcode or NFC tag.
 - R5 While a profile is unlocked for some minutes, the system shall treat it as locked for changes.
 - R6 When no lock applies to a profile any more, the system shall accept every change.
-- R7 While a profile that uses a group is locked, the system shall apply these refusals to that group's apps and daily time.
+- R7 While a profile that uses a group is locked, the system shall refuse to remove apps from that group.
 
 ## Acceptance
 
@@ -47,7 +49,9 @@ A lock is worth nothing if the profile behind it can be weakened while it runs.
 - A6 (R6) Given a profile unlocked until the next lock period, when an app is removed, then it is saved. [T-UNIT-030]
 - A7 (R7) Given a group shared with a locked profile, when an app is removed from it on the group screen, then it is refused. [T-UNIT-045]
 - A8 (R4) Given a session stopped by barcode, when a new barcode is registered or the old one removed, then it is refused until the session ends. [T-UNIT-073]
-- A9 (R1, R2, R7) Given a locked profile's group, when it goes from close to fold or gets a longer warning it is refused; the other way is saved. [T-UNIT-080]
+- A9 (R1, R2) Given a locked profile, when a group in it goes from close to fold, gets a longer warning or more daily time, it is refused; the other way is saved. [T-UNIT-080]
+- A10 (R2) Given a group two profiles give a daily time, one locked, when the other raises or drops its lower time, it is refused. [T-UNIT-084]
+- A11 (R1, R2) Given a locked profile, when an app of it gets a daily time or a lower one it is saved, and a higher or removed one is refused. [T-UNIT-088]
 
 ## Decisions
 

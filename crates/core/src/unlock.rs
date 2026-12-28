@@ -153,12 +153,12 @@ impl Core {
                 let now = self.moment(0);
                 let intervals: Vec<_> = self.intervals(profile, now);
                 // A final used-up time stays shut unless this is the emergency unlock.
-                let used_up: Vec<Id> = if profile.unlock.used_time_final && !emergency {
+                let used_up: Vec<String> = if profile.unlock.used_time_final && !emergency {
                     Vec::new()
                 } else {
                     self.holds(profile, now)
                         .iter()
-                        .filter_map(|h| h.group.cloned())
+                        .filter_map(|h| h.timed.map(|t| t.key().into_owned()))
                         .collect()
                 };
                 self.remember_windows();
@@ -168,8 +168,8 @@ impl Core {
                     .or_default()
                     .extend(intervals.into_iter().map(|(start, _)| start));
                 let opened = self.live.opened_time.entry(id.clone()).or_default();
-                for group in used_up {
-                    opened.insert(group, now.local.date());
+                for timed in used_up {
+                    opened.insert(timed, now.local.date());
                 }
                 self.live.lock_now.remove(id);
                 self.live.pause.remove(id);

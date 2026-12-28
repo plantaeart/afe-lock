@@ -20,6 +20,7 @@ tests:
   - T-DESK-005
   - T-DESK-006
   - T-DESK-007
+  - T-DESK-031
 risk: high
 ---
 
@@ -35,7 +36,8 @@ afe-lock can only lock what it can see. This is for GNOME on Wayland.
 - R4 The system shall treat the focused window's app as in front, and no app while the screen is locked.
 - R5 If the Window Calls extension is missing or off, the system shall refuse to set up or start a lock and say how to turn it on.
 - R6 While the extension is off, the system shall still see which apps are running, from their processes.
-- R7 While the extension is off, the system shall count a group's daily time whenever one of its apps is open.
+- R7 While the extension is off, the system shall count a daily time of a group or an app whenever such an app is open.
+- R8 The system shall give each app the icon of its menu entry, and a plain one when it has none.
 
 ## Acceptance
 
@@ -46,6 +48,7 @@ afe-lock can only lock what it can see. This is for GNOME on Wayland.
 - A5 (R5) Given the extension off, when lock now is asked for, then it is refused and the way to turn it on is given. [T-DESK-005]
 - A6 (R6) Given the extension off, when a blocked app runs, then it is reported open. [T-DESK-006]
 - A7 (R7) Given the extension off and an app with a daily time open for 1 minute, then 1 minute is counted. [T-DESK-007]
+- A8 (R8) Given an app with an icon and one without, when listed, then the first has its icon file and the second the plain one. [T-DESK-031]
 
 ## Decisions
 

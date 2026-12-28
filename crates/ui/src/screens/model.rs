@@ -1,0 +1,138 @@
+//! What the screens show, and what they ask for.
+
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+
+use afe_lock_core::{Group, Id, Profile, Refusal, Session, Target, Until};
+
+use crate::complex::{AppFace, AppView};
+use crate::design::Look;
+
+/// An app that can be put in a group.
+#[derive(Clone, Debug)]
+pub struct AppItem {
+    pub id: String,
+    pub name: String,
+    pub open: bool,
+    pub icon: Option<PathBuf>,
+}
+
+/// How a running lock can be left.
+#[derive(Clone, Debug)]
+pub enum Way {
+    /// Only its end unlocks it.
+    None,
+    /// Stops at once: a focus session started that way.
+    Free,
+    /// Ways that can be asked for now.
+    Ask {
+        wait: bool,
+        /// `None`: not offered. `Some(Some(when))`: used, back at `when`.
+        emergency: Option<Option<String>>,
+    },
+    Waiting {
+        left: u64,
+        part: f32,
+        emergency: bool,
+    },
+    /// The wait is over; confirm within `left` seconds.
+    Ready { left: u64, minutes: u32 },
+}
+
+/// A profile that is locked now.
+#[derive(Clone, Debug)]
+pub struct Lock {
+    pub profile: Id,
+    pub name: String,
+    pub apps: Vec<AppFace>,
+    /// The hour it ends.
+    pub until: String,
+    /// The time left, in words.
+    pub left: String,
+    /// What is left of it, from 1 down to 0.
+    pub part: f32,
+    pub way: Way,
+}
+
+/// Why something is refused, as a sentence on screen.
+pub(super) fn said(refusal: Refusal) -> String {
+    let text = refusal.to_string();
+    let mut letters = text.chars();
+    letters
+        .next()
+        .map(|first| first.to_uppercase().chain(letters).collect())
+        .unwrap_or_default()
+}
+
+/// What is left today of a daily time, of a group or of one app of it.
+#[derive(Clone, Debug)]
+pub struct Daily {
+    pub group: Id,
+    /// The app's id when the time is its own.
+    pub app: Option<String>,
+    pub left: u32,
+    pub limit: u32,
+}
+
+/// When a profile that is free now locks next, in words.
+#[derive(Clone, Debug)]
+pub struct Next {
+    pub profile: Id,
+    pub at: String,
+}
+
+/// The focus session that is running.
+#[derive(Clone, Debug)]
+pub struct Running {
+    pub session: Session,
+    pub time: String,
+    pub part: f32,
+    pub status: String,
+    pub way: Way,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Model {
+    pub apps: Vec<AppItem>,
+    pub groups: Vec<Group>,
+    pub profiles: Vec<Profile>,
+    pub locks: Vec<Lock>,
+    /// Groups a running lock holds: apps cannot be taken out of them.
+    pub held: BTreeSet<Id>,
+    pub daily: Vec<Daily>,
+    /// Soonest first.
+    pub next: Vec<Next>,
+    pub saved: Vec<Session>,
+    pub running: Option<Running>,
+    pub look: Look,
+    /// How apps are listed when they are picked.
+    pub view: AppView,
+}
+
+#[derive(Clone, Debug)]
+pub enum Action {
+    LockNow { profile: Id, minutes: u32 },
+    Ask { target: Target, emergency: bool },
+    Confirm { target: Target, until: Until },
+    SaveGroup(Group),
+    DeleteGroup(Id),
+    SaveProfile(Profile),
+    DeleteProfile(Id),
+    Start(Session),
+    Stop(Id),
+    Save(Session),
+    Forget(Id),
+    SetLook(Look),
+    SetView(AppView),
+    Export,
+    Import,
+}
+
+/// Where the screens get their data: the service, or made-up data for a preview.
+pub trait Backend: 'static {
+    fn model(&self) -> Model;
+    /// Done, with something to say about it, or refused with the reason.
+    fn run(&mut self, action: Action) -> Result<Option<String>, String>;
+    /// Called once a second.
+    fn tick(&mut self) {}
+}

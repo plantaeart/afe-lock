@@ -25,6 +25,10 @@ test *args:
 try *args:
     cargo run --locked -p afe-lock-app -- {{args}}
 
+# Every screen with made-up data and this computer's apps, to click through
+preview:
+    cargo run --locked -p afe-lock-ui --example preview
+
 # Every component in every state, in a window
 gallery:
     cargo run --locked -p afe-lock-ui --bin gallery

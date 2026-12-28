@@ -1,7 +1,8 @@
 //! The words of the specs as data: what the user sets up, what a platform reports and what it is told.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::ops::RangeInclusive;
 
 use chrono::{NaiveDateTime, NaiveTime, Weekday};
 use serde::{Deserialize, Serialize};
@@ -22,15 +23,38 @@ pub struct App {
     pub id: String,
 }
 
+/// The icons a group or a profile can have, named after their glyph.
+pub const ICONS: [&str; 20] = [
+    "gamepad-2",
+    "message-circle",
+    "play",
+    "music",
+    "users",
+    "shopping-bag",
+    "newspaper",
+    "mail",
+    "tv",
+    "camera",
+    "globe",
+    "book-open",
+    "briefcase",
+    "code",
+    "dumbbell",
+    "moon",
+    "heart",
+    "dices",
+    "wallet",
+    "headphones",
+];
+
+/// Apps to reuse; how they lock is said by each profile.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Group {
     pub id: Id,
     pub name: String,
+    /// One of [`ICONS`].
+    pub icon: String,
     pub apps: BTreeSet<App>,
-    pub daily_minutes: Option<u32>,
-    pub on_open: OnOpen,
-    /// How long an open app is warned before it is closed or folded; 0 acts at once.
-    pub warning_minutes: u32,
 }
 
 impl Default for Group {
@@ -38,10 +62,48 @@ impl Default for Group {
         Group {
             id: Id::new(),
             name: String::new(),
+            icon: ICONS[0].into(),
             apps: BTreeSet::new(),
+        }
+    }
+}
+
+/// What a daily time can be, in minutes.
+pub const DAILY_MINUTES: RangeInclusive<u32> = 1..=24 * 60;
+
+/// How a profile locks one of its groups.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Rule {
+    pub daily_minutes: Option<u32>,
+    pub on_open: OnOpen,
+    /// How long an open app is warned before it is closed or folded; 0 acts at once.
+    pub warning_minutes: u32,
+    /// Apps of the group with a daily time of their own, on top of the group's.
+    #[serde(with = "pairs")]
+    pub app_minutes: BTreeMap<App, u32>,
+}
+
+/// JSON keys are text only: a map keyed by app is written as a list.
+mod pairs {
+    use super::{App, BTreeMap};
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(map: &BTreeMap<App, u32>, to: S) -> Result<S::Ok, S::Error> {
+        to.collect_seq(map)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<BTreeMap<App, u32>, D::Error> {
+        Ok(Vec::<(App, u32)>::deserialize(from)?.into_iter().collect())
+    }
+}
+
+impl Default for Rule {
+    fn default() -> Self {
+        Rule {
             daily_minutes: None,
             on_open: OnOpen::Close,
             warning_minutes: 1,
+            app_minutes: BTreeMap::new(),
         }
     }
 }
@@ -109,16 +171,34 @@ pub enum Strength {
     Hard,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Profile {
     pub id: Id,
     pub name: String,
-    pub groups: BTreeSet<Id>,
+    /// One of [`ICONS`].
+    pub icon: String,
+    pub groups: BTreeMap<Id, Rule>,
     pub weekly: Vec<Weekly>,
     pub dated: Vec<Dated>,
     pub unlock: Unlock,
     pub strength: Strength,
     pub message: Option<String>,
+}
+
+impl Default for Profile {
+    fn default() -> Self {
+        Profile {
+            id: Id::new(),
+            name: String::new(),
+            icon: ICONS[0].into(),
+            groups: BTreeMap::new(),
+            weekly: Vec::new(),
+            dated: Vec::new(),
+            unlock: Unlock::default(),
+            strength: Strength::default(),
+            message: None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -157,11 +237,15 @@ pub enum Devices {
 pub struct Session {
     pub id: Id,
     pub name: String,
+    /// One of [`ICONS`].
+    pub icon: String,
     pub mode: Mode,
     pub groups: BTreeSet<Id>,
     /// `None`: stops freely.
     pub stop: Option<Gate>,
     pub devices: Devices,
+    /// What happens to its open apps, after a 1 minute warning.
+    pub on_open: OnOpen,
 }
 
 /// A stored item with what replication needs: when it changed and whether it was deleted.
@@ -251,11 +335,13 @@ pub enum Refusal {
     Unknown,
     NoGroup,
     NoApp,
+    UnknownIcon,
     GroupInUse,
     Locked,
     NoFreeHour,
     NoDuration,
-    DailyTimeTooShort,
+    DailyTimeOutOfRange,
+    UnreadableTime,
     WarningTooLong,
     IntervalHasNoEnd,
     NeedsConfirmation,
@@ -276,11 +362,13 @@ impl fmt::Display for Refusal {
             Self::Unknown => "this item no longer exists",
             Self::NoGroup => "a profile or session needs at least one group",
             Self::NoApp => "a group needs at least one app",
+            Self::UnknownIcon => "this is not one of the icons",
             Self::GroupInUse => "a profile uses this group",
             Self::Locked => "this cannot be made looser while a lock runs",
             Self::NoFreeHour => "an app would have no free hour in the week",
             Self::NoDuration => "the duration must end",
-            Self::DailyTimeTooShort => "a daily time is at least 1 minute",
+            Self::DailyTimeOutOfRange => "a daily time is from 1 minute to 24 hours",
+            Self::UnreadableTime => "type a time such as 2h45, 90m or 45",
             Self::WarningTooLong => "a warning is at most 10 minutes",
             Self::IntervalHasNoEnd => "the interval does not end after it starts",
             Self::NeedsConfirmation => "longer than 24 hours: confirm first",

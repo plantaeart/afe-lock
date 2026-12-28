@@ -10,7 +10,7 @@ use common::*;
 
 fn locked(minutes: u32) -> Sim {
     let mut s = Sim::at(&monday("08:00"));
-    s.group("fun", &["game"], None);
+    s.group("fun", &["game"]);
     s.profile("p", &["fun"]);
     s.core.lock_now("p", minutes, false).unwrap();
     s
@@ -19,7 +19,7 @@ fn locked(minutes: u32) -> Sim {
 #[test]
 fn test_t_unit_031_protected_apps_always_open() {
     let mut s = Sim::at(&monday("08:00"));
-    s.group("fun", &[DIALER, "afe-lock", "game"], None);
+    s.group("fun", &[DIALER, "afe-lock", "game"]);
     s.profile("p", &["fun"]);
     s.core.lock_now("p", 60, false).unwrap();
     assert!(s.blocked("game"));
@@ -31,7 +31,7 @@ fn test_t_unit_031_protected_apps_always_open() {
 #[test]
 fn test_t_unit_032_profiles_together_leave_a_free_hour() {
     let mut s = Sim::at(&monday("08:00"));
-    s.group("fun", &["game"], None);
+    s.group("fun", &["game"]);
     let mut weekdays = profile("a", &["fun"]);
     // Two halves make the whole day.
     weekdays.weekly = vec![
@@ -57,23 +57,35 @@ fn test_t_unit_032_profiles_together_leave_a_free_hour() {
 #[test]
 fn test_t_unit_033_lock_now_needs_a_duration() {
     let mut s = Sim::at(&monday("08:00"));
-    s.group("fun", &["game"], None);
+    s.group("fun", &["game"]);
     s.profile("p", &["fun"]);
     assert_eq!(s.core.lock_now("p", 0, false), Err(Refusal::NoDuration));
     assert!(!s.blocked("game"));
 }
 
 #[test]
-fn test_t_unit_034_daily_time_is_at_least_a_minute() {
+fn test_t_unit_034_daily_time_is_from_a_minute_to_a_day() {
     let mut s = Sim::at(&monday("08:00"));
-    let refused = s.core.save_group(group("fun", &["game"], Some(0)));
-    assert_eq!(refused, Err(Refusal::DailyTimeTooShort));
+    s.group("fun", &["game"]);
+    for minutes in [0, 25 * 60] {
+        let mut group = profile("p", &["fun"]);
+        daily(&mut group, "fun", minutes);
+        let mut own = profile("p", &["fun"]);
+        app_daily(&mut own, "fun", "game", minutes);
+        for refused in [group, own] {
+            let refused = s.core.save_profile(refused);
+            assert_eq!(refused, Err(Refusal::DailyTimeOutOfRange));
+        }
+    }
+    let mut whole = profile("p", &["fun"]);
+    daily(&mut whole, "fun", 24 * 60);
+    assert!(s.core.save_profile(whole).is_ok());
 }
 
 #[test]
 fn test_t_unit_035_physical_methods_warn() {
     let mut s = Sim::at(&monday("08:00"));
-    s.group("fun", &["game"], None);
+    s.group("fun", &["game"]);
     assert_eq!(s.core.save_profile(profile("p", &["fun"])), Ok(vec![]));
     let mut physical = profile("p", &["fun"]);
     physical.unlock.gate = gate(&[Method::Barcode], 0);
@@ -97,7 +109,7 @@ fn test_t_unit_036_free_time_is_the_later_end() {
 #[test]
 fn test_t_unit_053_more_than_a_day_needs_confirmation() {
     let mut s = Sim::at(&monday("08:00"));
-    s.group("fun", &["game"], None);
+    s.group("fun", &["game"]);
     s.profile("p", &["fun"]);
     let long = 25 * 60;
     assert_eq!(
@@ -117,7 +129,7 @@ fn test_t_unit_053_more_than_a_day_needs_confirmation() {
 #[test]
 fn test_t_unit_054_one_off_interval_must_end_after_it_starts() {
     let mut s = Sim::at(&monday("08:00"));
-    s.group("fun", &["game"], None);
+    s.group("fun", &["game"]);
     let mut backwards = profile("p", &["fun"]);
     backwards.dated = vec![Dated {
         from: date("2027-01-10 18:00"),
@@ -132,8 +144,9 @@ fn test_t_unit_054_one_off_interval_must_end_after_it_starts() {
 #[test]
 fn test_t_unit_037_restart_keeps_everything() {
     let mut s = Sim::at(&monday("08:00"));
-    s.group("fun", &["game"], Some(30));
+    s.group("fun", &["game"]);
     let mut both = profile("p", &["fun"]);
+    daily(&mut both, "fun", 30);
     both.unlock.emergency = true;
     both.unlock.gate = gate(&[Method::Wait], 10);
     s.core.save_profile(both).unwrap();
@@ -163,7 +176,7 @@ fn test_t_unit_037_restart_keeps_everything() {
 #[test]
 fn test_t_unit_038_setting_the_clock_forward_shortens_nothing() {
     let mut s = Sim::at(&monday("08:00"));
-    s.group("fun", &["game"], None);
+    s.group("fun", &["game"]);
     let mut waiting = profile("p", &["fun"]);
     waiting.unlock.gate = gate(&[Method::Wait], 10);
     s.core.save_profile(waiting).unwrap();
@@ -187,7 +200,7 @@ fn test_t_unit_038_setting_the_clock_forward_shortens_nothing() {
 #[test]
 fn test_t_unit_039_an_earlier_clock_after_restart_is_not_believed() {
     let mut s = Sim::at(&monday("15:00"));
-    s.group("fun", &["game"], None);
+    s.group("fun", &["game"]);
     let mut afternoon = profile("p", &["fun"]);
     afternoon.weekly = vec![weekly(&[Mon], "14:00", "16:00")];
     s.core.save_profile(afternoon).unwrap();
@@ -198,8 +211,9 @@ fn test_t_unit_039_an_earlier_clock_after_restart_is_not_believed() {
 #[test]
 fn test_t_unit_040_daily_time_resets_once_per_date() {
     let mut s = Sim::at(&monday("23:00"));
-    s.group("fun", &["game"], Some(1));
+    s.group("fun", &["game"]);
     s.profile("p", &["fun"]);
+    s.limit("p", "fun", 1);
     s.minutes(2 * 60);
     s.open("game");
     s.minutes(1);
@@ -217,7 +231,7 @@ fn test_t_unit_040_daily_time_resets_once_per_date() {
 #[test]
 fn test_t_unit_041_a_running_lock_keeps_its_end_across_time_zones() {
     let mut s = Sim::at(&monday("11:00"));
-    s.group("fun", &["game"], None);
+    s.group("fun", &["game"]);
     let mut morning = profile("p", &["fun"]);
     morning.weekly = vec![weekly(&[Mon], "09:00", "12:00")];
     s.core.save_profile(morning).unwrap();

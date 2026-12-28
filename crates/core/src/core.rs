@@ -1,11 +1,12 @@
 //! The state of one device, its clock, and what each tick tells the platform to do.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, NaiveDate, NaiveDateTime};
 use serde::{Deserialize, Serialize};
 
-use crate::locks::strictest;
+use crate::locks::{SESSION_WARNING, strictest};
 use crate::model::*;
 
 /// Seconds between the close request and forcing it.
@@ -24,7 +25,60 @@ pub(crate) struct Data {
     pub emergency: BTreeMap<Id, i64>,
 }
 
-/// The time spent on a group on one date, per device.
+/// What a daily time is set on: a whole group, or one app of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Timed<'a> {
+    Group(&'a str),
+    App(&'a App),
+}
+
+impl<'a> Timed<'a> {
+    /// Its name among the used and unlocked times.
+    pub fn key(self) -> Cow<'a, str> {
+        match self {
+            Self::Group(id) => Cow::Borrowed(id),
+            Self::App(app) => Cow::Owned(format!("app:{:?}:{}", app.platform, app.id)),
+        }
+    }
+}
+
+impl Data {
+    /// Every daily time a profile sets, with the rule of the group it is set in.
+    pub fn times<'a>(
+        &'a self,
+        profile: &'a Profile,
+    ) -> impl Iterator<Item = (Timed<'a>, &'a Rule, u32)> {
+        profile
+            .groups
+            .iter()
+            .filter_map(|(id, rule)| {
+                let group = self.groups.get(id).filter(|g| !g.deleted)?;
+                Some((id, rule, &group.value))
+            })
+            .flat_map(|(id, rule, group)| {
+                let whole = rule.daily_minutes.map(|m| (Timed::Group(id), rule, m));
+                let own = rule
+                    .app_minutes
+                    .iter()
+                    .filter(|(app, _)| group.apps.contains(app))
+                    .map(move |(app, &m)| (Timed::App(app), rule, m));
+                whole.into_iter().chain(own)
+            })
+    }
+
+    /// The lowest of the daily times any profile sets on it.
+    pub fn daily_limit(&self, timed: Timed) -> Option<u32> {
+        self.profiles
+            .values()
+            .filter(|p| !p.deleted)
+            .flat_map(|p| self.times(&p.value))
+            .filter(|(t, ..)| *t == timed)
+            .map(|(.., minutes)| minutes)
+            .min()
+    }
+}
+
+/// The time spent on a group or an app on one date, per device.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(crate) struct Usage {
     pub date: NaiveDate,
@@ -68,7 +122,7 @@ pub(crate) struct Live {
     pub windows: BTreeMap<Id, BTreeMap<NaiveDateTime, Window>>,
     /// Intervals unlocked until the next one.
     pub opened_windows: BTreeMap<Id, BTreeSet<NaiveDateTime>>,
-    /// Per profile and group, the date a used-up time was unlocked for.
+    /// Per profile and timed group or app, the date a used-up time was unlocked for.
     pub opened_time: BTreeMap<Id, BTreeMap<Id, NaiveDate>>,
     pub front: BTreeSet<String>,
     open: BTreeSet<String>,
@@ -208,16 +262,23 @@ impl Core {
         passed
     }
 
-    /// Each group with a daily time gets the seconds once, however many of its apps run.
+    /// Each group and app with a daily time gets the seconds once, however many of the
+    /// group's apps run or profiles time it.
     fn count(&mut self, apps: &[App], seconds: u64) {
         let today = self.moment(0).local.date();
-        for group in self.data.groups.values().filter(|g| !g.deleted) {
-            if group.value.daily_minutes.is_none()
-                || !apps.iter().any(|a| group.value.apps.contains(a))
-            {
-                continue;
-            }
-            let usage = self.data.usage.entry(group.value.id.clone()).or_default();
+        let running: BTreeSet<String> = self
+            .live_profiles()
+            .flat_map(|p| self.data.times(p))
+            .filter(|(timed, ..)| match *timed {
+                Timed::Group(id) => self
+                    .live_group(id)
+                    .is_some_and(|g| apps.iter().any(|a| g.apps.contains(a))),
+                Timed::App(app) => apps.contains(app),
+            })
+            .map(|(timed, ..)| timed.key().into_owned())
+            .collect();
+        for key in running {
+            let usage = self.data.usage.entry(key).or_default();
             if today > usage.date {
                 *usage = Usage {
                     date: today,
@@ -305,12 +366,19 @@ impl Core {
 
     /// Seconds until a lock begins, if within its warning time.
     fn lock_within_warning(&self, app: &str) -> Option<u64> {
-        let horizons: BTreeSet<u64> = self
-            .data
-            .groups
+        let profiles = self
+            .live_profiles()
+            .flat_map(|p| &p.groups)
+            .filter(|(group, _)| self.contains(group, app))
+            .map(|(_, rule)| u64::from(rule.warning_minutes) * 60);
+        let sessions = self
+            .live
+            .running
             .values()
-            .filter(|g| !g.deleted && self.contains(&g.value.id, app))
-            .map(|g| u64::from(g.value.warning_minutes) * 60)
+            .filter(|r| r.session.groups.iter().any(|g| self.contains(g, app)))
+            .map(|_| SESSION_WARNING);
+        let horizons: BTreeSet<u64> = profiles
+            .chain(sessions)
             .filter(|&warning| warning > 0)
             .collect();
         horizons.into_iter().find_map(|horizon| {
@@ -391,11 +459,19 @@ impl Core {
         self.data.sessions.get(id)
     }
 
-    /// Seconds left today on a group that has a daily time.
+    /// Seconds left today on a group that a profile gives a daily time.
     pub fn time_left(&self, group: &str) -> Option<u64> {
-        let record = self.data.groups.get(group).filter(|g| !g.deleted)?;
-        let limit = u64::from(record.value.daily_minutes?) * 60;
-        Some(limit.saturating_sub(self.used(group, self.moment(0))))
+        self.left(Timed::Group(group))
+    }
+
+    /// Seconds left today on an app that a profile gives a daily time of its own.
+    pub fn app_time_left(&self, app: &App) -> Option<u64> {
+        self.left(Timed::App(app))
+    }
+
+    fn left(&self, timed: Timed) -> Option<u64> {
+        let limit = u64::from(self.data.daily_limit(timed)?) * 60;
+        Some(limit.saturating_sub(self.used(&timed.key(), self.moment(0))))
     }
 
     /// Time another device spent on a group, as replicated: the total for that date.

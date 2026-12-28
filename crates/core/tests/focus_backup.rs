@@ -9,13 +9,25 @@ use common::*;
 
 fn groups() -> Sim {
     let mut s = Sim::at(&monday("08:00"));
-    s.group("fun", &["game"], None);
-    s.group("chat", &["talk"], None);
+    s.group("fun", &["game"]);
+    s.group("chat", &["talk"]);
     s
 }
 
 fn f() -> Target {
     Target::Session("f".into())
+}
+
+#[test]
+fn test_t_unit_091_a_saved_focus_keeps_its_name_and_icon() {
+    let mut s = groups();
+    let mut focus = session("f", Mode::Stopwatch, &["fun"], None);
+    focus.name = "Reading".into();
+    focus.icon = "book-open".into();
+    s.core.save_session(focus.clone()).unwrap();
+    assert_eq!(s.core.saved_session("f").unwrap().value, focus);
+    focus.icon = "rocket".into();
+    assert_eq!(s.core.save_session(focus), Err(Refusal::UnknownIcon));
 }
 
 #[test]
@@ -119,21 +131,21 @@ fn test_t_unit_061_other_device_only_blocks_nothing_here() {
 #[test]
 fn test_t_unit_062_groups_are_frozen_by_a_session_with_a_method() {
     let mut s = groups();
-    s.group("fun", &["game", "video"], None);
+    s.group("fun", &["game", "video"]);
     let stop = Some(gate(&[Method::Wait], 5));
     s.core
         .start_session(session("f", Mode::Stopwatch, &["fun"], None), false)
         .unwrap();
-    assert_eq!(s.core.save_group(group("fun", &["game"], None)), Ok(()));
+    assert_eq!(s.core.save_group(group("fun", &["game"])), Ok(()));
     s.core
         .start_session(
             session("g", Mode::Timer { minutes: 60 }, &["fun"], stop),
             false,
         )
         .unwrap();
-    s.group("fun", &["game", "video"], None);
+    s.group("fun", &["game", "video"]);
     assert_eq!(
-        s.core.save_group(group("fun", &["game"], None)),
+        s.core.save_group(group("fun", &["game"])),
         Err(Refusal::Locked)
     );
 }
@@ -159,12 +171,26 @@ fn test_t_unit_063_sessions_keep_their_real_time() {
     assert!(!s.blocked("game"));
 }
 
+#[test]
+fn test_t_unit_083_a_session_can_fold_instead_of_closing() {
+    let mut s = groups();
+    s.open("game");
+    let mut folding = session("f", Mode::Timer { minutes: 60 }, &["fun"], None);
+    folding.on_open = OnOpen::Fold;
+    s.core.start_session(folding, false).unwrap();
+    let action = |orders: Vec<Order>| orders.into_iter().map(|o| o.action).next();
+    assert_eq!(action(s.tick()), Some(Action::Warn { closes_in: 60 }));
+    assert_eq!(action(s.pass(60)), Some(Action::Fold));
+    assert_eq!(action(s.pass(60)), Some(Action::Fold));
+}
+
 /// Profiles, groups, a saved session, a key, used time and a used emergency unlock.
 fn full() -> Sim {
     let mut s = Sim::at(&monday("08:00"));
-    s.group("fun", &["game"], Some(30));
+    s.group("fun", &["game"]);
     s.core.register_key(Method::Code, "printed-secret").unwrap();
     let mut profile = profile("p", &["fun"]);
+    daily(&mut profile, "fun", 30);
     profile.unlock.emergency = true;
     profile.unlock.gate = gate(&[Method::Code], 0);
     s.core.save_profile(profile).unwrap();
@@ -210,7 +236,7 @@ fn test_t_unit_067_import_keeps_the_newest_of_each_record() {
     let mut s = full();
     let backup = s.core.export();
     s.minutes(5);
-    s.group("fun", &["game", "video"], Some(30));
+    s.group("fun", &["game", "video"]);
     s.core.delete_profile("p").unwrap();
     s.core.import(&backup).unwrap();
     assert!(

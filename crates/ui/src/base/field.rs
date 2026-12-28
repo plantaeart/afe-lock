@@ -8,7 +8,7 @@ use gpui_kit::{
     Styled as _, Window, anchored, deferred, div, px,
 };
 
-use super::theme::{Paint, Paints, hex, icon, live, paint, tokens};
+use super::theme::{Paint, Paints, greyed, hex, icon, live, paint, tokens};
 use crate::catalogue::State;
 use crate::design::control_height;
 
@@ -26,6 +26,14 @@ pub fn text_state(
             .placeholder(placeholder)
             .default_value(value)
     })
+}
+
+/// Puts the cursor in a field with all of it selected: typing replaces what is there.
+pub fn focus_all(state: &Entity<TextState>, window: &mut Window, cx: &mut App) {
+    state.update(cx, |state, cx| {
+        state.focus(window, cx);
+        state.select_all(window, cx);
+    });
 }
 
 fn error_line(message: SharedString, cx: &App) -> gpui_kit::Div {
@@ -46,6 +54,7 @@ pub struct BaseInput {
     name: SharedString,
     preview: Option<State>,
     disabled: bool,
+    narrow: bool,
     error: Option<SharedString>,
 }
 
@@ -56,8 +65,15 @@ impl BaseInput {
             name: name.into(),
             preview: None,
             disabled: false,
+            narrow: false,
             error: None,
         }
+    }
+
+    /// For a few characters, such as a time.
+    pub fn narrow(mut self) -> Self {
+        self.narrow = true;
+        self
     }
 
     pub fn preview(mut self, state: State) -> Self {
@@ -96,12 +112,12 @@ impl RenderOnce for BaseInput {
         let field = div()
             .flex()
             .items_center()
-            .w(px(220.))
+            .w(px(if self.narrow { 90. } else { 220. }))
             .h(px(control_height(tokens.touch)))
             .rounded(px(10.))
             .border_2()
             .border_color(edge)
-            .bg(hex(c.surface))
+            .bg(hex(if disabled { c.raised } else { c.surface }))
             .hover(move |s| {
                 if focused {
                     s
@@ -115,7 +131,6 @@ impl RenderOnce for BaseInput {
                     .aria_label(self.name)
                     .disabled(disabled),
             );
-        let field = if disabled { field.opacity(0.45) } else { field };
         div()
             .flex()
             .flex_col()
@@ -230,7 +245,9 @@ impl RenderOnce for BaseDropdown {
                 bg: hex(c.accent_soft),
                 ..rest
             },
+            disabled: greyed(c),
             ring: hex(c.accent),
+            glow: None,
         };
         let trigger = div()
             .id(self.id)

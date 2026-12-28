@@ -11,18 +11,21 @@ use gpui_kit::{
 
 use crate::base::{
     self, BaseButton, BaseCheckbox, BaseDialog, BaseDropdown, BaseIconButton, BaseInput,
-    BaseProgressRing, BaseSegmented, BaseSwitch, BaseTitleBar, BaseToast, BaseTooltip, TextState,
-    heading, hex, note, tokens,
+    BaseProgressRing, BaseSegmented, BaseSwitch, BaseTile, BaseTitleBar, BaseToast, BaseTooltip,
+    TextState, heading, hex, icon_tile, note, tokens,
 };
 use crate::catalogue::{Kind, State};
 use crate::complex::{
-    ComplexAppPicker, ComplexBlockScreen, ComplexBottomBar, ComplexCard, ComplexEmptyState,
-    ComplexFocusTimer, ComplexIntervalEditor, ComplexLockWarning, ComplexPageHeader,
-    ComplexPaletteSwatch, ComplexRow, ComplexSection, ComplexSetupGuide, ComplexSideBar,
-    ComplexUnlockEditor, NavItem,
+    AppFace, AppView, ComplexActions, ComplexAppPicker, ComplexBlockScreen, ComplexBottomBar,
+    ComplexCard, ComplexEmptyState, ComplexFocusCard, ComplexFocusTimer, ComplexGroupRow,
+    ComplexIconPicker, ComplexIntervalEditor, ComplexLockHero, ComplexLockWarning,
+    ComplexPageHeader, ComplexPaletteSwatch, ComplexProfileCard, ComplexQuickCard, ComplexRow,
+    ComplexRuleRow, ComplexSection, ComplexSideBar, ComplexStatCard, ComplexSteps,
+    ComplexUnlockEditor, ComplexWeek, GroupChip, NavItem, PickApp,
 };
-use crate::design::{Look, Mode, PALETTES, Tone, is_dark, palette};
+use crate::design::{Hue, Look, Mode, PALETTES, Tone, is_dark, palette};
 use crate::face::{Face, face};
+use afe_lock_core::ICONS;
 
 const NAV: [NavItem; 5] = [
     NavItem {
@@ -46,9 +49,46 @@ const NAV: [NavItem; 5] = [
         name: "Settings",
     },
 ];
-const STEPS: [&str; 5] = ["Name", "Groups", "Blocking", "Unlock", "Summary"];
+const STEPS: [&str; 5] = ["Name", "Groups", "Blocking", "Unlock", "Review"];
 const APPS: [&str; 4] = ["Discord", "Firefox", "Steam", "Spotify"];
 const MODES: [Mode; 3] = [Mode::System, Mode::Light, Mode::Dark];
+
+fn pick_app(name: &'static str, on: bool) -> PickApp {
+    PickApp {
+        name: name.into(),
+        icon: None,
+        open: false,
+        on,
+        fixed: false,
+    }
+}
+
+fn faces() -> Vec<AppFace> {
+    APPS.iter()
+        .map(|&name| AppFace {
+            name: name.into(),
+            icon: None,
+        })
+        .collect()
+}
+
+fn chips() -> Vec<GroupChip> {
+    [("Social", "message-circle"), ("Games", "gamepad-2")]
+        .map(|(name, icon)| GroupChip {
+            name: name.into(),
+            icon: icon.into(),
+        })
+        .to_vec()
+}
+
+fn week() -> ComplexWeek {
+    ComplexWeek::new(
+        [true, true, true, true, true, false, false],
+        vec![(9 * 60, 17 * 60)],
+        Hue::Amber,
+        "09:00 to 17:00",
+    )
+}
 
 /// What the live examples hold, so that they answer to clicks.
 pub struct Gallery {
@@ -67,8 +107,8 @@ pub struct Gallery {
     choice: usize,
     nav: usize,
     step: usize,
-    groups: [bool; 2],
     apps: [bool; 4],
+    view: AppView,
     days: [bool; 7],
     methods: [bool; 4],
     emergency: bool,
@@ -119,8 +159,8 @@ impl Gallery {
             choice: 1,
             nav: 0,
             step: 1,
-            groups: [true, false],
             apps: [true, false, true, false],
+            view: AppView::List,
             days: [true, true, true, true, true, false, false],
             methods: [true, false, true, false],
             emergency: true,
@@ -386,10 +426,10 @@ impl Gallery {
             }
             .into_any_element(),
             Kind::ProgressRing => match state {
-                State::On => BaseProgressRing::new(0.65, "12:30").running(true),
-                State::Loading => BaseProgressRing::new(0., "...").waiting(),
-                State::Empty => BaseProgressRing::new(0., "0:00"),
-                _ => BaseProgressRing::new(0.35, "8:45"),
+                State::On => BaseProgressRing::new(id, 0.65, "12:30").running(true),
+                State::Loading => BaseProgressRing::new(id, 0., "...").waiting(),
+                State::Empty => BaseProgressRing::new(id, 0., "0:00"),
+                _ => BaseProgressRing::new(id, 0.35, "8:45"),
             }
             .into_any_element(),
             Kind::TitleBar => div()
@@ -419,17 +459,19 @@ impl Gallery {
                         .into_any_element()
                 }
             }
-            Kind::BottomBar => match state {
-                State::Rest => ComplexBottomBar::new("bottom-rest", &NAV, self.nav).on_pick(
-                    cx.listener(|this, index: &usize, _, cx| {
-                        this.nav = *index;
-                        cx.notify();
-                    }),
-                ),
-                State::Hover => ComplexBottomBar::new("bottom-hover", &NAV, 0).preview(state),
-                _ => ComplexBottomBar::new("bottom-focus", &NAV, 0).preview(state),
-            }
-            .into_any_element(),
+            Kind::BottomBar => div()
+                .w(px(390.))
+                .child(match state {
+                    State::Rest => ComplexBottomBar::new("bottom-rest", &NAV, self.nav).on_pick(
+                        cx.listener(|this, index: &usize, _, cx| {
+                            this.nav = *index;
+                            cx.notify();
+                        }),
+                    ),
+                    State::Hover => ComplexBottomBar::new("bottom-hover", &NAV, 0).preview(state),
+                    _ => ComplexBottomBar::new("bottom-focus", &NAV, 0).preview(state),
+                })
+                .into_any_element(),
             Kind::PageHeader => {
                 let button = BaseButton::new(id, "New profile")
                     .primary()
@@ -513,71 +555,51 @@ impl Gallery {
                 }
                 .into_any_element()
             }
-            Kind::SetupGuide => {
-                let (name, step): (&'static str, usize) = match state {
-                    State::Rest => ("guide-rest", self.step),
-                    State::Error => ("guide-error", 1),
-                    _ => ("guide-summary", 4),
+            Kind::Steps => {
+                let steps = match state {
+                    State::Rest => ComplexSteps::new("steps-new", &STEPS, self.step, 2).on_pick(
+                        cx.listener(|this, step: &usize, _, cx| {
+                            this.step = *step;
+                            cx.notify();
+                        }),
+                    ),
+                    _ => ComplexSteps::new("steps-all", &STEPS, 4, 4),
                 };
-                let guide = ComplexSetupGuide::new(name, &STEPS, step);
-                match state {
-                    State::Rest => {
-                        let none = step == 1 && !self.groups.contains(&true);
-                        let guide = guide
-                            .child(note("Pick a group, or make one.", cx))
-                            .child(
-                                BaseSegmented::new("guide-groups", ["Social", "Games"])
-                                    .chosen_many(&self.groups)
-                                    .on_pick(cx.listener(|this, index: &usize, _, cx| {
-                                        if let Some(group) = this.groups.get_mut(*index) {
-                                            *group = !*group;
-                                        }
-                                        cx.notify();
-                                    })),
-                            )
-                            .on_back(cx.listener(|this, _, _, cx| {
-                                this.step = this.step.saturating_sub(1);
-                                cx.notify();
-                            }))
-                            .on_next(cx.listener(|this, _, _, cx| {
-                                this.step = (this.step + 1).min(STEPS.len() - 1);
-                                cx.notify();
-                            }));
-                        if none {
-                            guide.error("Choose at least one group")
-                        } else {
-                            guide
-                        }
-                    }
-                    State::Error => guide
-                        .child(note("Pick a group, or make one.", cx))
-                        .error("Choose at least one group"),
-                    _ => guide
-                        .child(heading("Work"))
-                        .child(note("Groups: Social (4 apps), Games (2 apps)", cx))
-                        .child(note("Blocking: weekdays 09:00 to 17:00", cx))
-                        .child(note("Unlock: wait 5 min, or barcode", cx))
-                        .child(note("Lose the barcode and you can only wait.", cx)),
-                }
-                .into_any_element()
+                div().w(px(520.)).child(steps).into_any_element()
             }
+            Kind::ActionBox => match state {
+                State::Rest => ComplexActions::new("actions-rest")
+                    .cancel(|_, _, _| {})
+                    .back(|_, _, _| {})
+                    .primary("Next", |_, _, _| {}),
+                _ => ComplexActions::new("actions-error")
+                    .cancel(|_, _, _| {})
+                    .primary("Save", |_, _, _| {})
+                    .error("Choose at least one group"),
+            }
+            .into_any_element(),
             Kind::AppPicker => match state {
                 State::Rest => ComplexAppPicker::new(
                     "apps-rest",
-                    APPS.iter().zip(self.apps).map(|(&n, on)| (n, on)),
+                    APPS.iter().zip(self.apps).map(|(&n, on)| pick_app(n, on)),
                 )
+                .view(self.view)
+                .on_view(cx.listener(|this, view: &AppView, _, cx| {
+                    this.view = *view;
+                    cx.notify();
+                }))
                 .on_pick(cx.listener(|this, index: &usize, _, cx| {
                     if let Some(app) = this.apps.get_mut(*index) {
                         *app = !*app;
                     }
                     cx.notify();
                 })),
-                State::On => ComplexAppPicker::new("apps-on", APPS.iter().map(|&n| (n, true))),
-                State::Empty => {
-                    ComplexAppPicker::new("apps-empty", std::iter::empty::<(&str, bool)>())
+                State::On => {
+                    ComplexAppPicker::new("apps-on", APPS.iter().map(|&n| pick_app(n, true)))
+                        .view(AppView::Grid)
                 }
-                _ => ComplexAppPicker::new("apps-loading", std::iter::empty::<(&str, bool)>())
-                    .loading(),
+                State::Empty => ComplexAppPicker::new("apps-empty", std::iter::empty::<PickApp>()),
+                _ => ComplexAppPicker::new("apps-loading", std::iter::empty::<PickApp>()).loading(),
             }
             .into_any_element(),
             Kind::IntervalEditor => match state {
@@ -648,6 +670,99 @@ impl Gallery {
                     .part(0.7)
                     .into_any_element()
             }
+            Kind::Tile => {
+                let tile = BaseTile::new(id, "Games", state == State::On || (live && self.ticked))
+                    .child(icon_tile("gamepad-2", 40., cx))
+                    .child("Games");
+                match state {
+                    State::Rest => tile.on_click(cx.listener(|this, _, _, cx| {
+                        this.ticked = !this.ticked;
+                        cx.notify();
+                    })),
+                    State::On => tile,
+                    other => tile.preview(other),
+                }
+                .into_any_element()
+            }
+            Kind::IconPicker => div()
+                .w(px(500.))
+                .child(
+                    ComplexIconPicker::new("gallery-icons", &ICONS, ICONS[self.choice]).on_pick(
+                        cx.listener(|this, index: &usize, _, cx| {
+                            this.choice = *index;
+                            cx.notify();
+                        }),
+                    ),
+                )
+                .into_any_element(),
+            Kind::Week => div().w(px(300.)).child(week()).into_any_element(),
+            Kind::LockHero => div()
+                .w(px(640.))
+                .child(
+                    ComplexLockHero::new("Work", "Free at 17:00 · 2 h 41 min left")
+                        .part(0.66)
+                        .devices(true, false)
+                        .apps(faces())
+                        .way(
+                            div()
+                                .flex()
+                                .child(BaseButton::new(id, "Unlock...").secondary()),
+                        ),
+                )
+                .into_any_element(),
+            Kind::StatCard => div()
+                .w(px(240.))
+                .child(
+                    ComplexStatCard::new("Games", "42 of 60 min left", Hue::Purple, 0.7)
+                        .label("42m"),
+                )
+                .into_any_element(),
+            Kind::QuickCard => div()
+                .w(px(240.))
+                .child(
+                    ComplexQuickCard::new("Work", "briefcase")
+                        .apps(faces())
+                        .control(BaseButton::new(id, "Lock now").primary().wide()),
+                )
+                .into_any_element(),
+            Kind::GroupRow => div()
+                .w(px(520.))
+                .child(
+                    ComplexGroupRow::new("Games", "gamepad-2", "In Work and Sleep")
+                        .apps(faces())
+                        .action(BaseIconButton::new(id, IconName::Pencil, "Edit")),
+                )
+                .into_any_element(),
+            Kind::ProfileCard => div()
+                .w(px(360.))
+                .child(
+                    ComplexProfileCard::new("Work", "briefcase", "until 17:00", true)
+                        .devices(true, true)
+                        .week(week())
+                        .groups(chips())
+                        .apps(faces())
+                        .action(BaseIconButton::new(id, IconName::Pencil, "Edit")),
+                )
+                .into_any_element(),
+            Kind::RuleRow => div()
+                .w(px(520.))
+                .child(
+                    ComplexRuleRow::new("Games", "gamepad-2")
+                        .apps(faces())
+                        .control(
+                            "An open app",
+                            BaseSegmented::new("gallery-rule", ["Close", "Fold"]).chosen(0),
+                        ),
+                )
+                .into_any_element(),
+            Kind::FocusCard => div()
+                .w(px(240.))
+                .child(
+                    ComplexFocusCard::new("Pomodoro", "briefcase", "25/5", "× 4")
+                        .apps(faces())
+                        .action(BaseButton::new(id, "Start").go().icon(IconName::Play)),
+                )
+                .into_any_element(),
         }
     }
 
@@ -657,7 +772,7 @@ impl Gallery {
             .iter()
             .map(|&state| {
                 let caption = match (kind, state) {
-                    (Kind::SetupGuide, State::On) => "summary",
+                    (Kind::Steps, State::On) => "an item already saved",
                     (Kind::ProgressRing, State::On) | (Kind::FocusTimer, State::On) => "running",
                     (Kind::TitleBar, _) => "its buttons act on this window",
                     (_, State::Rest) => "rest (live)",

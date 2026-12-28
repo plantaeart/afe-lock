@@ -6,7 +6,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use afe_lock_ui::base::{self, BaseDialog, BaseTitleBar};
-use afe_lock_ui::complex::ComplexSetupGuide;
+use afe_lock_ui::complex::ComplexActions;
 use afe_lock_ui::design::Look;
 use afe_lock_ui::face::Face;
 use gpui_kit::{
@@ -15,7 +15,7 @@ use gpui_kit::{
     WindowDecorations, div,
 };
 
-/// A guide or a dialog whose action counts how often it ran.
+/// The box of a setup step, or a dialog, whose action counts how often it ran.
 struct View {
     dialog: bool,
     error: bool,
@@ -38,10 +38,10 @@ impl Render for View {
                 false => dialog,
             })
         } else {
-            let guide = ComplexSetupGuide::new("g", &["Name", "Groups", "Unlock"], 1).on_next(act);
+            let actions = ComplexActions::new("g").primary("Next", act);
             view.child(match self.error {
-                true => guide.error("Choose at least one group"),
-                false => guide,
+                true => actions.error("Choose at least one group"),
+                false => actions,
             })
         }
     }
@@ -89,6 +89,33 @@ fn test_t_gui_009_an_error_disables_the_action_it_blocks() {
         assert!(runs(dialog, false) > 0, "the action works without an error");
         assert_eq!(runs(dialog, true), 0, "dialog: {dialog}");
     }
+}
+
+#[test]
+fn test_t_gui_042_an_icon_is_kept_at_the_size_shown() {
+    let cx = TestAppContext::single();
+    let svg = cx.update(|cx| cx.svg_renderer());
+    let folder = std::env::temp_dir().join(format!("afe-lock-icons-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let pixels = base::icon_pixels(40., 2.);
+    assert_eq!(pixels, 80);
+
+    let big = folder.join("big.svg");
+    let drawing = r#"<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="2400">
+        <rect width="2400" height="2400" fill="red"/></svg>"#;
+    std::fs::write(&big, drawing).unwrap();
+    let large = folder.join("large.png");
+    image::RgbaImage::from_pixel(256, 256, image::Rgba([255, 0, 0, 255]))
+        .save(&large)
+        .unwrap();
+    for file in [big, large] {
+        let picture = base::icon_picture(&file, pixels, &svg).unwrap();
+        let size = picture.size(0);
+        assert_eq!((size.width.0, size.height.0), (80, 80), "{file:?}");
+        // Red stays red, kept as blue, green, red.
+        assert_eq!(&picture.as_bytes(0).unwrap()[..4], [0, 0, 255, 255]);
+    }
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 #[test]

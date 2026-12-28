@@ -2,7 +2,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
 
 use afe_lock_core::*;
 use afe_lock_desktop::*;
@@ -68,6 +69,7 @@ fn entry(id: &str) -> Entry {
         id: id.into(),
         name: format!("{id} name"),
         wm_class: None,
+        icon: None,
     }
 }
 
@@ -144,15 +146,20 @@ impl Sim {
                         id: (*a).into(),
                     })
                     .collect(),
-                daily_minutes,
-                on_open,
                 ..Group::default()
             })
             .unwrap();
         desk.save_profile(Profile {
             id: "p".into(),
             name: "p".into(),
-            groups: BTreeSet::from(["fun".to_owned()]),
+            groups: BTreeMap::from([(
+                "fun".to_owned(),
+                Rule {
+                    daily_minutes,
+                    on_open,
+                    ..Rule::default()
+                },
+            )]),
             message: Some("Back to work".into()),
             ..Profile::default()
         })
@@ -189,6 +196,7 @@ fn test_t_desk_001_menu_apps_web_apps_and_menuless_windows_are_offered() {
         id: "browser-webapp-abc".into(),
         name: "Chat on the web".into(),
         wm_class: Some("browser-chat.example__-Default".into()),
+        icon: None,
     });
     s.fake()
         .windows
@@ -382,9 +390,9 @@ fn test_t_desk_012_one_warning_in_the_corner_lists_every_app() {
 fn test_t_desk_016_a_closed_warning_returns_only_near_the_end() {
     let locked_game = |warning_minutes| {
         let mut s = Sim::new(&["game"], OnOpen::Close, None);
-        let mut group = s.desk.core().group("fun").unwrap().value.clone();
-        group.warning_minutes = warning_minutes;
-        s.desk.core_mut().save_group(group).unwrap();
+        let mut profile = s.desk.core().profile("p").unwrap().value.clone();
+        profile.groups.get_mut("fun").unwrap().warning_minutes = warning_minutes;
+        s.desk.save_profile(profile).unwrap();
         run(s.fake(), "game", 10);
         s.pass(1);
         s.lock();
@@ -492,5 +500,42 @@ fn test_real_menu_entries_and_process_groups_are_read() {
             "[Desktop Entry]\nType=Application\nName=X\nNoDisplay=true\n"
         )
         .is_none()
+    );
+}
+
+#[test]
+fn test_t_desk_031_a_listed_app_has_the_icon_of_its_menu_entry() {
+    let folder = std::env::temp_dir().join(format!("afe-lock-icons-{}", std::process::id()));
+    let write = |path: &str, text: &str| {
+        let path = folder.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    };
+    let menu = "[Desktop Entry]\nType=Application\nName=";
+    write(
+        "applications/game.desktop",
+        &format!("{menu}Game\nIcon=joystick\n"),
+    );
+    write("applications/chat.desktop", &format!("{menu}Chat\n"));
+    write(
+        "applications/gone.desktop",
+        &format!("{menu}Gone\nIcon=nowhere\n"),
+    );
+    write("icons/hicolor/48x48/apps/joystick.png", "small");
+    write("icons/hicolor/scalable/apps/joystick.svg", "<svg/>");
+
+    let mut listed = Entry::read(std::slice::from_ref(&folder));
+    listed.sort_by(|a, b| a.id.cmp(&b.id));
+    let icons: Vec<_> = listed.into_iter().map(|e| (e.id, e.icon)).collect();
+    fs::remove_dir_all(&folder).unwrap();
+
+    let sharp = folder.join("icons/hicolor/scalable/apps/joystick.svg");
+    assert_eq!(
+        icons,
+        [
+            ("chat".to_owned(), None),
+            ("game".to_owned(), Some(sharp)),
+            ("gone".to_owned(), None),
+        ]
     );
 }

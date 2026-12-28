@@ -1,3 +1,4 @@
+use gpui_kit::assets::IconName;
 use gpui_kit::{
     AnyElement, App, ClickEvent, ElementId, FontWeight, InteractiveElement as _, IntoElement,
     ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
@@ -11,11 +12,13 @@ use crate::face::{Face, face};
 
 type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
-/// Page title with a line that says what the page is for; its action goes to the right.
+/// Page title with a line that says what the page is for, after the way back; its action
+/// goes to the right.
 #[derive(IntoElement)]
 pub struct ComplexPageHeader {
     title: SharedString,
     about: SharedString,
+    back: Option<(SharedString, Click)>,
     action: Option<AnyElement>,
 }
 
@@ -24,8 +27,18 @@ impl ComplexPageHeader {
         ComplexPageHeader {
             title: title.into(),
             about: about.into(),
+            back: None,
             action: None,
         }
+    }
+
+    pub fn back(
+        mut self,
+        label: impl Into<SharedString>,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.back = Some((label.into(), Box::new(handler)));
+        self
     }
 
     pub fn action(mut self, action: impl IntoElement) -> Self {
@@ -46,15 +59,30 @@ impl RenderOnce for ComplexPageHeader {
             .child(
                 div()
                     .flex()
-                    .flex_col()
-                    .gap_1()
+                    .items_center()
+                    .gap_3()
+                    .min_w_0()
+                    .children(self.back.map(|(label, handler)| {
+                        BaseButton::new("way-back", label)
+                            .way_back()
+                            .icon(IconName::ArrowLeft)
+                            .on_click(handler)
+                    }))
                     .child(
                         div()
-                            .text_2xl()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(self.title),
-                    )
-                    .child(note(self.about, cx)),
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .debug_selector(|| "page-title".into())
+                                    .text_2xl()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(self.title),
+                            )
+                            .children((!self.about.is_empty()).then(|| note(self.about, cx))),
+                    ),
             )
             .children(self.action)
     }
@@ -66,6 +94,8 @@ pub struct ComplexSection {
     title: SharedString,
     children: Vec<AnyElement>,
     empty: Option<SharedString>,
+    changed: Option<&'static str>,
+    action: Option<AnyElement>,
 }
 
 impl ComplexSection {
@@ -74,7 +104,21 @@ impl ComplexSection {
             title: title.into(),
             children: Vec::new(),
             empty: None,
+            changed: None,
+            action: None,
         }
+    }
+
+    /// A "Changed" tag beside the title; `id` names it for tests.
+    pub fn changed(mut self, id: &'static str) -> Self {
+        self.changed = Some(id);
+        self
+    }
+
+    /// A button at the end of the title's line.
+    pub fn action(mut self, action: impl IntoElement) -> Self {
+        self.action = Some(action.into_any_element());
+        self
     }
 
     /// What to say when there is nothing in it.
@@ -103,7 +147,28 @@ impl RenderOnce for ComplexSection {
             .flex_col()
             .gap_3()
             .w_full()
-            .child(heading(self.title))
+            .child({
+                let c = tokens(cx).c;
+                let tag = self.changed.map(|id| {
+                    div()
+                        .debug_selector(move || id.into())
+                        .px_2()
+                        .rounded_full()
+                        .border_1()
+                        .border_color(hex(c.accent))
+                        .text_color(hex(c.accent))
+                        .text_xs()
+                        .child("Changed")
+                });
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(heading(self.title))
+                    .children(tag)
+                    .child(div().flex_1())
+                    .children(self.action)
+            })
             .children(empty)
             .children(self.children)
     }

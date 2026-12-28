@@ -51,11 +51,14 @@ fn has_free_hour(locked: &[bool]) -> bool {
 /// Whether `new` locks at least all that `old` locks, with the same way out.
 fn stricter(old: &Profile, new: &Profile) -> bool {
     let covered = week(&new.weekly);
-    new.groups.is_superset(&old.groups)
-        && week(&old.weekly)
-            .iter()
-            .zip(covered)
-            .all(|(&was, is)| !was || is)
+    old.groups.iter().all(|(group, was)| {
+        new.groups
+            .get(group)
+            .is_some_and(|is| rule_stricter(was, is))
+    }) && week(&old.weekly)
+        .iter()
+        .zip(covered)
+        .all(|(&was, is)| !was || is)
         && old
             .dated
             .iter()
@@ -64,13 +67,78 @@ fn stricter(old: &Profile, new: &Profile) -> bool {
         && new.unlock == old.unlock
 }
 
-fn group_stricter(old: &Group, new: &Group) -> bool {
-    new.apps.is_superset(&old.apps)
-        && (old.on_open == new.on_open || new.on_open == OnOpen::Close)
+/// A typed daily time: as [`parse_minutes`], within a day.
+pub fn parse_daily_minutes(text: &str) -> Result<u32, Refusal> {
+    match parse_minutes(text) {
+        Ok(minutes) if DAILY_MINUTES.contains(&minutes) => Ok(minutes),
+        Err(Refusal::UnreadableTime) => Err(Refusal::UnreadableTime),
+        _ => Err(Refusal::DailyTimeOutOfRange),
+    }
+}
+
+/// A typed time, such as `2h45`, `90m` or `45` (minutes).
+pub fn parse_minutes(text: &str) -> Result<u32, Refusal> {
+    fn number(digits: &str) -> Result<u64, Refusal> {
+        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(Refusal::UnreadableTime);
+        }
+        // Too long for a number is too long for a day.
+        Ok(digits.parse().unwrap_or(u64::MAX))
+    }
+    let text: String = text
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    let (hours, rest) = match text.split_once('h') {
+        Some((hours, rest)) => (Some(number(hours)?), rest),
+        None => (None, text.as_str()),
+    };
+    let minutes = if rest.is_empty() && hours.is_some() {
+        0
+    } else {
+        number(rest.strip_suffix('m').unwrap_or(rest))?
+    };
+    let total = hours
+        .unwrap_or(0)
+        .saturating_mul(60)
+        .saturating_add(minutes);
+    match u32::try_from(total) {
+        Ok(0) => Err(Refusal::NoDuration),
+        Ok(minutes) => Ok(minutes),
+        // Far longer than any lock: the longest there is.
+        Err(_) => Ok(u32::MAX),
+    }
+}
+
+/// "Group 1", "Profile 2"...: `kind` with the first number not in use.
+pub fn next_name<'a>(kind: &str, taken: impl IntoIterator<Item = &'a str>) -> String {
+    let taken: BTreeSet<&str> = taken.into_iter().collect();
+    (1u32..)
+        .map(|n| format!("{kind} {n}"))
+        .find(|name| !taken.contains(name.as_str()))
+        .unwrap_or_default()
+}
+
+/// Whether `new` locks a group at least as hard as `old`: all a locked profile accepts.
+pub fn rule_stricter(old: &Rule, new: &Rule) -> bool {
+    (old.on_open == new.on_open || new.on_open == OnOpen::Close)
         && new.warning_minutes <= old.warning_minutes
         && old
             .daily_minutes
             .is_none_or(|was| new.daily_minutes.is_some_and(|is| is <= was))
+        && old
+            .app_minutes
+            .iter()
+            .all(|(app, was)| new.app_minutes.get(app).is_some_and(|is| is <= was))
+}
+
+fn check_icon(icon: &str) -> Result<(), Refusal> {
+    if ICONS.contains(&icon) {
+        Ok(())
+    } else {
+        Err(Refusal::UnknownIcon)
+    }
 }
 
 fn check_session(mode: &Mode) -> Result<(), Refusal> {
@@ -103,7 +171,7 @@ impl Core {
             let held = profile
                 .value
                 .groups
-                .iter()
+                .keys()
                 .filter_map(|id| data.groups.get(id).filter(|g| !g.deleted))
                 .flat_map(|g| &g.value.apps)
                 .filter(|a| !self.config.protected.contains(&a.id))
@@ -120,10 +188,29 @@ impl Core {
         }
     }
 
+    /// Whether saving profile `id` as `new`, or deleting it, would raise a daily time that
+    /// another locked profile counts on: the lowest of all applies.
+    fn raises_a_locked_time(&self, id: &str, new: Option<&Profile>) -> bool {
+        self.live_profiles()
+            .filter(|p| p.id != id && self.profile_locked(&p.id))
+            .flat_map(|p| self.data.times(p))
+            .any(|(timed, ..)| {
+                let after = self
+                    .live_profiles()
+                    .filter(|p| p.id != id)
+                    .chain(new)
+                    .flat_map(|p| self.data.times(p))
+                    .filter(|(t, ..)| *t == timed)
+                    .map(|(.., minutes)| minutes)
+                    .min();
+                after > self.data.daily_limit(timed)
+            })
+    }
+
     /// Frozen by a locked profile or by a session that needs a method to stop.
     fn group_locked(&self, id: &str) -> bool {
         self.live_profiles()
-            .any(|p| p.groups.contains(id) && self.profile_locked(&p.id))
+            .any(|p| p.groups.contains_key(id) && self.profile_locked(&p.id))
             || self.guarded_sessions().any(|s| s.groups.contains(id))
     }
 
@@ -144,14 +231,9 @@ impl Core {
         if group.apps.is_empty() {
             return Err(Refusal::NoApp);
         }
-        if group.daily_minutes == Some(0) {
-            return Err(Refusal::DailyTimeTooShort);
-        }
-        if group.warning_minutes > MAX_WARNING_MINUTES {
-            return Err(Refusal::WarningTooLong);
-        }
+        check_icon(&group.icon)?;
         if let Some(old) = self.live_group(&group.id)
-            && !group_stricter(old, &group)
+            && !group.apps.is_superset(&old.apps)
             && self.group_locked(&group.id)
         {
             return Err(Refusal::Locked);
@@ -173,7 +255,7 @@ impl Core {
         if self.live_group(id).is_none() {
             return Err(Refusal::Unknown);
         }
-        if self.live_profiles().any(|p| p.groups.contains(id)) {
+        if self.live_profiles().any(|p| p.groups.contains_key(id)) {
             return Err(Refusal::GroupInUse);
         }
         if self.group_locked(id) {
@@ -187,18 +269,29 @@ impl Core {
         Ok(())
     }
 
-    fn check_groups(&self, groups: &BTreeSet<Id>) -> Result<(), Refusal> {
-        if groups.is_empty() {
+    fn check_groups<'a>(&self, groups: impl Iterator<Item = &'a Id>) -> Result<(), Refusal> {
+        let mut groups = groups.peekable();
+        if groups.peek().is_none() {
             return Err(Refusal::NoGroup);
         }
-        if groups.iter().any(|id| self.live_group(id).is_none()) {
+        if groups.any(|id| self.live_group(id).is_none()) {
             return Err(Refusal::Unknown);
         }
         Ok(())
     }
 
     pub fn save_profile(&mut self, profile: Profile) -> Result<Vec<Warning>, Refusal> {
-        self.check_groups(&profile.groups)?;
+        self.check_groups(profile.groups.keys())?;
+        check_icon(&profile.icon)?;
+        for rule in profile.groups.values() {
+            let mut times = rule.daily_minutes.iter().chain(rule.app_minutes.values());
+            if times.any(|minutes| !DAILY_MINUTES.contains(minutes)) {
+                return Err(Refusal::DailyTimeOutOfRange);
+            }
+            if rule.warning_minutes > MAX_WARNING_MINUTES {
+                return Err(Refusal::WarningTooLong);
+            }
+        }
         if profile.dated.iter().any(|d| d.to <= d.from) {
             return Err(Refusal::IntervalHasNoEnd);
         }
@@ -207,6 +300,9 @@ impl Core {
             && let Some(old) = self.data.profiles.get(&profile.id)
             && !stricter(&old.value, &profile)
         {
+            return Err(Refusal::Locked);
+        }
+        if self.raises_a_locked_time(&profile.id, Some(&profile)) {
             return Err(Refusal::Locked);
         }
         let warnings = if profile
@@ -248,7 +344,7 @@ impl Core {
         if self.data.profiles.get(id).is_none_or(|p| p.deleted) {
             return Err(Refusal::Unknown);
         }
-        if self.profile_locked(id) {
+        if self.profile_locked(id) || self.raises_a_locked_time(id, None) {
             return Err(Refusal::Locked);
         }
         let now = self.clock.utc;
@@ -315,15 +411,16 @@ impl Core {
     }
 
     pub fn save_session(&mut self, session: Session) -> Result<(), Refusal> {
-        self.check_groups(&session.groups)?;
+        self.check_groups(session.groups.iter())?;
         check_session(&session.mode)?;
+        check_icon(&session.icon)?;
         let record = self.record(session);
         self.data.sessions.insert(record.value.id.clone(), record);
         Ok(())
     }
 
     pub fn start_session(&mut self, session: Session, confirmed: bool) -> Result<(), Refusal> {
-        self.check_groups(&session.groups)?;
+        self.check_groups(session.groups.iter())?;
         check_session(&session.mode)?;
         if length(&session.mode).is_some_and(|l| l > LONG_SECONDS) && !confirmed {
             return Err(Refusal::NeedsConfirmation);

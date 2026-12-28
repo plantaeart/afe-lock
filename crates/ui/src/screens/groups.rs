@@ -1,0 +1,358 @@
+//! Groups of apps: one row each, and three steps to make one (S-UI-004).
+
+use afe_lock_core::{App, Group, ICONS, Id, Platform, next_name};
+use gpui_kit::assets::IconName;
+use gpui_kit::{
+    AnyElement, App as Ui, Context, IntoElement, ParentElement as _, Styled as _, Window, div,
+};
+
+use super::editor::Stepper;
+use super::{Action, Backend, Page, Question, Screens, Section, Then};
+use crate::base::{BaseButton, BaseInput, focus_all, icon_tile, note};
+use crate::complex::{
+    AppFace, AppView, ComplexAppPicker, ComplexEmptyState, ComplexGroupRow, ComplexIconPicker,
+    PickApp,
+};
+
+pub(super) const STEPS: [&str; 3] = ["Name and icon", "Apps", "Review"];
+pub(super) const REVIEW: usize = STEPS.len() - 1;
+
+/// A group being made or edited.
+pub(super) struct GroupForm {
+    group: Group,
+    before: Group,
+    /// Reached from a profile: go back there.
+    from_profile: bool,
+    pub(super) at: Stepper,
+}
+
+impl<B: Backend> Screens<B> {
+    pub(super) fn new_group(
+        &mut self,
+        from_profile: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let group = Group {
+            id: self.new_id("group"),
+            name: next_name("Group", self.model.groups.iter().map(|g| g.name.as_str())),
+            ..Group::default()
+        };
+        self.edit_group(group, from_profile, true, 0, window, cx);
+        // Typing replaces the name given by default.
+        focus_all(&self.fields.name, window, cx);
+    }
+
+    pub(super) fn edit_group(
+        &mut self,
+        group: Group,
+        from_profile: bool,
+        new: bool,
+        step: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        Self::set(&self.fields.name, &group.name, window, cx);
+        Self::set(&self.fields.search, "", window, cx);
+        self.error = None;
+        self.group = Some(GroupForm {
+            before: group.clone(),
+            group,
+            from_profile,
+            at: Stepper::new(new, step, STEPS.len()),
+        });
+        cx.notify();
+    }
+
+    /// Back to where the group was opened from, with `made` if one was saved.
+    pub(super) fn leave_group(
+        &mut self,
+        made: Option<Id>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let from_profile = self.group.take().is_some_and(|form| form.from_profile);
+        self.error = None;
+        if from_profile {
+            self.section = Section::Profiles;
+            if let Some(form) = &mut self.profile {
+                if let Some(id) = made {
+                    form.profile.groups.entry(id).or_default();
+                }
+                let name = form.profile.name.clone();
+                Self::set(&self.fields.name, &name, window, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    /// The group with what is typed.
+    fn group_typed(&self, form: &GroupForm, cx: &Ui) -> Group {
+        let mut group = form.group.clone();
+        group.name = Self::typed(&self.fields.name, cx);
+        group
+    }
+
+    pub(super) fn group_unsaved(&self, cx: &Ui) -> bool {
+        self.group
+            .as_ref()
+            .is_some_and(|form| self.group_typed(form, cx) != form.before)
+    }
+
+    pub(super) fn group_why_not(&self, step: usize, cx: &Ui) -> Option<String> {
+        let group = self.group_typed(self.group.as_ref()?, cx);
+        match step {
+            0 if group.name.is_empty() => Some("Give the group a name".into()),
+            1 if group.apps.is_empty() => Some("Choose at least one app".into()),
+            _ => None,
+        }
+    }
+
+    pub(super) fn save_group(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.complete(cx) {
+            return;
+        }
+        let Some(form) = &self.group else {
+            return;
+        };
+        let group = self.group_typed(form, cx);
+        let id = group.id.clone();
+        if self.run(Action::SaveGroup(group), window, cx) {
+            self.leave_group(Some(id), window, cx);
+        }
+    }
+
+    pub(super) fn cancel_group(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.group_unsaved(cx) {
+            self.ask_to_discard(Then::LeaveGroup, cx);
+        } else {
+            self.leave_group(None, window, cx);
+        }
+    }
+
+    pub(super) fn groups(&mut self, cx: &mut Context<Self>) -> Page {
+        if self.group.is_some() {
+            return self.group_editor(cx);
+        }
+        let new = BaseButton::new("new-group", "New group")
+            .primary()
+            .icon(IconName::Plus)
+            .on_click(cx.listener(|this, _, window, cx| this.new_group(false, window, cx)));
+        let header = Self::header("Groups", "Sort your distracting apps once, then lock them.");
+        if self.model.groups.is_empty() {
+            let empty =
+                ComplexEmptyState::new("No group yet", "For example Social, Games or Video.")
+                    .action(new);
+            return Page::new(header, empty);
+        }
+        let rows: Vec<_> = self
+            .model
+            .groups
+            .iter()
+            .enumerate()
+            .map(|(index, group)| {
+                let edited = group.clone();
+                let edit = BaseButton::new(("edit-group", index), "Edit")
+                    .edit()
+                    .icon(IconName::Pencil)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.edit_group(edited.clone(), false, false, 0, window, cx);
+                    }));
+                let (id, name) = (group.id.clone(), group.name.clone());
+                let delete = BaseButton::new(("delete-group", index), "Delete")
+                    .danger()
+                    .icon(IconName::Trash)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.question = Some(Question {
+                            title: format!("Delete {name}?").into(),
+                            text: "Its apps stay on your computer.".into(),
+                            action: "Delete".into(),
+                            danger: true,
+                            then: Then::Run(Box::new(Action::DeleteGroup(id.clone()))),
+                        });
+                        cx.notify();
+                    }));
+                let users: Vec<&str> = self
+                    .model
+                    .profiles
+                    .iter()
+                    .filter(|p| p.groups.contains_key(&group.id))
+                    .map(|p| p.name.as_str())
+                    .collect();
+                let about = if users.is_empty() {
+                    "In no profile yet".to_owned()
+                } else {
+                    format!("In {}", users.join(", "))
+                };
+                let opened = group.clone();
+                ComplexGroupRow::new(group.name.clone(), group.icon.clone(), about)
+                    .apps(self.faces([&group.id]))
+                    .action(edit)
+                    .action(delete)
+                    .on_open(
+                        ("open-group", index),
+                        cx.listener(move |this, _, window, cx| {
+                            this.edit_group(opened.clone(), false, false, REVIEW, window, cx);
+                        }),
+                    )
+            })
+            .collect();
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap_6()
+            .children(self.error_line(cx))
+            .child(self.grid("groups", 1, rows));
+        Page::new(header.action(new), body)
+    }
+
+    /// The name and the icon.
+    fn group_name_part(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let Some(form) = &self.group else {
+            return Vec::new();
+        };
+        let named = div()
+            .flex()
+            .items_center()
+            .gap_3()
+            .child(icon_tile(&form.group.icon, 56., cx))
+            .child(BaseInput::new(&self.fields.name, "Group name"));
+        let icons = ComplexIconPicker::new("group-icon", &ICONS, form.group.icon.clone()).on_pick(
+            cx.listener(|this, index: &usize, _, cx| {
+                if let (Some(form), Some(&icon)) = (&mut this.group, ICONS.get(*index)) {
+                    form.group.icon = icon.into();
+                }
+                this.error = None;
+                cx.notify();
+            }),
+        );
+        vec![
+            named.into_any_element(),
+            note("Icon", cx).into_any_element(),
+            icons.into_any_element(),
+        ]
+    }
+
+    /// The search and the apps.
+    fn apps_part(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let Some(form) = &self.group else {
+            return Vec::new();
+        };
+        let group = &form.group;
+        let search = Self::typed(&self.fields.search, cx).to_lowercase();
+        let chosen = |id: &str| group.apps.iter().any(|a| a.id == id);
+        // Open apps first, then by name.
+        let mut apps: Vec<_> = self
+            .model
+            .apps
+            .iter()
+            .filter(|a| a.name.to_lowercase().contains(&search))
+            .collect();
+        apps.sort_by_cached_key(|a| (!a.open, a.name.to_lowercase()));
+        let ids: Vec<String> = apps.iter().map(|a| a.id.clone()).collect();
+        let held = self.model.held.contains(&group.id);
+        let picks = apps.iter().map(|a| PickApp {
+            name: a.name.clone().into(),
+            icon: a.icon.clone(),
+            open: a.open,
+            on: chosen(&a.id),
+            // A lock keeps what the group already holds.
+            fixed: held && form.before.apps.iter().any(|x| x.id == a.id),
+        });
+        let picker = ComplexAppPicker::new("group-apps", picks)
+            .view(self.model.view)
+            .count(group.apps.len())
+            .bare()
+            .on_view(cx.listener(|this, view: &AppView, window, cx| {
+                this.run(Action::SetView(*view), window, cx);
+            }))
+            .on_pick(cx.listener(move |this, index: &usize, _, cx| {
+                let (Some(form), Some(id)) = (&mut this.group, ids.get(*index)) else {
+                    return;
+                };
+                let app = App {
+                    platform: Platform::Desktop,
+                    id: id.clone(),
+                };
+                this.error = None;
+                if !form.group.apps.remove(&app) {
+                    form.group.apps.insert(app);
+                }
+                cx.notify();
+            }));
+        vec![
+            BaseInput::new(&self.fields.search, "Search apps").into_any_element(),
+            picker.into_any_element(),
+        ]
+    }
+
+    /// The icon and name, then each part, with what changed.
+    fn group_review(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let Some(form) = &self.group else {
+            return Vec::new();
+        };
+        let group = self.group_typed(form, cx);
+        let renamed = group.name != form.before.name || group.icon != form.before.icon;
+        let repicked = group.apps != form.before.apps;
+        let apps = self
+            .model
+            .apps
+            .iter()
+            .filter(|a| group.apps.iter().any(|x| x.id == a.id))
+            .map(|a| AppFace {
+                name: a.name.clone().into(),
+                icon: a.icon.clone(),
+            })
+            .collect();
+        let name = vec![Self::review_name(&group.icon, group.name.clone(), cx)];
+        let apps = vec![Self::app_names(apps, cx).into_any_element()];
+        vec![
+            self.review_part(
+                "Name and icon",
+                "edit-name",
+                0,
+                renamed.then_some("changed-name"),
+                name,
+                cx,
+            ),
+            self.review_part(
+                "Apps",
+                "edit-apps",
+                1,
+                repicked.then_some("changed-apps"),
+                apps,
+                cx,
+            ),
+        ]
+    }
+
+    fn group_editor(&mut self, cx: &mut Context<Self>) -> Page {
+        let Some(form) = &self.group else {
+            return Page::new(Self::header("Groups", ""), div());
+        };
+        let held = self.model.held.contains(&form.group.id);
+        let locked = held.then(|| note("A lock holds this group: no app can be taken out.", cx));
+        let title = if form.at.new {
+            "New group".to_owned()
+        } else {
+            form.before.name.clone()
+        };
+        let back = if form.from_profile {
+            "Profile"
+        } else {
+            "Groups"
+        };
+        let parts = match form.at.step {
+            0 => self.group_name_part(cx),
+            1 => self.apps_part(cx),
+            _ => self.group_review(cx),
+        };
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .children(locked)
+            .children(parts);
+        self.editor_page(title, back, body, cx)
+    }
+}

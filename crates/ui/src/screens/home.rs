@@ -1,0 +1,439 @@
+//! What is locked now, today's time and a lock in one press (S-UI-003).
+
+use afe_lock_core::{Id, Profile, Target, Until, parse_minutes};
+use gpui_kit::assets::IconName;
+use gpui_kit::{
+    AnyElement, App, ClickEvent, Context, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement as _, Styled as _, Window, div,
+};
+
+use super::model::said;
+use super::{Action, Backend, Lock, Page, Question, Screens, Section, Then, Way, groups, profiles};
+use crate::base::{
+    BaseButton, BaseDialog, BaseInput, BaseProgressRing, BaseSegmented, focus_all, note,
+};
+use crate::complex::{
+    ComplexCard, ComplexEmptyState, ComplexLockHero, ComplexQuickCard, ComplexSection,
+    ComplexStatCard,
+};
+use crate::design::{Hue, glyph, time_words};
+use crate::face::{Face, face};
+
+const DURATIONS: [(&str, u32); 3] = [("30m", 30), ("1h", 60), ("2h", 120)];
+/// One hour, until another is picked.
+const USUAL: usize = 1;
+
+/// The question of how long to lock a profile for.
+pub(super) struct LockAsk {
+    profile: Id,
+    name: String,
+    /// `DURATIONS.len()` is "Other", typed.
+    duration: usize,
+}
+
+fn clock(seconds: u64) -> String {
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
+impl<B: Backend> Screens<B> {
+    pub(super) fn home(&mut self, cx: &mut Context<Self>) -> Page {
+        let calm = self.model.locks.is_empty() && self.model.running.is_none();
+        let new = BaseButton::new("new-profile", "New profile")
+            .primary()
+            .icon(IconName::Plus)
+            .on_click(cx.listener(|this, _, window, cx| this.new_profile_from_home(window, cx)));
+        let header = if calm {
+            let action = div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .child(face(Face::Happy, 48.))
+                .child(new);
+            Self::header("Home", "Nothing is locked.").action(action)
+        } else {
+            Self::header("Home", "What is locked now.").action(new)
+        };
+        let mut page = div().flex().flex_col().gap_6();
+
+        if let Some(running) = &self.model.running {
+            let open = BaseButton::new("to-focus", "Open focus")
+                .secondary()
+                .on_click(cx.listener(|this, _, _, cx| this.show(Section::Focus, cx)));
+            page = page.child(
+                ComplexCard::new("home-focus").child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap_4()
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .child(
+                                    div()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child(format!("Focus: {}", running.session.name)),
+                                )
+                                .child(note(format!("{} · {}", running.status, running.time), cx)),
+                        )
+                        .child(open),
+                ),
+            );
+        }
+
+        if self.model.profiles.is_empty() {
+            let start = BaseButton::new("first-profile", "Set up my first profile")
+                .primary()
+                .on_click(
+                    cx.listener(|this, _, window, cx| this.new_profile_from_home(window, cx)),
+                );
+            let empty = ComplexEmptyState::new(
+                "Nothing to lock yet",
+                "A profile says which apps to lock, when, and how to get out.",
+            )
+            .action(start);
+            return Page::new(header, page.child(empty));
+        }
+
+        let locks = self.model.locks.clone();
+        for (index, lock) in locks.iter().enumerate() {
+            let hero = self.hero(index, lock, cx);
+            page = page.child(div().id(("lock", index)).child(hero));
+        }
+        let body = page.children(self.today(cx)).child(self.lock_now_cards(cx));
+        Page::new(header, body)
+    }
+
+    fn new_profile_from_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.show(Section::Profiles, cx);
+        self.new_profile(window, cx);
+    }
+
+    /// From a card of Home to the profile it is about.
+    fn open_profile(
+        profile: Profile,
+        cx: &mut Context<Self>,
+    ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static + use<B> {
+        let view = cx.weak_entity();
+        move |_, window, cx| {
+            view.update(cx, |this, cx| {
+                this.show(Section::Profiles, cx);
+                this.edit_profile(profile.clone(), false, profiles::REVIEW, window, cx);
+            })
+            .ok();
+        }
+    }
+
+    fn hero(&self, index: usize, lock: &Lock, cx: &mut Context<Self>) -> ComplexLockHero {
+        let profile = self.model.profiles.iter().find(|p| p.id == lock.profile);
+        let (desktop, phone) = profile.map_or((false, false), |p| self.devices(p.groups.keys()));
+        let way = self.way_out(index, Target::Profile(lock.profile.clone()), &lock.way, cx);
+        let hero = ComplexLockHero::new(
+            lock.name.clone(),
+            format!("Free at {} · {}", lock.until, lock.left),
+        )
+        .part(lock.part)
+        .devices(desktop, phone)
+        .apps(lock.apps.clone())
+        .way(way);
+        match profile {
+            Some(profile) => hero.on_open(
+                ("open-lock", index),
+                Self::open_profile(profile.clone(), cx),
+            ),
+            None => hero,
+        }
+    }
+
+    /// Daily times as rings, and the next lock.
+    fn today(&self, cx: &mut Context<Self>) -> Option<ComplexSection> {
+        let mut cards: Vec<AnyElement> = Vec::new();
+        for (index, daily) in self.model.daily.iter().enumerate() {
+            let Some(group) = self.model.groups.iter().find(|g| g.id == daily.group) else {
+                continue;
+            };
+            // An app's own time goes by its name and icon.
+            let app = daily
+                .app
+                .as_ref()
+                .and_then(|id| self.model.apps.iter().find(|a| &a.id == id));
+            let name = app.map_or(&group.name, |app| &app.name);
+            let card = ComplexStatCard::new(
+                name.clone(),
+                format!("{} of {} min left", daily.left, daily.limit),
+                glyph(&group.icon).1,
+                daily.left as f32 / daily.limit.max(1) as f32,
+            )
+            .label(format!("{}m", daily.left));
+            let card = match app {
+                Some(app) => card.app(app.icon.clone()),
+                None => card.tag(group.icon.clone()),
+            };
+            let opened = group.clone();
+            let card = card.on_open(
+                ("open-today", index),
+                cx.listener(move |this, _, window, cx| {
+                    this.show(Section::Groups, cx);
+                    let group = opened.clone();
+                    this.edit_group(group, false, false, groups::REVIEW, window, cx);
+                }),
+            );
+            cards.push(card.into_any_element());
+        }
+        if let Some(next) = self.model.next.first()
+            && let Some(profile) = self.model.profiles.iter().find(|p| p.id == next.profile)
+        {
+            cards.push(
+                ComplexStatCard::new(
+                    profile.name.clone(),
+                    format!("Next lock: {}", next.at),
+                    Hue::Green,
+                    1.,
+                )
+                .mark(profile.icon.clone())
+                .on_open("open-next", Self::open_profile(profile.clone(), cx))
+                .into_any_element(),
+            );
+        }
+        (!cards.is_empty())
+            .then(|| ComplexSection::new("Today").child(self.grid("today", 3, cards)))
+    }
+
+    /// The buttons or the wait of one lock.
+    pub(super) fn way_out(
+        &self,
+        index: usize,
+        target: Target,
+        way: &Way,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let row = div().flex().flex_wrap().items_center().gap_2();
+        let ask = |emergency| Action::Ask {
+            target: target.clone(),
+            emergency,
+        };
+        match way {
+            Way::None => row
+                .child(note("No way out: it ends by itself.", cx))
+                .into_any_element(),
+            Way::Free => {
+                let Target::Session(id) = target.clone() else {
+                    return row.into_any_element();
+                };
+                row.child(
+                    BaseButton::new(("stop", index), "Stop")
+                        .secondary()
+                        .on_click(self.on(Action::Stop(id), cx)),
+                )
+                .into_any_element()
+            }
+            Way::Ask { wait, emergency } => {
+                let unlock = wait.then(|| {
+                    let label = match target {
+                        Target::Profile(_) => "Unlock...",
+                        Target::Session(_) => "Stop...",
+                    };
+                    BaseButton::new(("unlock", index), label)
+                        .edit()
+                        .icon(IconName::LockOpen)
+                        .on_click(self.on(ask(false), cx))
+                });
+                let urgent = emergency.as_ref().map(|used| {
+                    let button = BaseButton::new(("urgent", index), "Emergency")
+                        .danger()
+                        .disabled(used.is_some());
+                    let button = button.on_click(self.on(ask(true), cx));
+                    let when = used
+                        .as_ref()
+                        .map(|when| note(format!("Used: back on {when}"), cx));
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(button)
+                        .children(when)
+                });
+                row.children(unlock).children(urgent).into_any_element()
+            }
+            Way::Waiting {
+                left,
+                part,
+                emergency,
+            } => {
+                let about = if *emergency {
+                    "Emergency unlock: confirm when the hour is over."
+                } else {
+                    "Then confirm to unlock."
+                };
+                row.gap_4()
+                    .child(
+                        BaseProgressRing::new(("waiting", index), *part, clock(*left))
+                            .running(true),
+                    )
+                    .child(note(about, cx))
+                    .into_any_element()
+            }
+            Way::Ready { left, minutes } => {
+                let confirm = |until| Action::Confirm {
+                    target: target.clone(),
+                    until,
+                };
+                // A session just stops: there is no next lock to wait for.
+                if matches!(target, Target::Session(_)) {
+                    let stop = BaseButton::new(("some", index), "Stop now")
+                        .primary()
+                        .on_click(self.on(confirm(Until::NextPeriod), cx));
+                    return div()
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .child(row.child(stop))
+                        .child(note(format!("Confirm within {}", clock(*left)), cx))
+                        .into_any_element();
+                }
+                let next = BaseButton::new(("next", index), "Unlock until the next lock")
+                    .secondary()
+                    .on_click(self.on(confirm(Until::NextPeriod), cx));
+                let some = BaseButton::new(("some", index), format!("Unlock for {minutes} min"))
+                    .primary()
+                    .on_click(self.on(confirm(Until::Minutes), cx));
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(row.child(some).child(next))
+                    .child(note(format!("Confirm within {}", clock(*left)), cx))
+                    .into_any_element()
+            }
+        }
+    }
+
+    fn quick_card(
+        &self,
+        index: usize,
+        profile: &Profile,
+        cx: &mut Context<Self>,
+    ) -> ComplexQuickCard {
+        let id = profile.id.clone();
+        let go = BaseButton::new(("lock-now", index), "Lock")
+            .go()
+            .icon(IconName::Lock)
+            .wide()
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.ask_lock(id.clone(), window, cx);
+            }));
+        ComplexQuickCard::new(profile.name.clone(), profile.icon.clone())
+            .apps(self.faces(profile.groups.keys()))
+            .control(go)
+            .on_open(
+                ("open-quick", index),
+                Self::open_profile(profile.clone(), cx),
+            )
+    }
+
+    fn lock_now_cards(&self, cx: &mut Context<Self>) -> ComplexSection {
+        let cards: Vec<_> = self
+            .model
+            .profiles
+            .iter()
+            .enumerate()
+            .map(|(index, profile)| self.quick_card(index, profile, cx))
+            .collect();
+        let section = ComplexSection::new("Lock now").child(self.grid("quick", 3, cards));
+        match self.error_line(cx) {
+            Some(error) if self.lock.is_none() => section.child(error),
+            _ => section,
+        }
+    }
+
+    /// Asks how long to lock this profile for.
+    pub(super) fn ask_lock(&mut self, profile: Id, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(found) = self.model.profiles.iter().find(|p| p.id == profile) else {
+            return;
+        };
+        self.lock = Some(LockAsk {
+            name: found.name.clone(),
+            profile,
+            duration: USUAL,
+        });
+        Self::set(&self.fields.time, "", window, cx);
+        self.error = None;
+        cx.notify();
+    }
+
+    pub(super) fn lock_dialog(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let ask = self.lock.as_ref()?;
+        let labels = DURATIONS.iter().map(|d| d.0).chain(["Other"]);
+        let durations = BaseSegmented::new("lock-for", labels)
+            .chosen(ask.duration)
+            .on_pick(cx.listener(|this, picked: &usize, window, cx| {
+                if let Some(ask) = &mut this.lock {
+                    ask.duration = *picked;
+                }
+                if *picked == DURATIONS.len() {
+                    focus_all(&this.fields.time, window, cx);
+                }
+                this.error = None;
+                cx.notify();
+            }));
+        let typed = (ask.duration == DURATIONS.len())
+            .then(|| BaseInput::new(&self.fields.time, "Time to lock for"));
+        let mut dialog = BaseDialog::new(
+            "lock",
+            format!("Lock {}?", ask.name),
+            "You can only leave by its unlock methods.",
+            "Lock",
+        )
+        .on_cancel(cx.listener(|this, _, _, cx| {
+            this.lock = None;
+            this.error = None;
+            cx.notify();
+        }))
+        .on_confirm(cx.listener(|this, _, window, cx| this.lock_now(window, cx)));
+        dialog.extend([durations.into_any_element()]);
+        dialog.extend(typed.map(IntoElement::into_any_element));
+        if let Some(error) = &self.error {
+            dialog = dialog.error(error.clone());
+        }
+        Some(Self::overlay("lock-ask", dialog, cx))
+    }
+
+    /// Locks for the chosen time, asking once more when it is longer than a day.
+    fn lock_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(ask) = &self.lock else {
+            return;
+        };
+        let minutes = match DURATIONS.get(ask.duration) {
+            Some(&(_, minutes)) => Ok(minutes),
+            None => parse_minutes(&Self::typed(&self.fields.time, cx)),
+        };
+        let minutes = match minutes {
+            Ok(minutes) => minutes,
+            Err(refusal) => {
+                self.error = Some(said(refusal).into());
+                cx.notify();
+                return;
+            }
+        };
+        let action = Action::LockNow {
+            profile: ask.profile.clone(),
+            minutes,
+        };
+        if minutes <= 24 * 60 {
+            if self.run(action, window, cx) {
+                self.lock = None;
+            }
+            return;
+        }
+        self.question = Some(Question {
+            title: format!("Lock {} for {}?", ask.name, time_words(minutes)).into(),
+            text: "Longer than a day. You can only leave by its unlock methods.".into(),
+            action: "Lock".into(),
+            danger: true,
+            then: Then::Run(Box::new(action)),
+        });
+        self.lock = None;
+        cx.notify();
+    }
+}

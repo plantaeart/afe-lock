@@ -8,7 +8,7 @@ use gpui_kit::assets::AllAssets;
 use gpui_kit::{HeadlessAppContext, px, size};
 
 /// Components per picture and its height, so that nothing is cut.
-const PAGES: [(&str, &[Kind], f32); 6] = [
+const PAGES: [(&str, &[Kind], f32); 7] = [
     (
         "1-controls",
         &[
@@ -49,7 +49,8 @@ const PAGES: [(&str, &[Kind], f32); 6] = [
         &[
             Kind::EmptyState,
             Kind::PaletteSwatch,
-            Kind::SetupGuide,
+            Kind::Steps,
+            Kind::ActionBox,
             Kind::AppPicker,
             Kind::IntervalEditor,
         ],
@@ -66,6 +67,22 @@ const PAGES: [(&str, &[Kind], f32); 6] = [
         2900.,
     ),
     ("6-mascot", &[], 1100.),
+    (
+        "7-cards",
+        &[
+            Kind::Tile,
+            Kind::IconPicker,
+            Kind::Week,
+            Kind::LockHero,
+            Kind::StatCard,
+            Kind::QuickCard,
+            Kind::GroupRow,
+            Kind::ProfileCard,
+            Kind::RuleRow,
+            Kind::FocusCard,
+        ],
+        3000.,
+    ),
 ];
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -78,6 +95,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 gpui_platform::current_headless_renderer()
             });
             cx.update(gpui_kit::init);
+            // A picture is of the page at rest.
+            cx.update(|cx| cx.set_reduce_motion(true));
             let look = Look {
                 mode,
                 ..Look::default()

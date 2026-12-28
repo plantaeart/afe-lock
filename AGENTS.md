@@ -19,6 +19,8 @@ In `crates/ui`, two layers:
 - `base/`: `BaseButton`, `BaseDropdown`, `BaseSwitch`, `BaseInput`... one per control. The only code that imports `gpui-component`; sizes, colors from the palette and accessibility live here.
 - `complex/`: `Complex*` (profile card, schedule editor, app list...), built from `Base*` and GPUI layout only.
 
+`screens/` draws a `Model` and asks a `Backend` to act, with no rule of its own (`just preview` runs it on made-up data).
+
 Screens use `Base*` and `Complex*`. A missing control gets a new `Base*` first; reuse one before making one. The crate comes with a test that refuses a `gpui-component` import outside `base/`.
 
 ## Commands
@@ -30,6 +32,7 @@ Screens use `Base*` and `Complex*`. A missing control gets a new `Base*` first; 
 - Spec first: write the spec, the owner accepts it, then a failing test carrying its code, then code.
 - `just verify` is green before every commit.
 - Tests never stop a real process, change the clock or touch the real home: they use fakes and temporary folders.
+- A try on a real desktop only locks apps the owner does not use, such as Calculator or Clocks.
 - Never block the phone dialer, the launcher or system settings. Every lock ends at its end time.
 - The repository is public: no personal data, local paths, keys or tokens in files, tests or history.
 - A platform is supported only once it was run on a real machine (skill `afe-cross-platform`).

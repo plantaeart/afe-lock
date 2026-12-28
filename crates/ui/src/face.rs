@@ -55,11 +55,18 @@ faces! {
     Yawning => "mascot/yawning.svg",
 }
 
+/// The dark square behind the guard, there for the app's icon.
+const TILE: &str = r##"<rect width="128" height="128" rx="28" fill="#1a1714"/>"##;
+
+/// The guard standing on the page itself, without the tile.
 pub fn face(face: Face, size: f32) -> impl IntoElement {
     static IMAGES: LazyLock<Vec<Arc<Image>>> = LazyLock::new(|| {
         Face::SVG
             .iter()
-            .map(|svg| Arc::new(Image::from_bytes(ImageFormat::Svg, svg.to_vec())))
+            .map(|svg| {
+                let bare = String::from_utf8_lossy(svg).replacen(TILE, "", 1);
+                Arc::new(Image::from_bytes(ImageFormat::Svg, bare.into_bytes()))
+            })
             .collect()
     });
     img(Arc::clone(&IMAGES[face as usize]))

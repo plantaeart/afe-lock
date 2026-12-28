@@ -4,7 +4,9 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
+use afe_lock_ui::base::{button_looks, hex};
 use afe_lock_ui::catalogue::{Kind, State};
 use afe_lock_ui::design::*;
 
@@ -70,6 +72,7 @@ fn test_t_gui_002_every_component_and_state_is_listed() {
             "Tooltip",
             "Toast",
             "ProgressRing",
+            "Tile",
             "TitleBar"
         ]
     );
@@ -84,13 +87,23 @@ fn test_t_gui_002_every_component_and_state_is_listed() {
             "Row",
             "EmptyState",
             "PaletteSwatch",
-            "SetupGuide",
+            "Steps",
+            "ActionBox",
             "AppPicker",
             "IntervalEditor",
             "UnlockEditor",
             "FocusTimer",
             "BlockScreen",
-            "LockWarning"
+            "LockWarning",
+            "IconPicker",
+            "Week",
+            "LockHero",
+            "StatCard",
+            "QuickCard",
+            "GroupRow",
+            "ProfileCard",
+            "RuleRow",
+            "FocusCard"
         ]
     );
     for kind in Kind::ALL {
@@ -107,8 +120,8 @@ fn test_t_gui_002_every_component_and_state_is_listed() {
 
 #[test]
 fn test_t_gui_003_every_palette_has_its_light_and_dark() {
-    let keys: Vec<_> = PALETTES.iter().map(|p| p.key).collect();
-    assert_eq!(keys, ["afe", "rosewood", "neo", "ink", "lagoon", "forest"]);
+    let keys: std::collections::BTreeSet<_> = PALETTES.iter().map(|p| p.key).collect();
+    assert_eq!(keys.len(), PALETTES.len(), "no theme twice");
     for palette in &PALETTES {
         for (mode, expected) in [(Mode::Light, palette.light), (Mode::Dark, palette.dark)] {
             let look = Look {
@@ -210,5 +223,92 @@ fn test_t_gui_008_every_tone_has_a_word_beside_its_colour() {
                 .all(|other| other.word() != tone.word())
         );
         let _ = tone.icon();
+    }
+}
+
+#[test]
+fn test_t_gui_032_all_20_themes_keep_the_extra_colours_readable() {
+    assert_eq!(PALETTES.len(), 20);
+    let mut weak = Vec::new();
+    for palette in &PALETTES {
+        for (dark, c) in [(false, palette.light), (true, palette.dark)] {
+            for hue in Hue::ALL {
+                let ratio = contrast(hue.color(dark), c.surface);
+                if ratio < 3.0 {
+                    weak.push(format!("{} dark={dark} {hue:?} {ratio:.2}", palette.key));
+                }
+            }
+        }
+    }
+    assert!(weak.is_empty(), "{weak:#?}");
+}
+
+#[test]
+fn test_t_gui_039_back_and_cancel_are_filled() {
+    for palette in &PALETTES {
+        for c in [palette.light, palette.dark] {
+            let rest = button_looks(WAY_BACK, c).rest;
+            assert!(rest.bg.a == 1., "{}", palette.key);
+        }
+    }
+}
+
+#[test]
+fn test_t_gui_044_each_item_button_has_its_own_readable_colour() {
+    let kinds = [ButtonKind::Edit, ButtonKind::Go, ButtonKind::Danger];
+    for palette in &PALETTES {
+        for c in [palette.light, palette.dark] {
+            for (kind, colour) in kinds.into_iter().zip([c.info, c.success, c.danger]) {
+                let case = format!("{} {kind:?}", palette.key);
+                assert!(button_looks(kind, c).rest.text == hex(colour), "{case}");
+                assert!(contrast(colour, c.surface) >= 4.5, "{case}");
+            }
+            assert!(c.info != c.success && c.info != c.danger && c.success != c.danger);
+        }
+    }
+}
+
+#[test]
+fn test_t_gui_040_motion_is_short_and_stops_when_asked() {
+    for motion in Motion::ALL {
+        assert_eq!(motion.time(true), Duration::ZERO, "{motion:?}");
+        let time = motion.time(false);
+        assert!(!time.is_zero(), "{motion:?}");
+        assert!(time <= Duration::from_millis(250), "{motion:?}");
+    }
+}
+
+#[test]
+fn test_t_gui_041_a_ring_moves_between_two_seconds() {
+    let second = Duration::from_secs(1);
+    let at = |millis| glide(0.5, 0.4, Duration::from_millis(millis), second);
+    assert!((at(0) - 0.5).abs() < 1e-6);
+    assert!((at(500) - 0.45).abs() < 1e-6);
+    assert!((at(1000) - 0.4).abs() < 1e-6);
+    assert!((at(5000) - 0.4).abs() < 1e-6);
+}
+
+#[test]
+fn test_t_gui_033_hover_stands_out_and_disabled_is_grey() {
+    for palette in &PALETTES {
+        for c in [palette.light, palette.dark] {
+            for kind in ButtonKind::ALL {
+                let looks = button_looks(kind, c);
+                let case = format!("{} {kind:?}", palette.key);
+                // Never fainter than at rest, and the accent only gets brighter.
+                assert!(looks.hover.bg.a >= looks.rest.bg.a, "{case}");
+                if kind == ButtonKind::Primary {
+                    assert!(looks.hover.bg.l >= looks.rest.bg.l, "{case}");
+                    assert!(looks.glow.is_some(), "{case} lifts");
+                }
+                assert!(looks.hover.bg != looks.rest.bg, "{case}");
+                if kind == ButtonKind::Quiet {
+                    assert!(looks.disabled.bg.a == 0., "{case}");
+                } else {
+                    assert!(looks.disabled.bg == hex(c.raised), "{case}");
+                    assert!(looks.disabled.text == hex(c.muted), "{case}");
+                }
+            }
+        }
     }
 }

@@ -1,0 +1,683 @@
+//! Made-up data that behaves enough like the service to click through: for the preview and
+//! its pictures. Waits last 10 seconds.
+
+use std::collections::BTreeSet;
+use std::time::Duration;
+
+use afe_lock_core::*;
+use chrono::{Local, NaiveTime, TimeDelta, Weekday};
+
+use gpui_kit::{Context, Window};
+
+use super::model::said;
+use super::{Action, AppItem, Backend, Daily, Lock, Model, Next, Running, Screens, Section, Way};
+use crate::complex::{AppFace, AppView};
+use crate::design::Look;
+
+const WAIT: u64 = 10;
+const CONFIRM: u64 = 300;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Scenario {
+    FirstRun,
+    Free,
+    Locked,
+}
+
+#[derive(Default)]
+pub struct Fake {
+    model: Model,
+    /// Seconds the focus session has run.
+    focused: u64,
+}
+
+fn group(id: &str, name: &str, icon: &str, apps: Vec<String>) -> Group {
+    Group {
+        id: id.into(),
+        name: name.into(),
+        icon: icon.into(),
+        apps: apps
+            .into_iter()
+            .map(|id| App {
+                platform: Platform::Desktop,
+                id,
+            })
+            .collect(),
+    }
+}
+
+/// Three apps whose id or name hold one of `words`, made up to two with any other.
+fn pick(apps: &[AppItem], words: &[&str]) -> Vec<String> {
+    let like = |app: &AppItem| {
+        let text = format!("{} {}", app.id, app.name).to_lowercase();
+        words.iter().any(|word| text.contains(word))
+    };
+    let mut picked: Vec<String> = apps
+        .iter()
+        .filter(|a| like(a))
+        .take(3)
+        .map(|a| a.id.clone())
+        .collect();
+    // Spread the fill over the list, so that two groups do not look the same.
+    let start = words.len() * 3 % apps.len().max(1);
+    for app in apps.iter().cycle().skip(start).take(apps.len()) {
+        if picked.len() >= 2 {
+            break;
+        }
+        if !picked.contains(&app.id) {
+            picked.push(app.id.clone());
+        }
+    }
+    picked
+}
+
+fn rule(on_open: OnOpen, daily_minutes: Option<u32>) -> Rule {
+    Rule {
+        daily_minutes,
+        on_open,
+        ..Rule::default()
+    }
+}
+
+struct Sketch {
+    id: &'static str,
+    name: &'static str,
+    icon: &'static str,
+    groups: &'static [(&'static str, OnOpen, Option<u32>)],
+    days: usize,
+    hours: (u32, u32),
+}
+
+fn profile(sketch: &Sketch) -> Profile {
+    let week = [
+        Weekday::Mon,
+        Weekday::Tue,
+        Weekday::Wed,
+        Weekday::Thu,
+        Weekday::Fri,
+        Weekday::Sat,
+        Weekday::Sun,
+    ];
+    let hour = |h| NaiveTime::from_hms_opt(h, 0, 0).unwrap_or_default();
+    Profile {
+        id: sketch.id.into(),
+        name: sketch.name.into(),
+        icon: sketch.icon.into(),
+        groups: sketch
+            .groups
+            .iter()
+            .map(|&(id, on_open, daily)| (id.to_owned(), rule(on_open, daily)))
+            .collect(),
+        weekly: vec![Weekly {
+            days: week.iter().copied().take(sketch.days).collect(),
+            from: hour(sketch.hours.0),
+            to: hour(sketch.hours.1),
+        }],
+        unlock: Unlock {
+            gate: Gate {
+                methods: BTreeSet::from([Method::Wait]),
+                wait_minutes: 5,
+                confirm: Confirm::WithinFiveMinutes,
+            },
+            minutes: 15,
+            emergency: true,
+            used_time_final: false,
+        },
+        message: Some("Finish the report first.".into()),
+        ..Profile::default()
+    }
+}
+
+const WORK: Sketch = Sketch {
+    id: "work",
+    name: "Work",
+    icon: "briefcase",
+    groups: &[
+        ("games", OnOpen::Close, Some(60)),
+        ("chat", OnOpen::Fold, None),
+        ("video", OnOpen::Close, Some(30)),
+    ],
+    days: 5,
+    hours: (9, 17),
+};
+const SLEEP: Sketch = Sketch {
+    id: "sleep",
+    name: "Sleep",
+    icon: "moon",
+    groups: &[("games", OnOpen::Close, None)],
+    days: 7,
+    hours: (23, 7),
+};
+const STUDY: Sketch = Sketch {
+    id: "new",
+    name: "Study",
+    icon: "book-open",
+    groups: &[("chat", OnOpen::Close, None)],
+    days: 5,
+    hours: (18, 20),
+};
+
+/// Apps for when none are given: tests and pictures need no real ones.
+fn made_up() -> Vec<AppItem> {
+    [
+        ("chat", "Chat", true),
+        ("game", "Space Game", false),
+        ("video", "Video", false),
+        ("social", "Social", true),
+        ("music", "Music", false),
+        ("mail", "Mail", false),
+        ("shop", "Shop", false),
+        ("forum", "Forum", false),
+    ]
+    .map(|(id, name, open)| AppItem {
+        id: id.into(),
+        name: name.into(),
+        open,
+        icon: None,
+    })
+    .to_vec()
+}
+
+fn session(id: &str, name: &str, mode: Mode, groups: &[&str]) -> Session {
+    Session {
+        id: id.into(),
+        name: name.into(),
+        icon: match mode {
+            Mode::Timer { .. } => "book-open",
+            Mode::Pomodoro { .. } => "briefcase",
+            Mode::Stopwatch => "play",
+        }
+        .into(),
+        mode,
+        groups: groups.iter().map(|&g| g.to_owned()).collect(),
+        stop: None,
+        devices: Devices::This,
+        on_open: OnOpen::Close,
+    }
+}
+
+impl Fake {
+    pub fn new(scenario: Scenario, look: Look) -> Fake {
+        Fake::with_apps(scenario, look, made_up())
+    }
+
+    /// The made-up groups and profiles over these apps.
+    pub fn with_apps(scenario: Scenario, look: Look, apps: Vec<AppItem>) -> Fake {
+        let games = pick(&apps, &["steam", "game", "lutris", "heroic"]);
+        let chat = pick(
+            &apps,
+            &["discord", "telegram", "slack", "chat", "social", "vivaldi"],
+        );
+        let video = pick(&apps, &["vlc", "video", "totem", "firefox"]);
+        let music = pick(&apps, &["spotify", "music", "rhythmbox"]);
+        let mut fake = Fake {
+            model: Model {
+                apps,
+                look,
+                ..Model::default()
+            },
+            focused: 0,
+        };
+        if scenario == Scenario::FirstRun {
+            return fake;
+        }
+        let model = &mut fake.model;
+        model.groups = vec![
+            group("games", "Games", "gamepad-2", games),
+            group("chat", "Chat", "message-circle", chat),
+            group("video", "Video", "play", video),
+            group("music", "Music", "headphones", music),
+        ];
+        model.profiles = vec![profile(&WORK), profile(&SLEEP)];
+        model.daily = vec![
+            Daily {
+                group: "games".into(),
+                app: None,
+                left: 42,
+                limit: 60,
+            },
+            Daily {
+                group: "video".into(),
+                app: None,
+                left: 5,
+                limit: 30,
+            },
+        ];
+        // One app with a time of its own, so that "Advanced" has something to show.
+        let first = model.groups.first().and_then(|g| g.apps.first()).cloned();
+        let games = model
+            .profiles
+            .first_mut()
+            .and_then(|p| p.groups.get_mut("games"));
+        if let (Some(app), Some(rule)) = (first, games) {
+            model.daily.push(Daily {
+                group: "games".into(),
+                app: Some(app.id.clone()),
+                left: 12,
+                limit: 30,
+            });
+            rule.app_minutes.insert(app, 30);
+        }
+        model.saved = vec![
+            session("deep", "Deep work", Mode::Timer { minutes: 45 }, &["chat"]),
+            session("pomodoro", "Pomodoro", Mode::POMODORO, &["games", "chat"]),
+            session("watch", "Stopwatch", Mode::Stopwatch, &["video"]),
+        ];
+        fake.schedule();
+        if scenario == Scenario::Locked {
+            fake.lock("work", 161);
+        }
+        fake
+    }
+
+    /// When the free profiles lock next, in made-up words.
+    fn schedule(&mut self) {
+        let model = &mut self.model;
+        let at = |p: &Profile| match p.id.as_str() {
+            "sleep" => Some("Tonight 23:00".to_owned()),
+            "work" => Some("Mon 09:00".to_owned()),
+            _ => p
+                .weekly
+                .first()
+                .map(|w| format!("At {}", w.from.format("%H:%M"))),
+        };
+        model.next = model
+            .profiles
+            .iter()
+            .filter(|p| !model.locks.iter().any(|l| l.profile == p.id))
+            .filter_map(|p| {
+                Some(Next {
+                    profile: p.id.clone(),
+                    at: at(p)?,
+                })
+            })
+            .collect();
+        // Tonight comes before Monday.
+        model.next.sort_by_key(|n| n.at.starts_with("Mon"));
+    }
+
+    /// Groups a running lock holds.
+    fn hold(&mut self) {
+        self.model.held = self
+            .model
+            .profiles
+            .iter()
+            .filter(|p| self.model.locks.iter().any(|l| l.profile == p.id))
+            .flat_map(|p| p.groups.keys().cloned())
+            .collect();
+        self.schedule();
+    }
+
+    fn lock(&mut self, id: &str, minutes: u32) {
+        let Some(profile) = self.model.profiles.iter().find(|p| p.id == id).cloned() else {
+            return;
+        };
+        let groups: Vec<&Group> = self
+            .model
+            .groups
+            .iter()
+            .filter(|g| profile.groups.contains_key(&g.id))
+            .collect();
+        let apps = self
+            .model
+            .apps
+            .iter()
+            .filter(|a| groups.iter().any(|g| g.apps.iter().any(|x| x.id == a.id)))
+            .map(|a| AppFace {
+                name: a.name.clone().into(),
+                icon: a.icon.clone(),
+            })
+            .collect();
+        let end = Local::now() + TimeDelta::minutes(i64::from(minutes));
+        let left = match (minutes / 60, minutes % 60) {
+            (0, m) => format!("{m} min left"),
+            (h, 0) => format!("{h} h left"),
+            (h, m) => format!("{h} h {m} min left"),
+        };
+        self.model.locks.retain(|l| l.profile != id);
+        self.model.locks.push(Lock {
+            profile: profile.id.clone(),
+            name: profile.name.clone(),
+            apps,
+            until: end.format("%H:%M").to_string(),
+            left,
+            part: 0.66,
+            way: ways(&profile),
+        });
+        self.hold();
+    }
+
+    fn unlock(&mut self, id: &str) {
+        self.model.locks.retain(|l| l.profile != id);
+        self.hold();
+    }
+
+    fn way(&mut self, target: &Target) -> Option<&mut Way> {
+        match target {
+            Target::Profile(id) => self
+                .model
+                .locks
+                .iter_mut()
+                .find(|l| &l.profile == id)
+                .map(|l| &mut l.way),
+            Target::Session(_) => self.model.running.as_mut().map(|r| &mut r.way),
+        }
+    }
+
+    fn clock(&mut self) {
+        let Some(running) = &mut self.model.running else {
+            return;
+        };
+        let (shown, part, status) = match running.session.mode {
+            Mode::Timer { minutes } => {
+                let all = u64::from(minutes) * 60;
+                let left = all.saturating_sub(self.focused);
+                (left, left as f32 / all.max(1) as f32, "Focusing".to_owned())
+            }
+            Mode::Pomodoro { work, rounds, .. } => {
+                let all = u64::from(work) * 60;
+                let left = all.saturating_sub(self.focused % all.max(1));
+                (
+                    left,
+                    left as f32 / all.max(1) as f32,
+                    format!("Work, round 1 of {rounds}"),
+                )
+            }
+            Mode::Stopwatch => (self.focused, 1., "Focusing".to_owned()),
+        };
+        running.time = format!("{}:{:02}", shown / 60, shown % 60);
+        running.part = part;
+        running.status = status;
+    }
+}
+
+fn ways(profile: &Profile) -> Way {
+    let wait = profile.unlock.gate.methods.contains(&Method::Wait);
+    if !wait && !profile.unlock.emergency {
+        return Way::None;
+    }
+    Way::Ask {
+        wait,
+        emergency: profile.unlock.emergency.then_some(None),
+    }
+}
+
+impl Backend for Fake {
+    fn model(&self) -> Model {
+        self.model.clone()
+    }
+
+    fn tick(&mut self) {
+        let second = Duration::from_secs(1).as_secs();
+        let minutes: Vec<(String, u32)> = self
+            .model
+            .profiles
+            .iter()
+            .map(|p| (p.id.clone(), p.unlock.minutes))
+            .collect();
+        let step = |way: &mut Way, id: Option<&str>, ask: &Way| match way {
+            Way::Waiting { left, part, .. } => {
+                *left = left.saturating_sub(second);
+                *part = *left as f32 / WAIT as f32;
+                if *left == 0 {
+                    let minutes = minutes
+                        .iter()
+                        .find(|m| Some(m.0.as_str()) == id)
+                        .map_or(15, |m| m.1);
+                    *way = Way::Ready {
+                        left: CONFIRM,
+                        minutes,
+                    };
+                }
+            }
+            Way::Ready { left, .. } => {
+                *left = left.saturating_sub(second);
+                if *left == 0 {
+                    *way = ask.clone();
+                }
+            }
+            _ => {}
+        };
+        for lock in &mut self.model.locks {
+            let ask = self
+                .model
+                .profiles
+                .iter()
+                .find(|p| p.id == lock.profile)
+                .map_or(Way::None, ways);
+            step(&mut lock.way, Some(&lock.profile), &ask);
+        }
+        if let Some(running) = &mut self.model.running {
+            let ask = Way::Ask {
+                wait: true,
+                emergency: None,
+            };
+            step(&mut running.way, None, &ask);
+            self.focused += second;
+        }
+        self.clock();
+    }
+
+    fn run(&mut self, action: Action) -> Result<Option<String>, String> {
+        let refused = |refusal| Err(said(refusal));
+        match action {
+            Action::LockNow { profile, minutes } => self.lock(&profile, minutes),
+            Action::Ask { target, emergency } => {
+                if let Some(way) = self.way(&target) {
+                    *way = Way::Waiting {
+                        left: WAIT,
+                        part: 1.,
+                        emergency,
+                    };
+                }
+            }
+            Action::Confirm { target, until } => {
+                match &target {
+                    Target::Profile(id) => self.unlock(id),
+                    Target::Session(_) => self.model.running = None,
+                }
+                return Ok(Some(match until {
+                    Until::NextPeriod => "Unlocked until the next lock".into(),
+                    Until::Minutes => "Unlocked for a while".into(),
+                }));
+            }
+            Action::SaveGroup(group) => {
+                if group.name.is_empty() {
+                    return Err("Give the group a name".into());
+                }
+                if group.apps.is_empty() {
+                    return refused(Refusal::NoApp);
+                }
+                match self.model.groups.iter_mut().find(|g| g.id == group.id) {
+                    Some(old) => *old = group,
+                    None => self.model.groups.push(group),
+                }
+                return Ok(Some("Group saved".into()));
+            }
+            Action::DeleteGroup(id) => {
+                let users: Vec<&str> = self
+                    .model
+                    .profiles
+                    .iter()
+                    .filter(|p| p.groups.contains_key(&id))
+                    .map(|p| p.name.as_str())
+                    .collect();
+                if !users.is_empty() {
+                    return Err(format!("Used by the profile {}", users.join(", ")));
+                }
+                self.model.groups.retain(|g| g.id != id);
+            }
+            Action::SaveProfile(profile) => {
+                if profile.groups.is_empty() {
+                    return refused(Refusal::NoGroup);
+                }
+                match self.model.profiles.iter_mut().find(|p| p.id == profile.id) {
+                    Some(old) => *old = profile,
+                    None => self.model.profiles.push(profile),
+                }
+                self.schedule();
+                return Ok(Some("Profile saved".into()));
+            }
+            Action::DeleteProfile(id) => {
+                self.model.profiles.retain(|p| p.id != id);
+                self.schedule();
+            }
+            Action::Start(session) => {
+                self.focused = 0;
+                let way = if session.stop.is_some() && session.mode != Mode::Stopwatch {
+                    Way::Ask {
+                        wait: true,
+                        emergency: None,
+                    }
+                } else {
+                    Way::Free
+                };
+                self.model.running = Some(Running {
+                    session,
+                    time: String::new(),
+                    part: 1.,
+                    status: String::new(),
+                    way,
+                });
+                self.clock();
+            }
+            Action::Stop(_) => self.model.running = None,
+            Action::Save(session) => {
+                match self.model.saved.iter_mut().find(|s| s.id == session.id) {
+                    Some(old) => *old = session,
+                    None => self.model.saved.push(session),
+                }
+                return Ok(Some("Focus saved".into()));
+            }
+            Action::Forget(id) => self.model.saved.retain(|s| s.id != id),
+            Action::SetLook(look) => self.model.look = look,
+            Action::SetView(view) => self.model.view = view,
+            Action::Export => return Ok(Some("Backup written (not really: preview)".into())),
+            Action::Import => {
+                if !self.model.locks.is_empty() {
+                    return refused(Refusal::Locked);
+                }
+                return Ok(Some("Backup read (not really: preview)".into()));
+            }
+        }
+        Ok(None)
+    }
+}
+
+/// The pages worth a picture, with the height that shows all of each.
+pub const PAGES: [(&str, Scenario, f32); 24] = [
+    ("01-home-locked", Scenario::Locked, 820.),
+    ("02-home-waiting", Scenario::Locked, 900.),
+    ("03-home-ready", Scenario::Locked, 900.),
+    ("04-home-first-run", Scenario::FirstRun, 620.),
+    ("05-groups", Scenario::Free, 640.),
+    ("06-group-name", Scenario::Free, 640.),
+    ("07-group-list", Scenario::Free, 900.),
+    ("08-group-grid", Scenario::Free, 760.),
+    ("09-group-icons", Scenario::Free, 640.),
+    ("10-group-review", Scenario::Free, 640.),
+    ("11-profiles", Scenario::Locked, 700.),
+    ("12-guide-name", Scenario::Free, 760.),
+    ("13-guide-groups", Scenario::Free, 620.),
+    ("14-guide-blocking", Scenario::Free, 1200.),
+    ("15-guide-unlock", Scenario::Free, 1000.),
+    ("16-guide-summary", Scenario::Free, 1000.),
+    ("17-profile-review", Scenario::Free, 1000.),
+    ("18-profile-edit", Scenario::Free, 1400.),
+    ("19-focus", Scenario::Free, 620.),
+    ("20-focus-new", Scenario::Free, 620.),
+    ("21-focus-review", Scenario::Free, 820.),
+    ("22-focus-running", Scenario::Free, 700.),
+    ("23-home-lock", Scenario::Free, 700.),
+    ("24-settings", Scenario::Free, 900.),
+];
+
+impl Screens<Fake> {
+    /// Brings the screens to a page of [`PAGES`].
+    pub fn picture(&mut self, page: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let name = &page[3..];
+        let section = match name {
+            "groups" => Section::Groups,
+            p if p.starts_with("focus") => Section::Focus,
+            "settings" => Section::Settings,
+            p if p.starts_with("group-") => Section::Groups,
+            p if p.starts_with("home") => Section::Home,
+            _ => Section::Profiles,
+        };
+        self.show(section, cx);
+        let work = Target::Profile("work".into());
+        match name {
+            "home-waiting" | "home-ready" => {
+                self.run(
+                    Action::Ask {
+                        target: work,
+                        emergency: false,
+                    },
+                    window,
+                    cx,
+                );
+                let seconds = if name == "home-ready" { WAIT } else { 3 };
+                for _ in 0..seconds {
+                    self.backend.tick();
+                }
+                self.refresh(window, cx);
+            }
+            "group-name" | "group-list" | "group-grid" | "group-icons" | "group-review" => {
+                if let Some(mut group) = self.model.groups.first().cloned() {
+                    group.id = "new".into();
+                    let (step, view) = match name {
+                        "group-name" => (0, AppView::List),
+                        "group-list" => (1, AppView::List),
+                        "group-grid" => (1, AppView::Grid),
+                        "group-icons" => (1, AppView::Icons),
+                        _ => (2, AppView::List),
+                    };
+                    self.run(Action::SetView(view), window, cx);
+                    self.edit_group(group, false, true, step, window, cx);
+                }
+            }
+            "profile-review" | "profile-edit" => {
+                if let Some(profile) = self.model.profiles.first().cloned() {
+                    let step = if name == "profile-edit" { 2 } else { 4 };
+                    self.edit_profile(profile, false, step, window, cx);
+                    // Something changed, for the review to point at.
+                    Self::set(&self.fields.message, "Back to the report.", window, cx);
+                }
+            }
+            "focus-new" => self.new_focus(window, cx),
+            "focus-review" => {
+                if let Some(session) = self.model.saved.first().cloned() {
+                    self.edit_focus(session, false, 4, window, cx);
+                }
+            }
+            "home-lock" => self.ask_lock("work".into(), window, cx),
+            "guide-name" | "guide-groups" | "guide-blocking" | "guide-unlock" | "guide-summary" => {
+                let step = match &name[6..] {
+                    "name" => 0,
+                    "groups" => 1,
+                    "blocking" => 2,
+                    "unlock" => 3,
+                    _ => 4,
+                };
+                let mut study = profile(&STUDY);
+                study.unlock.emergency = false;
+                self.edit_profile(study, true, step, window, cx);
+            }
+            "focus-running" => {
+                if let Some(mut session) = self.model.saved.first().cloned() {
+                    session.stop = Some(Gate {
+                        methods: BTreeSet::from([Method::Wait]),
+                        wait_minutes: 5,
+                        ..Gate::default()
+                    });
+                    self.run(Action::Start(session), window, cx);
+                    for _ in 0..95 {
+                        self.backend.tick();
+                    }
+                    self.refresh(window, cx);
+                }
+            }
+            _ => {}
+        }
+    }
+}

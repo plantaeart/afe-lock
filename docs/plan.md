@@ -10,9 +10,9 @@
 | Focus time | standalone focus sessions (custom length, Pomodoro, stopwatch, more), on phone, computer or both (`S-CORE-005`) |
 | Triggers | weekly or one-off dated intervals, "lock now", daily limits |
 | Limits | time in front; per device or a budget shared by a group of desktop and mobile apps |
-| Unlock | wait until the end, delay then confirm, printed QR code (phone scans it, or type the code under it); per profile |
+| Unlock | wait until the end, or delay then confirm; with a phone, the barcode of a real product or an NFC tag it reads; per profile |
 | Unlock effect | until the next lock period, or for X minutes then relock |
-| Already-open apps | per group: close (default) or fold (minimise, or cover on a phone), after a warning of 0 to 10 minutes (1 by default) |
+| Already-open apps | per profile, for each of its groups: close (default) or fold (minimise, or cover on a phone), after a warning of 0 to 10 minutes (1 by default) |
 | Strength | Medium or Hard, per profile, on all three platforms |
 | Sync | QR pairing, encrypted peer-to-peer (iroh), no account; profiles and lock state |
 | On a blocked app (Android) | stay on the home page it was opened from: Back, then Home only if the app is still in front |

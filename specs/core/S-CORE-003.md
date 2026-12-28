@@ -22,6 +22,7 @@ tests:
   - T-UNIT-023
   - T-UNIT-024
   - T-UNIT-044
+  - T-UNIT-087
 ---
 
 ## Intent
@@ -36,10 +37,10 @@ The user can leave a lock, but only through the friction chosen beforehand.
 - R4 If a presented key does not match the registered one, or its method is not enabled, the system shall refuse and leave the lock unchanged.
 - R5 When an unlock succeeds, the system shall let the user choose: until the next lock period, or for the profile's X minutes and then lock again.
 - R6 When unlocked until the next lock period, an interval stays open until the next interval, lock now ends and a daily time stays open until midnight.
-- R7 If the profile says a used-up daily time is final, the system shall keep those groups blocked when the profile is unlocked.
+- R7 If the profile says a used-up daily time is final, the system shall keep those groups and apps blocked when the profile is unlocked.
 - R8 If a profile has emergency unlock on, the system shall let the user confirm it 1 hour after asking, at most once in any 7 days.
 - R9 When an emergency unlock is confirmed, the system shall open every lock of that profile, a final daily time included.
-- R10 If a used-up group is in several profiles, the system shall keep it blocked until each of them is unlocked, and all day if any says final.
+- R10 If a daily time of a group or an app is used up for several profiles, the system shall keep it blocked until each of them is unlocked, and all day if any says final.
 
 ## Invariants
 
@@ -57,7 +58,8 @@ The user can leave a lock, but only through the friction chosen beforehand.
 - A8 (R8) Given emergency unlock on, when 59 minutes have passed it cannot be confirmed, at 60 it can, and a second one 6 days later is refused. [T-UNIT-022]
 - A9 (R9) Given a final used-up time, when the emergency unlock is confirmed, then that group is free. [T-UNIT-023]
 - A10 (I1) Given a profile with no method and emergency unlock off, when the user tries every unlock, then all are refused until the lock ends. [T-UNIT-024]
-- A11 (R10) Given a used-up group in two profiles, when one is unlocked it stays blocked, and when both are it opens unless either says final. [T-UNIT-044]
+- A11 (R10) Given a group used up for two profiles, when one is unlocked it stays blocked, and when both are it opens unless either says final. [T-UNIT-044]
+- A12 (R6, R7) Given an app whose own time is used up, when the profile is unlocked until the next lock period it opens, and stays blocked if the profile says final. [T-UNIT-087]
 
 ## Decisions
 
