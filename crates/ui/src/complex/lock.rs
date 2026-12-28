@@ -1,11 +1,16 @@
 //! What a running lock or focus session looks like.
 
+use std::sync::Arc;
+
+use gpui_kit::assets::IconName;
 use gpui_kit::{
-    App, ClickEvent, FontWeight, IntoElement, ParentElement as _, RenderOnce, SharedString,
-    Styled as _, Window, div, px,
+    App, ClickEvent, FontFeatures, FontWeight, IntoElement, ParentElement as _, RenderOnce,
+    SharedString, Styled as _, Window, div, px, relative,
 };
 
-use crate::base::{BaseButton, BaseProgressRing, BaseSegmented, hex, icon, note, tokens};
+use crate::base::{
+    BaseButton, BaseIconButton, BaseProgressRing, BaseSegmented, hex, icon, note, tokens,
+};
 use crate::design::Tone;
 use crate::face::{Face, face};
 
@@ -117,6 +122,9 @@ pub struct ComplexBlockScreen {
     message: Option<SharedString>,
     waiting: Option<SharedString>,
     error: Option<SharedString>,
+    unlockable: bool,
+    framed: bool,
+    on_back: Option<Click>,
 }
 
 impl ComplexBlockScreen {
@@ -132,6 +140,9 @@ impl ComplexBlockScreen {
             message: None,
             waiting: None,
             error: None,
+            unlockable: true,
+            framed: true,
+            on_back: None,
         }
     }
 
@@ -148,6 +159,26 @@ impl ComplexBlockScreen {
 
     pub fn error(mut self, message: impl Into<SharedString>) -> Self {
         self.error = Some(message.into());
+        self
+    }
+
+    /// Leaves out the way to unlock, where there is none.
+    pub fn without_unlock(mut self) -> Self {
+        self.unlockable = false;
+        self
+    }
+
+    /// For a window of its own, which is already a frame.
+    pub fn frameless(mut self) -> Self {
+        self.framed = false;
+        self
+    }
+
+    pub fn on_back(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_back = Some(Box::new(handler));
         self
     }
 }
@@ -182,18 +213,18 @@ impl RenderOnce for ComplexBlockScreen {
                 .child(icon(Tone::Error.icon(), 16.))
                 .child(text)
         });
-        div()
+        let mut card = div()
             .flex()
             .flex_col()
             .items_center()
             .gap_3()
             .p_5()
             .w(px(300.))
-            .rounded(px(28.))
-            .border_1()
-            .border_color(hex(c.border))
-            .bg(hex(c.background))
-            .text_center()
+            .bg(hex(c.background));
+        if self.framed {
+            card = card.rounded(px(28.)).border_1().border_color(hex(c.border));
+        }
+        card.text_center()
             .child(face(Face::Roar, 120.))
             .child(
                 div()
@@ -212,15 +243,136 @@ impl RenderOnce for ComplexBlockScreen {
             .children(message)
             .children(waiting)
             .children(error)
-            .child(
-                BaseButton::new((self.id, 0_usize), "Back to work")
+            .child({
+                let back = BaseButton::new((self.id, 0_usize), "Back to work")
                     .primary()
-                    .wide(),
-            )
-            .child(
+                    .wide();
+                match self.on_back {
+                    Some(handler) => back.on_click(handler),
+                    None => back,
+                }
+            })
+            .children(self.unlockable.then(|| {
                 BaseButton::new((self.id, 1_usize), "Unlock...")
                     .quiet()
-                    .wide(),
+                    .wide()
+            }))
+    }
+}
+
+/// The apps about to be closed or folded, each with the time left.
+#[derive(IntoElement)]
+pub struct ComplexLockWarning {
+    rows: Vec<(SharedString, u64)>,
+    part: f32,
+    on_close: Option<Click>,
+}
+
+impl ComplexLockWarning {
+    pub const WIDTH: f32 = 320.;
+    const ROW: f32 = 22.;
+
+    /// The height the card takes with `rows` apps.
+    pub fn height(rows: usize) -> f32 {
+        88. + Self::ROW * rows as f32
+    }
+
+    /// `rows` are app names and seconds left.
+    pub fn new(rows: impl IntoIterator<Item = (SharedString, u64)>) -> Self {
+        ComplexLockWarning {
+            rows: rows.into_iter().collect(),
+            part: 1.,
+            on_close: None,
+        }
+    }
+
+    /// What is left of the warning, from 1 down to 0.
+    pub fn part(mut self, part: f32) -> Self {
+        self.part = part;
+        self
+    }
+
+    pub fn on_close(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_close = Some(Box::new(handler));
+        self
+    }
+}
+
+impl RenderOnce for ComplexLockWarning {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let c = tokens(cx).c;
+        let height = Self::height(self.rows.len());
+        // Digits of one width in a chip of one width: nothing moves as the time runs down.
+        let digits = FontFeatures(Arc::new(vec![("tnum".into(), 1)]));
+        let rows = self.rows.into_iter().map(|(name, seconds)| {
+            let chip = div()
+                .flex()
+                .flex_none()
+                .justify_center()
+                .w(px(52.))
+                .rounded_full()
+                .bg(hex(c.accent_soft))
+                .text_color(hex(c.accent))
+                .font_weight(FontWeight::BOLD)
+                .font_features(digits.clone())
+                .child(format!("{}:{:02}", seconds / 60, seconds % 60));
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap_3()
+                .h(px(Self::ROW))
+                .child(div().min_w_0().truncate().child(name))
+                .child(chip)
+        });
+        let close = BaseIconButton::new("warning-close", IconName::Close, "Close the warning");
+        let close = match self.on_close {
+            Some(handler) => close.on_click(handler),
+            None => close,
+        };
+        let bar = div().h(px(4.)).rounded_full().bg(hex(c.raised)).child(
+            div()
+                .h_full()
+                .rounded_full()
+                .bg(hex(c.accent))
+                .w(relative(self.part)),
+        );
+        div()
+            .relative()
+            .flex()
+            .flex_col()
+            .justify_between()
+            .w(px(Self::WIDTH))
+            .h(px(height))
+            .p(px(14.))
+            .rounded(px(16.))
+            .border_1()
+            .border_color(hex(c.accent).opacity(0.35))
+            .bg(hex(c.background))
+            .text_color(hex(c.text))
+            .text_size(px(13.))
+            .line_height(px(20.))
+            .child(
+                div().flex().gap_3().child(face(Face::Glare, 64.)).child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .child(
+                            div()
+                                .text_size(px(15.))
+                                .font_weight(FontWeight::BOLD)
+                                .child("Locking soon"),
+                        )
+                        .child(div().text_color(hex(c.muted)).child("Save your work"))
+                        .children(rows),
+                ),
             )
+            .child(bar)
+            .child(div().absolute().top(px(8.)).right(px(8.)).child(close))
     }
 }

@@ -1,0 +1,67 @@
+---
+code: S-DESK-002
+title: "Closing, folding and warning on Linux"
+type: DESK
+status: implemented
+summary: How a blocked app is quit or minimised, what the user sees, and what is never touched.
+refs:
+  - docs/plan.md
+  - crates/desktop/src/desk.rs
+  - crates/app/src/linux.rs
+related:
+  - S-CORE-007
+  - S-SAFE-001
+  - S-DESK-001
+tests:
+  - T-DESK-008
+  - T-DESK-009
+  - T-DESK-010
+  - T-DESK-011
+  - T-DESK-012
+  - T-DESK-013
+  - T-DESK-014
+  - T-DESK-015
+  - T-DESK-016
+risk: critical
+---
+
+## Intent
+
+A lock acts on the right app, all of it, and nothing else.
+
+## Rules
+
+- R1 When an app is to be closed, the system shall ask its windows to close, and when forced end all its processes, background ones included.
+- R2 If an app shares its processes with an app that is not blocked (a web app and its browser), the system shall only close its windows, and fold one that stays.
+- R3 When an app is to be folded, the system shall minimise its windows and leave it running.
+- R4 When a launcher such as Steam or Heroic is blocked, the system shall close or fold the games and apps it started too.
+- R5 While a warning runs, the system shall keep a small window in the top right corner, above the others and without taking the keyboard, with the guard, each app's name and the time left.
+- R6 When an app opened during a lock was closed or folded, the system shall show the block screen with its name, when it is free again and the profile's message.
+- R7 While the Window Calls extension is off, the system shall quit the blocked apps it would have folded.
+- R8 The system shall never close or fold GNOME Shell, GNOME Settings or afe-lock.
+- R9 When the user closes the warning, the system shall keep it closed until the last minute, or the last 10 seconds of a warning of 1 minute or less.
+
+## Invariants
+
+- I1 An app that is not blocked is never closed, folded or stopped.
+
+## Acceptance
+
+- A1 (R1) Given an app with a window and a background process, when it is closed by force, then neither remains. [T-DESK-008]
+- A2 (R2, I1) Given a blocked web app and its free browser, when it is closed by force, then only the web app's window goes and the browser keeps running. [T-DESK-009]
+- A3 (R3) Given a fold order, then the app's windows are minimised and its processes keep running. [T-DESK-010]
+- A4 (R4) Given a blocked launcher with a game it started, when it is closed, then the game is closed too. [T-DESK-011]
+- A5 (R5) Given a warning on two apps, then one window in the top right corner shows both with their time left; the keyboard goes back to the app that had it, and closing that window does not change the countdowns. [T-DESK-012]
+- A6 (R6) Given a lock with a message, when a blocked app is opened, then the block screen gives its name, the free time and the message. [T-DESK-013]
+- A7 (R7) Given the extension off and a blocked app of a fold group, then it is quit. [T-DESK-014]
+- A8 (R8) Given a group listing GNOME Settings and afe-lock, when the profile is locked, then neither is touched. [T-DESK-015]
+- A9 (R9) Given a 5 minute warning that was closed, it returns at 1:00 left and can be closed again; a 1 minute warning returns at 0:10. [T-DESK-016]
+
+## Decisions
+
+- D1 A web app is never ended by stopping processes it shares: that would kill the browser and unsaved work in it.
+- D2 Fold means minimise: the app keeps running and its notifications keep coming.
+
+## Out of scope
+
+- Hard mode: stopping the user from ending or uninstalling afe-lock.

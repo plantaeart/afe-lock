@@ -5,23 +5,23 @@
 Read this first to get the project: one row per spec. Then `spec.ts show <code>` for the full spec of what you touch,
 `spec.ts impact <path>` for the specs covering a file (`specs/TESTS.md` is the map of every test code, to look one up,
 never to read). A status followed by a risk (`implemented, high`) marks a spec whose tests run first. Spec codes are
-`S-<TYPE>-NNN`, test codes `T-<UNIT|GUI>-NNN` (in the name or title of a test).
+`S-<TYPE>-NNN`, test codes `T-<UNIT|GUI|DESK>-NNN` (in the name or title of a test).
 The rules are in `specs/spec-template.yaml`; the method is the `afe-spec` skill.
 
 ## Summary
 
 | Type | draft | approved | implemented | deprecated | removed | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| CORE | 0 | 0 | 6 | 0 | 0 | 6 |
+| CORE | 0 | 0 | 7 | 0 | 0 | 7 |
 | SAFE | 0 | 0 | 2 | 0 | 0 | 2 |
-| DESK | 0 | 0 | 0 | 0 | 0 | 0 |
+| DESK | 0 | 0 | 2 | 0 | 0 | 2 |
 | AND | 0 | 0 | 0 | 0 | 0 | 0 |
 | SYNC | 0 | 0 | 0 | 0 | 0 | 0 |
 | HARD | 0 | 0 | 0 | 0 | 0 | 0 |
 | UI | 0 | 1 | 1 | 0 | 0 | 2 |
 | OPS | 0 | 0 | 0 | 0 | 0 | 0 |
 
-Test codes in test names: UNIT 66, GUI 11.
+Test codes in test names: UNIT 73, GUI 11, DESK 16.
 
 ## CORE
 
@@ -30,11 +30,12 @@ Profiles, schedules, locks, limits and unlock rules.
 | Code | Title | Status | Summary |
 | --- | --- | --- | --- |
 | `S-CORE-001` | Profiles and groups | implemented | Groups of desktop and phone apps stand on their own; profiles use them and say how they lock and unlock. |
-| `S-CORE-002` | When apps are locked | implemented | Interval, lock now and daily group time; what happens to an app that is already open. |
+| `S-CORE-002` | When apps are locked | implemented | Interval, one-off interval, lock now and daily group time. |
 | `S-CORE-003` | Unlocking | implemented | Unlock methods, emergency unlock, and unlocking until the next lock or for some minutes. |
 | `S-CORE-004` | Changes while a profile is locked | implemented | A locked profile can only be made stricter; its unlock settings are frozen. |
 | `S-CORE-005` | Focus sessions | implemented, high | Timer, Pomodoro and stopwatch sessions that block chosen groups on this device, the other one or both. |
 | `S-CORE-006` | Backup file | implemented, critical | Export everything to one file and restore it, without lifting a lock or revealing unlock codes. |
+| `S-CORE-007` | Open apps: warning, close or fold | implemented, high | Each group says whether a blocked app is closed or folded away, and how long it is warned first. |
 
 ## SAFE
 
@@ -44,6 +45,15 @@ What must never be blocked or lost, and how a user always gets out.
 | --- | --- | --- | --- |
 | `S-SAFE-001` | Nothing stays locked for ever | implemented, critical | Protected apps are never blocked, no schedule covers the whole week, every lock has an end. |
 | `S-SAFE-002` | Restarts and clock changes never skip a lock | implemented, critical | Locks, used time and waits survive restarts and ignore clock and time zone tricks. |
+
+## DESK
+
+Blocking on Linux and Windows.
+
+| Code | Title | Status | Summary |
+| --- | --- | --- | --- |
+| `S-DESK-001` | Seeing apps on Linux | implemented, high | Which apps can be picked, which are open or in front, and what happens without the window extension. |
+| `S-DESK-002` | Closing, folding and warning on Linux | implemented, critical | How a blocked app is quit or minimised, what the user sees, and what is never touched. |
 
 ## UI
 

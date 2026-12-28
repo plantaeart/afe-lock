@@ -22,12 +22,28 @@ pub struct App {
     pub id: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Group {
     pub id: Id,
     pub name: String,
     pub apps: BTreeSet<App>,
     pub daily_minutes: Option<u32>,
+    pub on_open: OnOpen,
+    /// How long an open app is warned before it is closed or folded; 0 acts at once.
+    pub warning_minutes: u32,
+}
+
+impl Default for Group {
+    fn default() -> Self {
+        Group {
+            id: Id::new(),
+            name: String::new(),
+            apps: BTreeSet::new(),
+            daily_minutes: None,
+            on_open: OnOpen::Close,
+            warning_minutes: 1,
+        }
+    }
 }
 
 /// An interval on chosen weekdays; an end earlier than the start runs into the next day.
@@ -77,12 +93,13 @@ pub struct Unlock {
     pub used_time_final: bool,
 }
 
+/// What a lock does to an open app of a group.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum OnOpen {
     #[default]
-    WarnThenClose,
-    CloseNow,
-    Cover,
+    Close,
+    /// Out of the way (minimised, or covered on a phone) but still running.
+    Fold,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -100,7 +117,6 @@ pub struct Profile {
     pub weekly: Vec<Weekly>,
     pub dated: Vec<Dated>,
     pub unlock: Unlock,
-    pub on_open: OnOpen,
     pub strength: Strength,
     pub message: Option<String>,
 }
@@ -175,7 +191,8 @@ pub struct Tick {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Screen {
     pub open: BTreeSet<String>,
-    pub front: Option<String>,
+    /// The apps whose time counts now: the one in front and what started it.
+    pub front: BTreeSet<String>,
     pub locked: bool,
 }
 
@@ -185,8 +202,7 @@ pub enum Action {
     Warn { closes_in: u64 },
     AskClose,
     ForceClose,
-    Close,
-    Cover,
+    Fold,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -240,6 +256,7 @@ pub enum Refusal {
     NoFreeHour,
     NoDuration,
     DailyTimeTooShort,
+    WarningTooLong,
     IntervalHasNoEnd,
     NeedsConfirmation,
     NotLocked,
@@ -264,6 +281,7 @@ impl fmt::Display for Refusal {
             Self::NoFreeHour => "an app would have no free hour in the week",
             Self::NoDuration => "the duration must end",
             Self::DailyTimeTooShort => "a daily time is at least 1 minute",
+            Self::WarningTooLong => "a warning is at most 10 minutes",
             Self::IntervalHasNoEnd => "the interval does not end after it starts",
             Self::NeedsConfirmation => "longer than 24 hours: confirm first",
             Self::NotLocked => "nothing is locked",

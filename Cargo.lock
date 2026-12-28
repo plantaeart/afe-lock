@@ -116,6 +116,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "afe-lock-app"
+version = "0.1.0"
+dependencies = [
+ "afe-lock-core",
+ "afe-lock-desktop",
+ "afe-lock-ui",
+ "chrono",
+ "gpui-kit",
+ "gpui-pre-platform",
+]
+
+[[package]]
 name = "afe-lock-core"
 version = "0.1.0"
 dependencies = [
@@ -123,6 +135,18 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
+]
+
+[[package]]
+name = "afe-lock-desktop"
+version = "0.1.0"
+dependencies = [
+ "afe-lock-core",
+ "chrono",
+ "rustix",
+ "serde",
+ "serde_json",
+ "zbus 5.19.1",
 ]
 
 [[package]]

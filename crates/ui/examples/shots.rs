@@ -57,8 +57,13 @@ const PAGES: [(&str, &[Kind], f32); 6] = [
     ),
     (
         "5-unlock-focus-block",
-        &[Kind::UnlockEditor, Kind::FocusTimer, Kind::BlockScreen],
-        2600.,
+        &[
+            Kind::UnlockEditor,
+            Kind::FocusTimer,
+            Kind::BlockScreen,
+            Kind::LockWarning,
+        ],
+        2900.,
     ),
     ("6-mascot", &[], 1100.),
 ];

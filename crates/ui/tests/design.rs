@@ -89,7 +89,8 @@ fn test_t_gui_002_every_component_and_state_is_listed() {
             "IntervalEditor",
             "UnlockEditor",
             "FocusTimer",
-            "BlockScreen"
+            "BlockScreen",
+            "LockWarning"
         ]
     );
     for kind in Kind::ALL {

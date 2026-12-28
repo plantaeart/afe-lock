@@ -81,7 +81,7 @@ impl Sim {
 
     pub fn open(&mut self, app: &str) -> Vec<Order> {
         self.screen.open.insert(app.into());
-        self.screen.front = Some(app.into());
+        self.screen.front = [app.into()].into();
         self.tick()
     }
 
@@ -130,6 +130,7 @@ pub fn group(id: &str, apps: &[&str], daily_minutes: Option<u32>) -> Group {
         name: id.into(),
         apps: apps.iter().map(|a| app(a)).collect(),
         daily_minutes,
+        ..Group::default()
     }
 }
 

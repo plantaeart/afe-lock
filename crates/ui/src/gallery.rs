@@ -17,8 +17,9 @@ use crate::base::{
 use crate::catalogue::{Kind, State};
 use crate::complex::{
     ComplexAppPicker, ComplexBlockScreen, ComplexBottomBar, ComplexCard, ComplexEmptyState,
-    ComplexFocusTimer, ComplexIntervalEditor, ComplexPageHeader, ComplexPaletteSwatch, ComplexRow,
-    ComplexSection, ComplexSetupGuide, ComplexSideBar, ComplexUnlockEditor, NavItem,
+    ComplexFocusTimer, ComplexIntervalEditor, ComplexLockWarning, ComplexPageHeader,
+    ComplexPaletteSwatch, ComplexRow, ComplexSection, ComplexSetupGuide, ComplexSideBar,
+    ComplexUnlockEditor, NavItem,
 };
 use crate::design::{Look, Mode, PALETTES, Tone, is_dark, palette};
 use crate::face::{Face, face};
@@ -642,6 +643,11 @@ impl Gallery {
                     .error("This is not the registered barcode"),
             }
             .into_any_element(),
+            Kind::LockWarning => {
+                ComplexLockWarning::new([("Discord".into(), 42), ("Steam".into(), 102)])
+                    .part(0.7)
+                    .into_any_element()
+            }
         }
     }
 
