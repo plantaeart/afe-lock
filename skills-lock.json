@@ -1,0 +1,152 @@
+{
+  "skills": {
+    "afe-ci-check": {
+      "commit": "d952ace41a65f7eccead47f0cc14ec17bade44e7",
+      "computedHash": "625bddb83dad13e80fb17379be8ddbb3543c6987b1b8efb0c2b2bbeb5253bab1",
+      "skillPath": "skills/core/afe-ci-check/SKILL.md",
+      "source": "plantaeart/afe-sanctuary-skills",
+      "sourceType": "github"
+    },
+    "afe-commit": {
+      "commit": "d952ace41a65f7eccead47f0cc14ec17bade44e7",
+      "computedHash": "1903d0164136e18eff8d97a3b596315e8cedcb724581cd4873ce75947b8880e6",
+      "skillPath": "skills/core/afe-commit/SKILL.md",
+      "source": "plantaeart/afe-sanctuary-skills",
+      "sourceType": "github"
+    },
+    "afe-cross-platform": {
+      "commit": "d952ace41a65f7eccead47f0cc14ec17bade44e7",
+      "computedHash": "42dbf26fa4770dfe4b2c278b0f4186fad403e7bd624d84ac3da65084bd516e6b",
+      "skillPath": "skills/core/afe-cross-platform/SKILL.md",
+      "source": "plantaeart/afe-sanctuary-skills",
+      "sourceType": "github"
+    },
+    "afe-deps-upgrade": {
+      "commit": "d952ace41a65f7eccead47f0cc14ec17bade44e7",
+      "computedHash": "beff214e8f9ccf8f21e11772bc52b888baaa92599b93653ddcd435f7b15ad3cb",
+      "skillPath": "skills/core/afe-deps-upgrade/SKILL.md",
+      "source": "plantaeart/afe-sanctuary-skills",
+      "sourceType": "github"
+    },
+    "afe-get-context": {
+      "commit": "d952ace41a65f7eccead47f0cc14ec17bade44e7",
+      "computedHash": "f93d4cdfd75989e52137566feec11a1e5567ad58fdb34380b7ae26fed4d0eae1",
+      "skillPath": "skills/core/afe-get-context/SKILL.md",
+      "source": "plantaeart/afe-sanctuary-skills",
+      "sourceType": "github"
+    },
+    "afe-go-public": {
+      "commit": "d952ace41a65f7eccead47f0cc14ec17bade44e7",
+      "computedHash": "a0affe67a05d30ac1d44e4a08df405a96e855dbb42a48d3b4ab95483d8effa28",
+      "skillPath": "skills/core/afe-go-public/SKILL.md",
+      "source": "plantaeart/afe-sanctuary-skills",
+      "sourceType": "github"
+    },
+    "afe-graft-publish": {
+      "commit": "d952ace41a65f7eccead47f0cc14ec17bade44e7",
+      "computedHash": "39fdc8afffa5772ce4e3a21c2df8549c682181d3116769747105a6ab372f9ceb",
+      "skillPath": "skills/domain/afe-graft-publish/SKILL.md",
+      "source": "plantaeart/afe-sanctuary-skills",
+      "sourceType": "github"
+    },
+    "afe-logo-creator": {
+      "commit": "d952ace41a65f7eccead47f0cc14ec17bade44e7",
+      "computedHash": "094310b1d3ac0168938b9e655f39b2d7b4f4f22e75c3ac19477d98492a5d9684",
+      "skillPath": "skills/core/afe-logo-creator/SKILL.md",
+      "source": "plantaeart/afe-sanctuary-skills",
+      "sourceType": "github"
+    },
+    "afe-release": {
+      "commit": "d952ace41a65f7eccead47f0cc14ec17bade44e7",
+      "computedHash": "5892b6fe6515420c7584d042208ea14f4509a2ac4c14dcd648ab78bc9ce6625b",
+      "skillPath": "skills/core/afe-release/SKILL.md",
+      "source": "plantaeart/afe-sanctuary-skills",
+      "sourceType": "github"
+    },
+    "afe-sanctuary-skill-update": {
+      "commit": "d952ace41a65f7eccead47f0cc14ec17bade44e7",
+      "computedHash": "074ed806e12d9e2bb8aed8fdbc664de51b3ad1dbad85b65edb5ffd2ac2cb2544",
+      "skillPath": "skills/core/afe-sanctuary-skill-update/SKILL.md",
+      "source": "plantaeart/afe-sanctuary-skills",
+      "sourceType": "github"
+    },
+    "afe-screenshots": {
+      "commit": "d952ace41a65f7eccead47f0cc14ec17bade44e7",
+      "computedHash": "57f8d11061f3e7b4c82199e65b8eddb746bcee8b5c018ab7a8add93c638b3d05",
+      "skillPath": "skills/core/afe-screenshots/SKILL.md",
+      "source": "plantaeart/afe-sanctuary-skills",
+      "sourceType": "github"
+    },
+    "afe-spec": {
+      "commit": "d952ace41a65f7eccead47f0cc14ec17bade44e7",
+      "computedHash": "134b8f19b6410393627de312235fd47c99981c980fff79ae23a6c7cc87868362",
+      "skillPath": "skills/core/afe-spec/SKILL.md",
+      "source": "plantaeart/afe-sanctuary-skills",
+      "sourceType": "github"
+    },
+    "afe-test-ledger": {
+      "commit": "d952ace41a65f7eccead47f0cc14ec17bade44e7",
+      "computedHash": "8499053eb8247a0c2e077dd82b61b9e4942140b1ef26568be0c418a417342eb9",
+      "skillPath": "skills/core/afe-test-ledger/SKILL.md",
+      "source": "plantaeart/afe-sanctuary-skills",
+      "sourceType": "github"
+    },
+    "afe-testing": {
+      "commit": "d952ace41a65f7eccead47f0cc14ec17bade44e7",
+      "computedHash": "24e97e6021034306e6c3d436c7456bb86a55f955a07001779c2c9956737759ab",
+      "skillPath": "skills/core/afe-testing/SKILL.md",
+      "source": "plantaeart/afe-sanctuary-skills",
+      "sourceType": "github"
+    },
+    "afe-ui-design": {
+      "commit": "d952ace41a65f7eccead47f0cc14ec17bade44e7",
+      "computedHash": "70f15ad8f64446bdfcaba23de72646479b6452443a636234c813ae109064787b",
+      "skillPath": "skills/core/afe-ui-design/SKILL.md",
+      "source": "plantaeart/afe-sanctuary-skills",
+      "sourceType": "github"
+    },
+    "afe-verify": {
+      "commit": "d952ace41a65f7eccead47f0cc14ec17bade44e7",
+      "computedHash": "1c8b85571bde6cd068ff1cd9b6377755828b62e544bc6420e4411e4dcd884d01",
+      "skillPath": "skills/core/afe-verify/SKILL.md",
+      "source": "plantaeart/afe-sanctuary-skills",
+      "sourceType": "github"
+    },
+    "afe-version": {
+      "commit": "d952ace41a65f7eccead47f0cc14ec17bade44e7",
+      "computedHash": "d25a02fbae62b8678ada45fafc86b6ada5d8bf3e447af6fde0f88c6d5f7b6b82",
+      "skillPath": "skills/core/afe-version/SKILL.md",
+      "source": "plantaeart/afe-sanctuary-skills",
+      "sourceType": "github"
+    },
+    "grill-me": {
+      "commit": "a4351dd7ce7ab86cc94a183efb05abaccbae2470",
+      "computedHash": "ab1acb9fbd9eaee03da254abb8a8de228d1e7a07475fe959da4a5eefa34ea4b9",
+      "skillPath": "skills/productivity/grill-me/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "grilling": {
+      "commit": "a4351dd7ce7ab86cc94a183efb05abaccbae2470",
+      "computedHash": "d5a97de4772ce8bd340be2870235fe94a0c97ec19cfb33f1d9459d59a9dbbd40",
+      "skillPath": "skills/productivity/grilling/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "rust-best-practices": {
+      "commit": "7bb6475737811c4e20d6cee177d582b091ad44e0",
+      "computedHash": "7e12e68aa50152eb7ba9ea1f88ca5380c846ea0175f8ab6788bb79b7faf12ca0",
+      "skillPath": "skills/rust-best-practices/SKILL.md",
+      "source": "apollographql/skills",
+      "sourceType": "github"
+    },
+    "writing-for-agents": {
+      "commit": "a4351dd7ce7ab86cc94a183efb05abaccbae2470",
+      "computedHash": "e79a2476b2417b228922453478d9505a6b9af19f3a412e560728ce62ed3555ca",
+      "skillPath": "skills/productivity/writing-for-agents/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

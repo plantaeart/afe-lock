@@ -1,0 +1,73 @@
+{
+  description = "afe-lock: blocks distracting apps on Linux, Windows and Android";
+
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  # nixpkgs' rustc lags behind what GPUI needs (it targets the latest stable).
+  inputs.rust-overlay = {
+    url = "github:oxalica/rust-overlay";
+    inputs.nixpkgs.follows = "nixpkgs";
+  };
+
+  outputs = { nixpkgs, rust-overlay, ... }:
+    let
+      system = "x86_64-linux";
+      pkgs = import nixpkgs {
+        inherit system;
+        overlays = [ rust-overlay.overlays.default ];
+        # Using the dev shell accepts the Android SDK licence.
+        config = {
+          android_sdk.accept_license = true;
+          allowUnfree = true;
+        };
+      };
+
+      rust = targets: pkgs.rust-bin.stable.latest.default.override {
+        extensions = [ "rust-src" "rust-analyzer" ];
+        inherit targets;
+      };
+
+      android = pkgs.androidenv.composeAndroidPackages {
+        platformVersions = [ "36" ];
+        buildToolsVersions = [ "36.0.0" ];
+        includeNDK = true;
+      };
+      androidHome = "${android.androidsdk}/libexec/android-sdk";
+
+      # Libraries GPUI links to or loads by name while running.
+      guiLibs = with pkgs; [ fontconfig freetype libxkbcommon libxcb libx11 wayland vulkan-loader libglvnd ];
+
+      tools = with pkgs; [
+        just
+        nodejs # runs the afe-spec and afe-verify scripts
+        shellcheck
+        gitleaks
+        git
+        gh
+        pkg-config
+      ];
+    in
+    {
+      devShells.${system} = {
+        # What CI needs: no Android SDK to download.
+        ci = pkgs.mkShell {
+          packages = tools ++ [ (rust [ ]) ];
+          buildInputs = guiLibs;
+        };
+
+        default = pkgs.mkShell {
+          packages = tools ++ (with pkgs; [
+            (rust [ "aarch64-linux-android" "armv7-linux-androideabi" "x86_64-linux-android" ])
+            cargo-tauri
+            cargo-ndk
+            jdk17
+            android.androidsdk # includes adb
+          ]);
+          buildInputs = guiLibs;
+          ANDROID_HOME = androidHome;
+          NDK_HOME = "${androidHome}/ndk-bundle";
+          ANDROID_NDK_HOME = "${androidHome}/ndk-bundle";
+          JAVA_HOME = "${pkgs.jdk17.home}";
+        };
+      };
+    };
+}

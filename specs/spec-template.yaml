@@ -1,0 +1,48 @@
+# The rules every spec in specs/ follows. `spec.ts check` validates the specs against this file. Method: the afe-spec skill.
+
+specCode:
+  prefix: S
+  minDigits: 3
+
+types:
+  CORE: { dir: core, description: "Profiles, schedules, locks, limits and unlock rules." }
+  SAFE: { dir: safe, description: "What must never be blocked or lost, and how a user always gets out." }
+  DESK: { dir: desk, description: "Blocking on Linux and Windows." }
+  AND: { dir: android, description: "Blocking on Android." }
+  SYNC: { dir: sync, description: "Pairing and sharing between devices." }
+  HARD: { dir: hard, description: "Hard mode: resisting stop and uninstall during a lock." }
+  UI: { dir: ui, description: "Screens, palettes, messages, accessibility." }
+  OPS: { dir: ops, description: "Build, release, updates." }
+
+statuses:
+  draft: { next: [approved, removed] }
+  approved: { next: [draft, implemented, removed], coverage: true }
+  implemented: { next: [approved, deprecated, removed], coverage: true, testsExist: true }
+  deprecated: { next: [implemented, removed], coverage: true, testsExist: true }
+  removed: { next: [], tombstone: true }
+
+# A kind is added here together with the crate that holds its tests.
+testCode:
+  prefix: T
+  minDigits: 3
+  kinds:
+    UNIT:
+      description: afe-lock-core alone, with an injected clock and fake processes
+      roots: [crates/core/tests]
+      suffix: .rs
+      style: name
+
+risk:
+  levels: [critical, high, normal]
+
+sections:
+  - { id: intent, heading: Intent, required: true, kind: text }
+  - { id: rules, heading: Rules, required: true, kind: items, prefix: R }
+  - { id: invariants, heading: Invariants, required: false, kind: items, prefix: I }
+  - { id: acceptance, heading: Acceptance, required: true, kind: items, prefix: A }
+  - { id: decisions, heading: Decisions, required: false, kind: items, prefix: D }
+  - { id: outOfScope, heading: Out of scope, required: false, kind: list }
+
+frontmatter:
+  titleMax: 80
+  summaryMax: 140

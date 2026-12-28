@@ -1,0 +1,15 @@
+# Settings of the afe skills (afe-verify: references/gate-config.md; afe-commit and afe-version: SKILL.md).
+project:
+  versionFile: Cargo.toml
+
+verify:
+  steps:
+    format:
+      command: [cargo, fmt, --all, --check]
+    lint:
+      command: [just, lint]
+    test:
+      command: [just, test]
+    spec:
+      command: [just, spec-check]
+      cache: false

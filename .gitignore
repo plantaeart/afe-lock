@@ -1,0 +1,13 @@
+/target
+/result*
+.direnv
+.env
+.env.*
+/.logos
+/.shots
+/.ledger
+.claude/settings.local.json
+# Android signing keys never enter the repo.
+*.jks
+*.keystore
+key.properties
