@@ -27,7 +27,8 @@
       };
 
       android = pkgs.androidenv.composeAndroidPackages {
-        platformVersions = [ "36" ];
+        # 37 is what Tauri's template targets; 36 is what its GPUI plugin compiles against.
+        platformVersions = [ "36" "37.0" ];
         buildToolsVersions = [ "36.0.0" ];
         includeNDK = true;
       };

@@ -8,6 +8,15 @@ App blocker for Linux, Windows and Android. Read `docs/plan.md` for scope and ph
 - `specs/`: what the app does (skill `afe-spec`).
 - `.agents/skills`: installed skills (`skills-lock.json`). Never edit them here.
 
+## UI components
+
+In `crates/ui`, two layers:
+
+- `base/`: `BaseButton`, `BaseDropdown`, `BaseSwitch`, `BaseInput`... one per control. The only code that imports `gpui-component`; sizes, colors from the palette and accessibility live here.
+- `complex/`: `Complex*` (profile card, schedule editor, app list...), built from `Base*` and GPUI layout only.
+
+Screens use `Base*` and `Complex*`. A missing control gets a new `Base*` first; reuse one before making one. The crate comes with a test that refuses a `gpui-component` import outside `base/`.
+
 ## Commands
 
 `nix develop` (or `direnv allow` once), then `just`: `verify` (every gate), `test`, `lint`, `fmt`, `spec`, `context`.
