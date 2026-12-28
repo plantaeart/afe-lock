@@ -19,7 +19,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ("21-home-narrow", PAGES[0].1, 1300.),
         ("06-group-name-narrow", PAGES[5].1, 900.),
         ("08-group-grid-narrow", PAGES[7].1, 900.),
-        ("17-profile-edit-narrow", PAGES[16].1, 3000.),
+        ("18-profile-edit-narrow", PAGES[17].1, 2200.),
     ];
     for (mode, side) in [(Mode::Dark, "dark"), (Mode::Light, "light")] {
         for (name, scenario, height) in PAGES.into_iter().chain(narrow) {

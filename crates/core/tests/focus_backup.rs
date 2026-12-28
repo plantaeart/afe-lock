@@ -19,6 +19,18 @@ fn f() -> Target {
 }
 
 #[test]
+fn test_t_unit_091_a_saved_focus_keeps_its_name_and_icon() {
+    let mut s = groups();
+    let mut focus = session("f", Mode::Stopwatch, &["fun"], None);
+    focus.name = "Reading".into();
+    focus.icon = "book-open".into();
+    s.core.save_session(focus.clone()).unwrap();
+    assert_eq!(s.core.saved_session("f").unwrap().value, focus);
+    focus.icon = "rocket".into();
+    assert_eq!(s.core.save_session(focus), Err(Refusal::UnknownIcon));
+}
+
+#[test]
 fn test_t_unit_055_timer_blocks_its_groups_for_its_length() {
     let mut s = groups();
     let timer = session("f", Mode::Timer { minutes: 45 }, &["fun", "chat"], None);

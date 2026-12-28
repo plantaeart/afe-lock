@@ -67,8 +67,17 @@ fn stricter(old: &Profile, new: &Profile) -> bool {
         && new.unlock == old.unlock
 }
 
-/// A typed daily time, such as `2h45`, `90m` or `45` (minutes).
+/// A typed daily time: as [`parse_minutes`], within a day.
 pub fn parse_daily_minutes(text: &str) -> Result<u32, Refusal> {
+    match parse_minutes(text) {
+        Ok(minutes) if DAILY_MINUTES.contains(&minutes) => Ok(minutes),
+        Err(Refusal::UnreadableTime) => Err(Refusal::UnreadableTime),
+        _ => Err(Refusal::DailyTimeOutOfRange),
+    }
+}
+
+/// A typed time, such as `2h45`, `90m` or `45` (minutes).
+pub fn parse_minutes(text: &str) -> Result<u32, Refusal> {
     fn number(digits: &str) -> Result<u64, Refusal> {
         if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
             return Err(Refusal::UnreadableTime);
@@ -94,10 +103,12 @@ pub fn parse_daily_minutes(text: &str) -> Result<u32, Refusal> {
         .unwrap_or(0)
         .saturating_mul(60)
         .saturating_add(minutes);
-    u32::try_from(total)
-        .ok()
-        .filter(|minutes| DAILY_MINUTES.contains(minutes))
-        .ok_or(Refusal::DailyTimeOutOfRange)
+    match u32::try_from(total) {
+        Ok(0) => Err(Refusal::NoDuration),
+        Ok(minutes) => Ok(minutes),
+        // Far longer than any lock: the longest there is.
+        Err(_) => Ok(u32::MAX),
+    }
 }
 
 /// "Group 1", "Profile 2"...: `kind` with the first number not in use.
@@ -402,6 +413,7 @@ impl Core {
     pub fn save_session(&mut self, session: Session) -> Result<(), Refusal> {
         self.check_groups(session.groups.iter())?;
         check_session(&session.mode)?;
+        check_icon(&session.icon)?;
         let record = self.record(session);
         self.data.sessions.insert(record.value.id.clone(), record);
         Ok(())

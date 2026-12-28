@@ -16,12 +16,12 @@ use crate::base::{
 };
 use crate::catalogue::{Kind, State};
 use crate::complex::{
-    AppFace, AppView, ComplexAppPicker, ComplexBlockScreen, ComplexBottomBar, ComplexCard,
-    ComplexEmptyState, ComplexFocusCard, ComplexFocusTimer, ComplexGroupRow, ComplexIconPicker,
-    ComplexIntervalEditor, ComplexLockHero, ComplexLockWarning, ComplexPageHeader,
-    ComplexPaletteSwatch, ComplexProfileCard, ComplexQuickCard, ComplexRow, ComplexRuleRow,
-    ComplexSection, ComplexSetupGuide, ComplexSideBar, ComplexStatCard, ComplexUnlockEditor,
-    ComplexWeek, GroupChip, NavItem, PickApp,
+    AppFace, AppView, ComplexActions, ComplexAppPicker, ComplexBlockScreen, ComplexBottomBar,
+    ComplexCard, ComplexEmptyState, ComplexFocusCard, ComplexFocusTimer, ComplexGroupRow,
+    ComplexIconPicker, ComplexIntervalEditor, ComplexLockHero, ComplexLockWarning,
+    ComplexPageHeader, ComplexPaletteSwatch, ComplexProfileCard, ComplexQuickCard, ComplexRow,
+    ComplexRuleRow, ComplexSection, ComplexSideBar, ComplexStatCard, ComplexSteps,
+    ComplexUnlockEditor, ComplexWeek, GroupChip, NavItem, PickApp,
 };
 use crate::design::{Hue, Look, Mode, PALETTES, Tone, is_dark, palette};
 use crate::face::{Face, face};
@@ -49,7 +49,7 @@ const NAV: [NavItem; 5] = [
         name: "Settings",
     },
 ];
-const STEPS: [&str; 5] = ["Name", "Groups", "Blocking", "Unlock", "Summary"];
+const STEPS: [&str; 5] = ["Name", "Groups", "Blocking", "Unlock", "Review"];
 const APPS: [&str; 4] = ["Discord", "Firefox", "Steam", "Spotify"];
 const MODES: [Mode; 3] = [Mode::System, Mode::Light, Mode::Dark];
 
@@ -107,7 +107,6 @@ pub struct Gallery {
     choice: usize,
     nav: usize,
     step: usize,
-    groups: [bool; 2],
     apps: [bool; 4],
     view: AppView,
     days: [bool; 7],
@@ -160,7 +159,6 @@ impl Gallery {
             choice: 1,
             nav: 0,
             step: 1,
-            groups: [true, false],
             apps: [true, false, true, false],
             view: AppView::List,
             days: [true, true, true, true, true, false, false],
@@ -557,54 +555,29 @@ impl Gallery {
                 }
                 .into_any_element()
             }
-            Kind::SetupGuide => {
-                let (name, step): (&'static str, usize) = match state {
-                    State::Rest => ("guide-rest", self.step),
-                    State::Error => ("guide-error", 1),
-                    _ => ("guide-summary", 4),
+            Kind::Steps => {
+                let steps = match state {
+                    State::Rest => ComplexSteps::new("steps-new", &STEPS, self.step, 2).on_pick(
+                        cx.listener(|this, step: &usize, _, cx| {
+                            this.step = *step;
+                            cx.notify();
+                        }),
+                    ),
+                    _ => ComplexSteps::new("steps-all", &STEPS, 4, 4),
                 };
-                let guide = ComplexSetupGuide::new(name, &STEPS, step);
-                match state {
-                    State::Rest => {
-                        let none = step == 1 && !self.groups.contains(&true);
-                        let guide = guide
-                            .child(note("Pick a group, or make one.", cx))
-                            .child(
-                                BaseSegmented::new("guide-groups", ["Social", "Games"])
-                                    .chosen_many(&self.groups)
-                                    .on_pick(cx.listener(|this, index: &usize, _, cx| {
-                                        if let Some(group) = this.groups.get_mut(*index) {
-                                            *group = !*group;
-                                        }
-                                        cx.notify();
-                                    })),
-                            )
-                            .on_back(cx.listener(|this, _, _, cx| {
-                                this.step = this.step.saturating_sub(1);
-                                cx.notify();
-                            }))
-                            .on_next(cx.listener(|this, _, _, cx| {
-                                this.step = (this.step + 1).min(STEPS.len() - 1);
-                                cx.notify();
-                            }));
-                        if none {
-                            guide.error("Choose at least one group")
-                        } else {
-                            guide
-                        }
-                    }
-                    State::Error => guide
-                        .child(note("Pick a group, or make one.", cx))
-                        .error("Choose at least one group"),
-                    _ => guide
-                        .child(heading("Work"))
-                        .child(note("Groups: Social (4 apps), Games (2 apps)", cx))
-                        .child(note("Blocking: weekdays 09:00 to 17:00", cx))
-                        .child(note("Unlock: wait 5 min, or barcode", cx))
-                        .child(note("Lose the barcode and you can only wait.", cx)),
-                }
-                .into_any_element()
+                div().w(px(520.)).child(steps).into_any_element()
             }
+            Kind::ActionBox => match state {
+                State::Rest => ComplexActions::new("actions-rest")
+                    .cancel(|_, _, _| {})
+                    .back(|_, _, _| {})
+                    .primary("Next", |_, _, _| {}),
+                _ => ComplexActions::new("actions-error")
+                    .cancel(|_, _, _| {})
+                    .primary("Save", |_, _, _| {})
+                    .error("Choose at least one group"),
+            }
+            .into_any_element(),
             Kind::AppPicker => match state {
                 State::Rest => ComplexAppPicker::new(
                     "apps-rest",
@@ -785,9 +758,9 @@ impl Gallery {
             Kind::FocusCard => div()
                 .w(px(240.))
                 .child(
-                    ComplexFocusCard::new(IconName::Repeat, "Pomodoro", "25/5", "× 4", Hue::Red)
-                        .groups(chips())
-                        .start(BaseButton::new(id, "Start").primary().wide()),
+                    ComplexFocusCard::new("Pomodoro", "briefcase", "25/5", "× 4")
+                        .apps(faces())
+                        .action(BaseButton::new(id, "Start").go().icon(IconName::Play)),
                 )
                 .into_any_element(),
         }
@@ -799,7 +772,7 @@ impl Gallery {
             .iter()
             .map(|&state| {
                 let caption = match (kind, state) {
-                    (Kind::SetupGuide, State::On) => "summary",
+                    (Kind::Steps, State::On) => "an item already saved",
                     (Kind::ProgressRing, State::On) | (Kind::FocusTimer, State::On) => "running",
                     (Kind::TitleBar, _) => "its buttons act on this window",
                     (_, State::Rest) => "rest (live)",

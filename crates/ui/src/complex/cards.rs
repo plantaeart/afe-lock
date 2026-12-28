@@ -5,9 +5,10 @@ use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::{
-    AnyElement, App, Background, ClickEvent, Div, FontWeight, Hsla, InteractiveElement as _,
-    IntoElement, ParentElement as _, RenderOnce, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Window, div, linear_color_stop, linear_gradient, px, relative,
+    AnyElement, App, Background, ClickEvent, Div, ElementId, FontWeight, Hsla,
+    InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window, div, linear_color_stop, linear_gradient,
+    px, relative,
 };
 
 use crate::base::{
@@ -148,6 +149,49 @@ fn card(cx: &App) -> Div {
         .bg(hex(c.surface))
 }
 
+type Open = Option<(ElementId, Click)>;
+
+/// A card that opens what it shows when clicked anywhere but on one of its buttons.
+fn openable(card: Div, open: Open, cx: &App) -> AnyElement {
+    let Some((id, handler)) = open else {
+        return card.into_any_element();
+    };
+    let c = tokens(cx).c;
+    let name = id.clone();
+    card.id(id)
+        .debug_selector(move || name.to_string())
+        .role(Role::Button)
+        .tab_index(0)
+        .cursor_pointer()
+        .hover(move |s| s.border_color(hex(c.border)))
+        .focus_visible(move |s| s.border_color(hex(c.accent)))
+        .on_click(handler)
+        .into_any_element()
+}
+
+/// Gives a card its `on_open`.
+macro_rules! opens {
+    ($card:ty) => {
+        impl $card {
+            pub fn on_open(
+                mut self,
+                id: impl Into<ElementId>,
+                handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+            ) -> Self {
+                self.open = Some((id.into(), Box::new(handler)));
+                self
+            }
+        }
+    };
+}
+
+opens!(ComplexLockHero);
+opens!(ComplexStatCard);
+opens!(ComplexQuickCard);
+opens!(ComplexGroupRow);
+opens!(ComplexProfileCard);
+opens!(ComplexFocusCard);
+
 fn title(text: SharedString) -> Div {
     div().font_weight(FontWeight::SEMIBOLD).child(text)
 }
@@ -249,11 +293,13 @@ pub struct ComplexLockHero {
     desktop: bool,
     phone: bool,
     way: Option<AnyElement>,
+    open: Open,
 }
 
 impl ComplexLockHero {
     pub fn new(name: impl Into<SharedString>, about: impl Into<SharedString>) -> Self {
         ComplexLockHero {
+            open: None,
             name: name.into(),
             about: about.into(),
             part: 1.,
@@ -333,7 +379,7 @@ impl RenderOnce for ComplexLockHero {
             )
             .child(stack("hero-app", self.apps, 34., 8, true, cx))
             .children(self.way);
-        div()
+        let card = div()
             .flex()
             .flex_wrap()
             .items_center()
@@ -350,7 +396,8 @@ impl RenderOnce for ComplexLockHero {
                 linear_color_stop(surface, 0.7),
             ))
             .child(face(Face::Roar, 116.))
-            .child(text)
+            .child(text);
+        openable(card, self.open, cx)
     }
 }
 
@@ -365,6 +412,7 @@ pub struct ComplexStatCard {
     mark: Option<SharedString>,
     tag: Option<SharedString>,
     app: Option<PathBuf>,
+    open: Open,
 }
 
 impl ComplexStatCard {
@@ -375,6 +423,7 @@ impl ComplexStatCard {
         part: f32,
     ) -> Self {
         ComplexStatCard {
+            open: None,
             title: title.into(),
             about: about.into(),
             color,
@@ -434,7 +483,7 @@ impl RenderOnce for ComplexStatCard {
                     .small(),
             )
             .children(mark);
-        card(cx).flex_row().items_center().child(ring).child(
+        let card = card(cx).flex_row().items_center().child(ring).child(
             div()
                 .flex()
                 .flex_col()
@@ -450,7 +499,8 @@ impl RenderOnce for ComplexStatCard {
                         .child(title(self.title).min_w_0().truncate()),
                 )
                 .child(note(self.about, cx).text_xs()),
-        )
+        );
+        openable(card, self.open, cx)
     }
 }
 
@@ -461,11 +511,13 @@ pub struct ComplexQuickCard {
     icon: SharedString,
     apps: Vec<AppFace>,
     controls: Vec<AnyElement>,
+    open: Open,
 }
 
 impl ComplexQuickCard {
     pub fn new(name: impl Into<SharedString>, icon: impl Into<SharedString>) -> Self {
         ComplexQuickCard {
+            open: None,
             name: name.into(),
             icon: icon.into(),
             apps: Vec::new(),
@@ -486,11 +538,12 @@ impl ComplexQuickCard {
 
 impl RenderOnce for ComplexQuickCard {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        card(cx)
+        let card = card(cx)
             .child(icon_tile(&self.icon, 40., cx))
             .child(title(self.name))
             .child(stack("quick-app", self.apps, 22., 5, false, cx))
-            .children(self.controls)
+            .children(self.controls);
+        openable(card, self.open, cx)
     }
 }
 
@@ -502,6 +555,7 @@ pub struct ComplexGroupRow {
     apps: Vec<AppFace>,
     about: SharedString,
     actions: Vec<AnyElement>,
+    open: Open,
 }
 
 impl ComplexGroupRow {
@@ -511,6 +565,7 @@ impl ComplexGroupRow {
         about: impl Into<SharedString>,
     ) -> Self {
         ComplexGroupRow {
+            open: None,
             name: name.into(),
             icon: icon.into(),
             apps: Vec::new(),
@@ -540,14 +595,15 @@ impl RenderOnce for ComplexGroupRow {
             .child(title(self.name))
             .child(note(self.about, cx).text_xs());
         // On a narrow window the apps and buttons go to a second line.
-        card(cx)
+        let card = card(cx)
             .flex_row()
             .flex_wrap()
             .items_center()
             .child(icon_tile(&self.icon, 44., cx))
             .child(named)
             .child(stack("group-app", self.apps, 28., 8, false, cx))
-            .child(div().flex().children(self.actions))
+            .child(div().flex().gap_2().children(self.actions));
+        openable(card, self.open, cx)
     }
 }
 
@@ -564,6 +620,7 @@ pub struct ComplexProfileCard {
     groups: Vec<GroupChip>,
     apps: Vec<AppFace>,
     actions: Vec<AnyElement>,
+    open: Open,
 }
 
 impl ComplexProfileCard {
@@ -575,6 +632,7 @@ impl ComplexProfileCard {
         locked: bool,
     ) -> Self {
         ComplexProfileCard {
+            open: None,
             name: name.into(),
             icon: icon.into(),
             desktop: false,
@@ -643,7 +701,7 @@ impl RenderOnce for ComplexProfileCard {
                     ),
             )
             .child(status);
-        card(cx)
+        let card = card(cx)
             .child(head)
             .children(self.week)
             .child(chips(self.groups, cx))
@@ -655,8 +713,9 @@ impl RenderOnce for ComplexProfileCard {
                     .justify_between()
                     .gap_2()
                     .child(stack("profile-app", self.apps, 24., 5, false, cx))
-                    .child(div().flex().children(self.actions)),
-            )
+                    .child(div().flex().flex_wrap().gap_2().children(self.actions)),
+            );
+        openable(card, self.open, cx)
     }
 }
 
@@ -667,7 +726,6 @@ pub struct ComplexRuleRow {
     icon: SharedString,
     apps: Vec<AppFace>,
     controls: Vec<(SharedString, AnyElement)>,
-    remove: Option<AnyElement>,
     switch: Option<(SharedString, AnyElement)>,
     more: Option<AnyElement>,
 }
@@ -679,7 +737,6 @@ impl ComplexRuleRow {
             icon: icon.into(),
             apps: Vec::new(),
             controls: Vec::new(),
-            remove: None,
             switch: None,
             more: None,
         }
@@ -705,11 +762,6 @@ impl ComplexRuleRow {
     pub fn control(mut self, label: impl Into<SharedString>, control: impl IntoElement) -> Self {
         self.controls
             .push((label.into(), control.into_any_element()));
-        self
-    }
-
-    pub fn remove(mut self, button: impl IntoElement) -> Self {
-        self.remove = Some(button.into_any_element());
         self
     }
 }
@@ -738,8 +790,7 @@ impl RenderOnce for ComplexRuleRow {
                     .gap_1()
                     .child(note(label, cx))
                     .child(switch)
-            }))
-            .children(self.remove);
+            }));
         let controls = self.controls.into_iter().map(|(label, control)| {
             div()
                 .flex()
@@ -755,72 +806,57 @@ impl RenderOnce for ComplexRuleRow {
     }
 }
 
-/// A saved focus session: its kind, its length, what it locks, and a start.
+/// A saved Focus: its icon and name, how long, what it locks and what can be done with it.
 #[derive(IntoElement)]
 pub struct ComplexFocusCard {
-    mark: IconName,
-    kind: SharedString,
+    name: SharedString,
+    icon: SharedString,
     length: SharedString,
     unit: SharedString,
-    color: Hue,
-    groups: Vec<GroupChip>,
-    start: Option<AnyElement>,
-    remove: Option<AnyElement>,
+    apps: Vec<AppFace>,
+    actions: Vec<AnyElement>,
+    open: Open,
 }
 
 impl ComplexFocusCard {
     pub fn new(
-        mark: IconName,
-        kind: impl Into<SharedString>,
+        name: impl Into<SharedString>,
+        icon: impl Into<SharedString>,
         length: impl Into<SharedString>,
         unit: impl Into<SharedString>,
-        color: Hue,
     ) -> Self {
         ComplexFocusCard {
-            mark,
-            kind: kind.into(),
+            name: name.into(),
+            icon: icon.into(),
             length: length.into(),
             unit: unit.into(),
-            color,
-            groups: Vec::new(),
-            start: None,
-            remove: None,
+            apps: Vec::new(),
+            actions: Vec::new(),
+            open: None,
         }
     }
 
-    pub fn groups(mut self, groups: Vec<GroupChip>) -> Self {
-        self.groups = groups;
+    pub fn apps(mut self, apps: Vec<AppFace>) -> Self {
+        self.apps = apps;
         self
     }
 
-    pub fn start(mut self, button: impl IntoElement) -> Self {
-        self.start = Some(button.into_any_element());
-        self
-    }
-
-    pub fn remove(mut self, button: impl IntoElement) -> Self {
-        self.remove = Some(button.into_any_element());
+    pub fn action(mut self, action: impl IntoElement) -> Self {
+        self.actions.push(action.into_any_element());
         self
     }
 }
 
 impl RenderOnce for ComplexFocusCard {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let color = hue(self.color, cx);
+        let color = hue(glyph(&self.icon).1, cx);
         let head = div()
             .flex()
             .items_center()
-            .justify_between()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(icon(self.mark, 17.))
-                    .child(note(self.kind, cx)),
-            )
-            .children(self.remove);
-        card(cx)
+            .gap_3()
+            .child(icon_tile(&self.icon, 38., cx))
+            .child(title(self.name).min_w_0().truncate());
+        let card = card(cx)
             .gap_2()
             .bg(glow(color, cx))
             .child(head)
@@ -838,11 +874,13 @@ impl RenderOnce for ComplexFocusCard {
                     )
                     .child(div().pb_2().child(note(self.unit, cx))),
             )
-            .child(chips(self.groups, cx))
-            .children(self.start)
+            .child(stack("focus-app", self.apps, 24., 5, false, cx))
+            .child(div().flex().flex_wrap().gap_2().children(self.actions));
+        openable(card, self.open, cx)
     }
 }
 
+type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 type Pick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 
 /// The 20 icons a group or a profile can have, ten to a line, fewer when narrow.

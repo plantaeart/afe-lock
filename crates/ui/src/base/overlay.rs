@@ -1,6 +1,6 @@
 use gpui_kit::{
-    AnyView, App, AppContext as _, ClickEvent, Context, ElementId, InteractiveElement as _,
-    IntoElement, ParentElement as _, Render, RenderOnce, Role, SharedString,
+    AnyElement, AnyView, App, AppContext as _, ClickEvent, Context, ElementId,
+    InteractiveElement as _, IntoElement, ParentElement, Render, RenderOnce, Role, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 
@@ -48,6 +48,7 @@ pub struct BaseDialog {
     action: SharedString,
     danger: bool,
     preview: Option<State>,
+    body: Vec<AnyElement>,
     error: Option<SharedString>,
     on_cancel: Option<Click>,
     on_confirm: Option<Click>,
@@ -67,6 +68,7 @@ impl BaseDialog {
             action: action.into(),
             danger: false,
             preview: None,
+            body: Vec::new(),
             error: None,
             on_cancel: None,
             on_confirm: None,
@@ -102,6 +104,12 @@ impl BaseDialog {
     ) -> Self {
         self.on_confirm = Some(Box::new(handler));
         self
+    }
+}
+
+impl ParentElement for BaseDialog {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.body.extend(elements);
     }
 }
 
@@ -155,6 +163,7 @@ impl RenderOnce for BaseDialog {
             .shadow_lg()
             .child(heading(self.title))
             .child(note(self.text, cx))
+            .children(self.body)
             .children(error)
             .child(
                 div()

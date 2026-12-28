@@ -182,6 +182,12 @@ fn session(id: &str, name: &str, mode: Mode, groups: &[&str]) -> Session {
     Session {
         id: id.into(),
         name: name.into(),
+        icon: match mode {
+            Mode::Timer { .. } => "book-open",
+            Mode::Pomodoro { .. } => "briefcase",
+            Mode::Stopwatch => "play",
+        }
+        .into(),
         mode,
         groups: groups.iter().map(|&g| g.to_owned()).collect(),
         stop: None,
@@ -537,8 +543,11 @@ impl Backend for Fake {
             }
             Action::Stop(_) => self.model.running = None,
             Action::Save(session) => {
-                self.model.saved.push(session);
-                return Ok(Some("Session saved".into()));
+                match self.model.saved.iter_mut().find(|s| s.id == session.id) {
+                    Some(old) => *old = session,
+                    None => self.model.saved.push(session),
+                }
+                return Ok(Some("Focus saved".into()));
             }
             Action::Forget(id) => self.model.saved.retain(|s| s.id != id),
             Action::SetLook(look) => self.model.look = look,
@@ -556,27 +565,31 @@ impl Backend for Fake {
 }
 
 /// The pages worth a picture, with the height that shows all of each.
-pub const PAGES: [(&str, Scenario, f32); 20] = [
+pub const PAGES: [(&str, Scenario, f32); 24] = [
     ("01-home-locked", Scenario::Locked, 820.),
     ("02-home-waiting", Scenario::Locked, 900.),
     ("03-home-ready", Scenario::Locked, 900.),
     ("04-home-first-run", Scenario::FirstRun, 620.),
     ("05-groups", Scenario::Free, 640.),
     ("06-group-name", Scenario::Free, 640.),
-    ("07-group-list", Scenario::Free, 800.),
-    ("08-group-grid", Scenario::Free, 700.),
-    ("09-group-icons", Scenario::Free, 620.),
-    ("10-group-review", Scenario::Free, 620.),
+    ("07-group-list", Scenario::Free, 900.),
+    ("08-group-grid", Scenario::Free, 760.),
+    ("09-group-icons", Scenario::Free, 640.),
+    ("10-group-review", Scenario::Free, 640.),
     ("11-profiles", Scenario::Locked, 700.),
     ("12-guide-name", Scenario::Free, 760.),
     ("13-guide-groups", Scenario::Free, 620.),
-    ("14-guide-blocking", Scenario::Free, 1100.),
+    ("14-guide-blocking", Scenario::Free, 1200.),
     ("15-guide-unlock", Scenario::Free, 1000.),
-    ("16-guide-summary", Scenario::Free, 800.),
-    ("17-profile-edit", Scenario::Free, 2300.),
-    ("18-focus", Scenario::Free, 1100.),
-    ("19-focus-running", Scenario::Free, 700.),
-    ("20-settings", Scenario::Free, 900.),
+    ("16-guide-summary", Scenario::Free, 1000.),
+    ("17-profile-review", Scenario::Free, 1000.),
+    ("18-profile-edit", Scenario::Free, 1400.),
+    ("19-focus", Scenario::Free, 620.),
+    ("20-focus-new", Scenario::Free, 620.),
+    ("21-focus-review", Scenario::Free, 820.),
+    ("22-focus-running", Scenario::Free, 700.),
+    ("23-home-lock", Scenario::Free, 700.),
+    ("24-settings", Scenario::Free, 900.),
 ];
 
 impl Screens<Fake> {
@@ -585,7 +598,7 @@ impl Screens<Fake> {
         let name = &page[3..];
         let section = match name {
             "groups" => Section::Groups,
-            "focus" | "focus-running" => Section::Focus,
+            p if p.starts_with("focus") => Section::Focus,
             "settings" => Section::Settings,
             p if p.starts_with("group-") => Section::Groups,
             p if p.starts_with("home") => Section::Home,
@@ -620,14 +633,24 @@ impl Screens<Fake> {
                         _ => (2, AppView::List),
                     };
                     self.run(Action::SetView(view), window, cx);
-                    self.edit_group(group, false, Some(step), window, cx);
+                    self.edit_group(group, false, true, step, window, cx);
                 }
             }
-            "profile-edit" => {
+            "profile-review" | "profile-edit" => {
                 if let Some(profile) = self.model.profiles.first().cloned() {
-                    self.edit_profile(profile, None, window, cx);
+                    let step = if name == "profile-edit" { 2 } else { 4 };
+                    self.edit_profile(profile, false, step, window, cx);
+                    // Something changed, for the review to point at.
+                    Self::set(&self.fields.message, "Back to the report.", window, cx);
                 }
             }
+            "focus-new" => self.new_focus(window, cx),
+            "focus-review" => {
+                if let Some(session) = self.model.saved.first().cloned() {
+                    self.edit_focus(session, false, 4, window, cx);
+                }
+            }
+            "home-lock" => self.ask_lock("work".into(), window, cx),
             "guide-name" | "guide-groups" | "guide-blocking" | "guide-unlock" | "guide-summary" => {
                 let step = match &name[6..] {
                     "name" => 0,
@@ -638,7 +661,7 @@ impl Screens<Fake> {
                 };
                 let mut study = profile(&STUDY);
                 study.unlock.emergency = false;
-                self.edit_profile(study, Some(step), window, cx);
+                self.edit_profile(study, true, step, window, cx);
             }
             "focus-running" => {
                 if let Some(mut session) = self.model.saved.first().cloned() {

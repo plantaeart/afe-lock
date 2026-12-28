@@ -1,12 +1,12 @@
-//! The pieces that set up a profile (S-UI-001).
+//! The pieces that set up a group, a profile or a Focus (S-UI-001, S-UI-002).
 
 use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::{
-    AnyElement, App, ClickEvent, Entity, IntoElement, ParentElement, RenderOnce, SharedString,
-    Styled as _, Window, div, px,
+    AnyElement, App, ClickEvent, Entity, InteractiveElement as _, IntoElement, ParentElement,
+    RenderOnce, SharedString, Styled as _, Window, div, px,
 };
 
 use crate::base::{
@@ -44,163 +44,180 @@ fn problem(tone: Tone, text: SharedString, cx: &App) -> gpui_kit::Div {
         .child(text)
 }
 
-/// One step at a time, with where one is, then everything on one page.
+/// The steps of an editor, with where one is. A step reached can be picked.
 #[derive(IntoElement)]
-pub struct ComplexSetupGuide {
+pub struct ComplexSteps {
     id: &'static str,
-    steps: Vec<&'static str>,
+    names: &'static [&'static str],
     step: usize,
-    last: &'static str,
-    children: Vec<AnyElement>,
-    error: Option<SharedString>,
-    on_cancel: Option<Click>,
-    on_back: Option<Click>,
-    on_next: Option<Click>,
+    reached: usize,
+    on_pick: Option<Pick>,
 }
 
-impl ComplexSetupGuide {
-    pub fn new(id: &'static str, steps: &[&'static str], step: usize) -> Self {
-        ComplexSetupGuide {
+impl ComplexSteps {
+    pub fn new(
+        id: &'static str,
+        names: &'static [&'static str],
+        step: usize,
+        reached: usize,
+    ) -> Self {
+        ComplexSteps {
             id,
-            steps: steps.to_vec(),
+            names,
             step,
-            last: "Create",
-            children: Vec::new(),
-            error: None,
-            on_cancel: None,
-            on_back: None,
-            on_next: None,
+            reached,
+            on_pick: None,
         }
     }
 
-    /// Why the next step cannot be reached yet.
+    pub fn on_pick(mut self, handler: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_pick = Some(Rc::new(handler));
+        self
+    }
+}
+
+impl RenderOnce for ComplexSteps {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let c = tokens(cx).c;
+        let steps = self.names.iter().enumerate().map(|(index, &name)| {
+            let reached = index <= self.reached;
+            let current = index == self.step;
+            let bar = hex(if current { c.accent } else { c.border });
+            let tile = BaseTile::new((self.id, index), name, current)
+                .disabled(!reached)
+                .child(div().h(px(4.)).w_full().rounded_full().bg(if reached {
+                    bar
+                } else {
+                    hex(c.raised)
+                }))
+                .child(
+                    div()
+                        .w_full()
+                        .truncate()
+                        .text_center()
+                        .text_sm()
+                        .child(format!("{} {name}", index + 1)),
+                );
+            let tile = match &self.on_pick {
+                Some(pick) => {
+                    let pick = pick.clone();
+                    tile.on_click(move |_, window, cx| pick(&index, window, cx))
+                }
+                None => tile,
+            };
+            div().flex().flex_col().flex_1().min_w_0().child(tile)
+        });
+        div().flex().gap_1().w_full().children(steps)
+    }
+}
+
+/// The buttons that save, cancel or move between steps, in one box that floats over the page.
+#[derive(IntoElement)]
+pub struct ComplexActions {
+    id: &'static str,
+    cancel: Option<Click>,
+    back: Option<Click>,
+    other: Option<(&'static str, Click)>,
+    primary: Option<(&'static str, Click)>,
+    error: Option<SharedString>,
+}
+
+impl ComplexActions {
+    pub fn new(id: &'static str) -> Self {
+        ComplexActions {
+            id,
+            cancel: None,
+            back: None,
+            other: None,
+            primary: None,
+            error: None,
+        }
+    }
+
+    pub fn cancel(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.cancel = Some(Box::new(handler));
+        self
+    }
+
+    pub fn back(mut self, handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
+        self.back = Some(Box::new(handler));
+        self
+    }
+
+    /// A second thing to do, beside the main one.
+    pub fn other(
+        mut self,
+        label: &'static str,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.other = Some((label, Box::new(handler)));
+        self
+    }
+
+    pub fn primary(
+        mut self,
+        label: &'static str,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.primary = Some((label, Box::new(handler)));
+        self
+    }
+
+    /// Why it cannot be done yet: the actions wait, the ways out stay.
     pub fn error(mut self, message: impl Into<SharedString>) -> Self {
         self.error = Some(message.into());
         self
     }
-
-    /// Leaves from the first step, in the place of "Back".
-    pub fn on_cancel(
-        mut self,
-        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        self.on_cancel = Some(Box::new(handler));
-        self
-    }
-
-    pub fn on_back(
-        mut self,
-        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        self.on_back = Some(Box::new(handler));
-        self
-    }
-
-    pub fn on_next(
-        mut self,
-        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        self.on_next = Some(Box::new(handler));
-        self
-    }
 }
 
-impl ParentElement for ComplexSetupGuide {
-    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
-        self.children.extend(elements);
-    }
-}
-
-impl RenderOnce for ComplexSetupGuide {
+impl RenderOnce for ComplexActions {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let c = tokens(cx).c;
-        let last = self.step + 1 >= self.steps.len();
-        let steps = self.steps.iter().enumerate().map(|(i, &name)| {
-            let reached = i <= self.step;
-            let number = div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .justify_center()
-                .size(px(22.))
-                .rounded_full()
-                .text_xs()
-                .bg(hex(if reached { c.accent } else { c.raised }))
-                .text_color(hex(if reached { c.on_accent } else { c.muted }));
-            let number = if i < self.step {
-                number.child(icon(IconName::Check, 13.))
-            } else {
-                number.child((i + 1).to_string())
-            };
-            div()
-                .flex()
-                .flex_1()
-                .flex_col()
-                .gap_2()
-                .min_w_0()
-                .child(div().h(px(4.)).w_full().rounded_full().bg(hex(if reached {
-                    c.accent
-                } else {
-                    c.raised
-                })))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .min_w_0()
-                        .child(number)
-                        .child(
-                            div()
-                                .truncate()
-                                .text_sm()
-                                .text_color(hex(if reached { c.text } else { c.muted }))
-                                .child(name),
-                        ),
-                )
-        });
-        let first = self.step == 0;
-        let (label, handler) = if first && self.on_cancel.is_some() {
-            ("Cancel", self.on_cancel)
-        } else {
-            ("Back", self.on_back)
-        };
-        let back = BaseButton::new((self.id, 0_usize), label)
-            .way_back()
-            .disabled(first && label == "Back");
-        let back = match handler {
-            Some(handler) => back.on_click(handler),
-            None => back,
-        };
-        let next = BaseButton::new((self.id, 1_usize), if last { self.last } else { "Next" })
-            .primary()
-            // No way on while something stands in it.
-            .disabled(self.error.is_some());
-        let next = match self.on_next {
-            Some(handler) => next.on_click(handler),
-            None => next,
+        let blocked = self.error.is_some();
+        // A button is named after its words: "Start now" is `start-now`.
+        let button = |label: &'static str, handler: Click| {
+            BaseButton::new(
+                SharedString::from(label.to_lowercase().replace(' ', "-")),
+                label,
+            )
+            .on_click(handler)
         };
         div()
+            .id(self.id)
+            .debug_selector(|| "action-box".into())
             .flex()
             .flex_col()
-            .gap_4()
-            .w_full()
-            .child(div().flex().gap_2().children(steps))
+            .items_end()
+            .gap_2()
+            .p_2()
+            .max_w(px(440.))
+            .rounded(px(16.))
+            .border_1()
+            .border_color(hex(c.border))
+            .bg(hex(c.surface))
+            .shadow_lg()
+            .occlude()
+            .children(self.error.map(|text| problem(Tone::Error, text, cx).px_2()))
             .child(
-                surface(cx)
-                    .w_full()
-                    .children(self.children)
-                    .children(self.error.map(|text| problem(Tone::Error, text, cx)))
-                    .child(div().flex().justify_between().child(back).child(next)),
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .justify_end()
+                    .gap_2()
+                    .children(self.cancel.map(|h| button("Cancel", h).way_back()))
+                    .children(self.back.map(|h| button("Back", h).way_back()))
+                    .children(
+                        self.other
+                            .map(|(label, h)| button(label, h).secondary().disabled(blocked)),
+                    )
+                    .children(
+                        self.primary
+                            .map(|(label, h)| button(label, h).primary().disabled(blocked)),
+                    ),
             )
-    }
-}
-
-impl ComplexSetupGuide {
-    /// The words of the button on the last step.
-    pub fn last(mut self, label: &'static str) -> Self {
-        self.last = label;
-        self
     }
 }
 

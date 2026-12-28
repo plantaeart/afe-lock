@@ -1,6 +1,7 @@
 //! The window's screens (S-UI-003 to S-UI-005). They draw a [`Model`] and ask a [`Backend`]
 //! to act; they hold no rule of their own.
 
+mod editor;
 pub mod fake;
 mod focus;
 mod groups;
@@ -24,10 +25,10 @@ use crate::base::{
     tokens,
 };
 use crate::complex::{
-    AppFace, ComplexBottomBar, ComplexPageHeader, ComplexSideBar, GroupChip, NavItem,
+    AppFace, ComplexActions, ComplexBottomBar, ComplexPageHeader, ComplexSideBar, ComplexSteps,
+    GroupChip, NavItem,
 };
 use crate::design::{Motion, Tier, Tone, tier};
-use crate::face::{Face, face};
 pub use model::*;
 
 /// Intervals a profile can be given in the window.
@@ -82,14 +83,43 @@ struct Question {
     text: SharedString,
     action: SharedString,
     danger: bool,
-    then: Action,
+    then: Then,
+}
+
+/// What a confirmed question does.
+enum Then {
+    Run(Box<Action>),
+    /// Drops what is edited and shows the section.
+    Go(Section),
+    /// Drops the group edited, back to where it was opened from.
+    LeaveGroup,
+}
+
+/// One page: what stays at the top, what scrolls and what floats over it.
+struct Page {
+    header: ComplexPageHeader,
+    steps: Option<ComplexSteps>,
+    body: AnyElement,
+    actions: Option<ComplexActions>,
+}
+
+impl Page {
+    fn new(header: ComplexPageHeader, body: impl IntoElement) -> Page {
+        Page {
+            header,
+            steps: None,
+            body: body.into_any_element(),
+            actions: None,
+        }
+    }
 }
 
 struct Fields {
     name: Entity<TextState>,
     search: Entity<TextState>,
     message: Entity<TextState>,
-    hours: Entity<TextState>,
+    /// A time to lock for.
+    time: Entity<TextState>,
     times: [(Entity<TextState>, Entity<TextState>); INTERVALS],
 }
 
@@ -98,10 +128,10 @@ pub struct Screens<B: Backend> {
     model: Model,
     section: Section,
     fields: Fields,
-    lock: home::LockForm,
+    lock: Option<home::LockAsk>,
     group: Option<groups::GroupForm>,
     profile: Option<profiles::ProfileForm>,
-    focus: focus::FocusForm,
+    focus: Option<focus::FocusForm>,
     question: Option<Question>,
     error: Option<SharedString>,
     toast: Option<SharedString>,
@@ -119,13 +149,13 @@ impl<B: Backend> Screens<B> {
             name: field("Name"),
             search: field("Search apps"),
             message: field("Shown on the block screen"),
-            hours: field("Hours"),
+            time: field("2h45"),
             times: std::array::from_fn(|_| (field("09:00"), field("17:00"))),
         };
         // What is typed filters and checks: redraw with it.
         cx.observe(&fields.search, |_, _, cx| cx.notify()).detach();
         // Typing something else answers whatever was wrong with what was there.
-        let checked = [&fields.name, &fields.hours]
+        let checked = [&fields.name, &fields.time]
             .into_iter()
             .chain(fields.times.iter().flat_map(|(from, to)| [from, to]));
         for field in checked {
@@ -152,10 +182,10 @@ impl<B: Backend> Screens<B> {
             model,
             section: Section::default(),
             fields,
-            lock: home::LockForm::default(),
+            lock: None,
             group: None,
             profile: None,
-            focus: focus::FocusForm::default(),
+            focus: None,
             question: None,
             error: None,
             toast: None,
@@ -202,10 +232,19 @@ impl<B: Backend> Screens<B> {
         self.refresh(window, cx);
     }
 
-    pub fn show(&mut self, section: Section, cx: &mut Context<Self>) {
+    /// The section, and the step of what is being edited.
+    pub fn at(&self) -> (Section, Option<usize>) {
+        (self.section, self.stepper().map(|at| at.step))
+    }
+
+    /// The section as it is at rest, without asking.
+    fn show(&mut self, section: Section, cx: &mut Context<Self>) {
         self.section = section;
         self.group = None;
         self.profile = None;
+        self.focus = None;
+        self.lock = None;
+        self.question = None;
         self.error = None;
         cx.notify();
     }
@@ -343,6 +382,7 @@ impl<B: Backend> Screens<B> {
         &self,
         id: &'static str,
         chosen: impl Fn(&str) -> bool,
+        held: impl Fn(&str) -> bool,
         toggle: fn(&mut Self, Id),
         cx: &mut Context<Self>,
     ) -> gpui_kit::Div {
@@ -355,6 +395,7 @@ impl<B: Backend> Screens<B> {
                 let picked = group.id.clone();
                 div().flex().flex_col().w(px(108.)).child(
                     BaseTile::new((id, index), group.name.clone(), chosen(&group.id))
+                        .disabled(held(&group.id))
                         .child(icon_tile(&group.icon, 44., cx))
                         .child(
                             div()
@@ -378,8 +419,24 @@ impl<B: Backend> Screens<B> {
         ComplexPageHeader::new(title, about)
     }
 
-    fn mascot_header(title: &'static str, about: &'static str, shown: Face) -> ComplexPageHeader {
-        ComplexPageHeader::new(title, about).action(face(shown, 64.))
+    fn error_line(&self, cx: &App) -> Option<gpui_kit::Div> {
+        self.error
+            .clone()
+            .map(|text| div().text_color(hex(tokens(cx).c.danger)).child(text))
+    }
+
+    /// Over everything else, which it dims.
+    fn overlay(id: &'static str, dialog: BaseDialog, cx: &App) -> AnyElement {
+        div()
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .occlude()
+            .bg(gpui_kit::black().opacity(0.45))
+            .child(appear(id, Motion::Popup, dialog, cx))
+            .into_any_element()
     }
 
     fn dialog(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -395,8 +452,13 @@ impl<B: Backend> Screens<B> {
             cx.notify();
         }))
         .on_confirm(cx.listener(|this, _, window, cx| {
-            if let Some(question) = this.question.take() {
-                this.run(question.then, window, cx);
+            match this.question.take().map(|q| q.then) {
+                Some(Then::Run(action)) => {
+                    this.run(*action, window, cx);
+                }
+                Some(Then::Go(section)) => this.show(section, cx),
+                Some(Then::LeaveGroup) => this.leave_group(None, window, cx),
+                None => {}
             }
         }));
         let dialog = if question.danger {
@@ -404,18 +466,7 @@ impl<B: Backend> Screens<B> {
         } else {
             dialog
         };
-        Some(
-            div()
-                .absolute()
-                .inset_0()
-                .flex()
-                .items_center()
-                .justify_center()
-                .occlude()
-                .bg(gpui_kit::black().opacity(0.45))
-                .child(appear("dialog", Motion::Popup, dialog, cx))
-                .into_any_element(),
-        )
+        Some(Self::overlay("dialog", dialog, cx))
     }
 }
 
@@ -441,7 +492,7 @@ impl<B: Backend> Render for Screens<B> {
             .unwrap_or(0);
         let pick = cx.listener(|this, index: &usize, _, cx| {
             if let Some(&section) = Section::ALL.get(*index) {
-                this.show(section, cx);
+                this.go(section, cx);
             }
         });
         let (side, bottom) = if layout == Tier::Mobile {
@@ -453,30 +504,87 @@ impl<B: Backend> Render for Screens<B> {
                 .on_pick(pick);
             (Some(bar), None)
         };
-        let page = match self.section {
+        let Page {
+            header,
+            steps,
+            body,
+            actions,
+        } = match self.section {
             Section::Home => self.home(cx),
             Section::Groups => self.groups(cx),
             Section::Profiles => self.profiles(cx),
             Section::Focus => self.focus_page(cx),
             Section::Settings => self.settings(window, cx),
         };
-        // A number for what is shown, so that another page or setup step moves in.
-        let step = |step: Option<Option<usize>>| step.map_or(0, |s| s.map_or(1, |s| s + 2));
-        let shown = current * 100
-            + 10 * step(self.group.as_ref().map(|g| g.step))
-            + step(self.profile.as_ref().map(|p| p.step));
-        let page = appear(
-            ElementId::NamedInteger("page".into(), shown as u64),
+        // A number for what is shown: another page or step moves in, scrolled to its top.
+        let shown = (current * 10 + self.stepper().map_or(0, |at| at.step + 1)) as u64;
+        let body = appear(
+            ElementId::NamedInteger("page".into(), shown),
             Motion::Page,
-            page,
+            body,
             cx,
         );
         let toast = self.toast.clone().map(|text| {
             let id = ElementId::Name(text.clone());
             let toast = appear(id, Motion::Popup, BaseToast::new(Tone::Open, text), cx);
-            div().absolute().bottom(px(16.)).right(px(16.)).child(toast)
+            let above = if actions.is_some() { 100. } else { 16. };
+            div()
+                .absolute()
+                .bottom(px(above))
+                .right(px(16.))
+                .child(toast)
         });
-        let dialog = self.dialog(cx);
+        let dialog = self.dialog(cx).or_else(|| self.lock_dialog(cx));
+        let column = || {
+            div()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .px_6()
+                .w_full()
+                .max_w(px(880.))
+                .mx_auto()
+        };
+        // Room under the page, so that the box never hides its last line.
+        let room = if actions.is_some() { 150. } else { 24. };
+        let scrolled = column()
+            .pt_2()
+            .pb(px(room))
+            .child(body)
+            .child(div().debug_selector(|| "page-end".into()).h(px(1.)));
+        let main = div()
+            .relative()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .child(
+                column()
+                    .flex_none()
+                    .pt_6()
+                    .pb_3()
+                    .child(header)
+                    .children(steps),
+            )
+            .child(
+                div()
+                    .id(ElementId::NamedInteger("screen".into(), shown))
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .child(scrolled),
+            )
+            .children(actions.map(|actions| {
+                div()
+                    .absolute()
+                    .left(px(16.))
+                    .right(px(16.))
+                    .bottom(px(16.))
+                    .flex()
+                    .justify_end()
+                    .child(actions)
+            }));
         div()
             .relative()
             .size_full()
@@ -485,27 +593,7 @@ impl<B: Backend> Render for Screens<B> {
             .bg(hex(c.background))
             .text_color(hex(c.text))
             .text_size(px(15.))
-            .child(
-                div().flex().flex_1().min_h_0().children(side).child(
-                    div()
-                        .id(("screen", current))
-                        .flex_1()
-                        .min_w_0()
-                        .h_full()
-                        .overflow_y_scroll()
-                        .child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .gap_6()
-                                .p_6()
-                                .w_full()
-                                .max_w(px(880.))
-                                .mx_auto()
-                                .child(page),
-                        ),
-                ),
-            )
+            .child(div().flex().flex_1().min_h_0().children(side).child(main))
             .children(bottom)
             .children(toast)
             .children(dialog)

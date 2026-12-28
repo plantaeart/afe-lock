@@ -212,6 +212,7 @@ pub fn session(id: &str, mode: Mode, groups: &[&str], stop: Option<Gate>) -> Ses
     Session {
         id: id.into(),
         name: id.into(),
+        icon: ICONS[0].into(),
         mode,
         groups: ids(groups),
         stop,

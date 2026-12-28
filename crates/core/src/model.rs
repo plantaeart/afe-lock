@@ -237,6 +237,8 @@ pub enum Devices {
 pub struct Session {
     pub id: Id,
     pub name: String,
+    /// One of [`ICONS`].
+    pub icon: String,
     pub mode: Mode,
     pub groups: BTreeSet<Id>,
     /// `None`: stops freely.

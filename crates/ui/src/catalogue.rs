@@ -53,7 +53,8 @@ pub enum Kind {
     Row,
     EmptyState,
     PaletteSwatch,
-    SetupGuide,
+    Steps,
+    ActionBox,
     AppPicker,
     IntervalEditor,
     UnlockEditor,
@@ -74,7 +75,7 @@ pub enum Kind {
 use State::{Disabled, Empty, Error, Focus, Hover, Loading, On, Pressed, Rest};
 
 impl Kind {
-    pub const ALL: [Kind; 37] = [
+    pub const ALL: [Kind; 38] = [
         Kind::Button,
         Kind::IconButton,
         Kind::Switch,
@@ -96,7 +97,8 @@ impl Kind {
         Kind::Row,
         Kind::EmptyState,
         Kind::PaletteSwatch,
-        Kind::SetupGuide,
+        Kind::Steps,
+        Kind::ActionBox,
         Kind::AppPicker,
         Kind::IntervalEditor,
         Kind::UnlockEditor,
@@ -137,7 +139,8 @@ impl Kind {
             Kind::Row => "Row",
             Kind::EmptyState => "EmptyState",
             Kind::PaletteSwatch => "PaletteSwatch",
-            Kind::SetupGuide => "SetupGuide",
+            Kind::Steps => "Steps",
+            Kind::ActionBox => "ActionBox",
             Kind::AppPicker => "AppPicker",
             Kind::IntervalEditor => "IntervalEditor",
             Kind::UnlockEditor => "UnlockEditor",
@@ -195,7 +198,8 @@ impl Kind {
             Kind::Card => &[Rest, Hover, Focus, On, Error],
             Kind::Row => &[Rest, Hover, Focus, On, Disabled],
             Kind::PaletteSwatch => &[Rest, Hover, Focus, On],
-            Kind::SetupGuide => &[Rest, Error, On],
+            Kind::Steps => &[Rest, On],
+            Kind::ActionBox => &[Rest, Error],
             Kind::AppPicker => &[Rest, On, Empty, Loading],
             Kind::IntervalEditor | Kind::UnlockEditor => &[Rest, Error, Disabled],
             Kind::FocusTimer => &[Rest, On, Loading],

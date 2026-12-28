@@ -49,7 +49,8 @@ const PAGES: [(&str, &[Kind], f32); 7] = [
         &[
             Kind::EmptyState,
             Kind::PaletteSwatch,
-            Kind::SetupGuide,
+            Kind::Steps,
+            Kind::ActionBox,
             Kind::AppPicker,
             Kind::IntervalEditor,
         ],

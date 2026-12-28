@@ -20,6 +20,7 @@ pub struct Colors {
     pub danger: u32,
     pub success: u32,
     pub warning: u32,
+    pub info: u32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -32,14 +33,15 @@ pub struct Palette {
 
 /// The nine colors a palette sets, in the order of [`Colors`]; the state colors are the same in all.
 const fn light(c: [u32; 9]) -> Colors {
-    side(c, 0x00b3_261e, 0x002a_7561, 0x008f_5f0a)
+    side(c, [0x00b3_261e, 0x002a_7561, 0x008f_5f0a, 0x001d_5c9e])
 }
 
 const fn dark(c: [u32; 9]) -> Colors {
-    side(c, 0x00ff_8a80, 0x006f_d3b4, 0x00e8_b04a)
+    side(c, [0x00ff_8a80, 0x006f_d3b4, 0x00e8_b04a, 0x008c_b8ff])
 }
 
-const fn side(c: [u32; 9], danger: u32, success: u32, warning: u32) -> Colors {
+/// `state`: danger, success, warning, info.
+const fn side(c: [u32; 9], state: [u32; 4]) -> Colors {
     Colors {
         background: c[0],
         surface: c[1],
@@ -50,9 +52,10 @@ const fn side(c: [u32; 9], danger: u32, success: u32, warning: u32) -> Colors {
         accent: c[6],
         on_accent: c[7],
         accent_soft: c[8],
-        danger,
-        success,
-        warning,
+        danger: state[0],
+        success: state[1],
+        warning: state[2],
+        info: state[3],
     }
 }
 
@@ -257,16 +260,22 @@ pub enum ButtonKind {
     Primary,
     Secondary,
     Quiet,
+    /// Changes an item.
+    Edit,
+    /// Locks or starts.
+    Go,
     Danger,
 }
 
 impl ButtonKind {
-    pub const ALL: [ButtonKind; 5] = [
+    pub const ALL: [ButtonKind; 7] = [
         ButtonKind::Default,
         ButtonKind::Primary,
         ButtonKind::Secondary,
         ButtonKind::Quiet,
         ButtonKind::Danger,
+        ButtonKind::Edit,
+        ButtonKind::Go,
     ];
 }
 

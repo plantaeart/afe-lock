@@ -118,8 +118,10 @@ impl RenderOnce for BaseTile {
             ring: hex(c.accent),
             glow: None,
         };
+        let id = self.id.clone();
         let element = div()
             .id(self.id)
+            .debug_selector(move || id.to_string())
             .role(Role::CheckBox)
             .aria_label(self.name.clone())
             .aria_selected(self.chosen)

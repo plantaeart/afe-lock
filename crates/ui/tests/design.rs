@@ -87,7 +87,8 @@ fn test_t_gui_002_every_component_and_state_is_listed() {
             "Row",
             "EmptyState",
             "PaletteSwatch",
-            "SetupGuide",
+            "Steps",
+            "ActionBox",
             "AppPicker",
             "IntervalEditor",
             "UnlockEditor",
@@ -248,6 +249,21 @@ fn test_t_gui_039_back_and_cancel_are_filled() {
         for c in [palette.light, palette.dark] {
             let rest = button_looks(WAY_BACK, c).rest;
             assert!(rest.bg.a == 1., "{}", palette.key);
+        }
+    }
+}
+
+#[test]
+fn test_t_gui_044_each_item_button_has_its_own_readable_colour() {
+    let kinds = [ButtonKind::Edit, ButtonKind::Go, ButtonKind::Danger];
+    for palette in &PALETTES {
+        for c in [palette.light, palette.dark] {
+            for (kind, colour) in kinds.into_iter().zip([c.info, c.success, c.danger]) {
+                let case = format!("{} {kind:?}", palette.key);
+                assert!(button_looks(kind, c).rest.text == hex(colour), "{case}");
+                assert!(contrast(colour, c.surface) >= 4.5, "{case}");
+            }
+            assert!(c.info != c.success && c.info != c.danger && c.success != c.danger);
         }
     }
 }

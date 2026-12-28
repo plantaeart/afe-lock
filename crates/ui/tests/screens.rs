@@ -1,70 +1,315 @@
-//! What clicking through the screens saves (S-UI-004).
+//! What clicking through the screens does (S-UI-001, S-UI-003 to S-UI-005).
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use afe_lock_core::{Mode, Session};
 use afe_lock_ui::base;
 use afe_lock_ui::design::Look;
 use afe_lock_ui::screens::fake::{Fake, Scenario};
-use afe_lock_ui::screens::{Backend as _, Screens, Section};
-use gpui_kit::{AppContext as _, Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
+use afe_lock_ui::screens::{Backend as _, Model, Screens, Section};
+use gpui_kit::{
+    AppContext as _, Entity, Modifiers, ScrollDelta, ScrollWheelEvent, TestAppContext,
+    VisualTestContext, point, px, size,
+};
 
-/// The screens in a window tall enough to show a whole page.
-fn open(cx: &mut TestAppContext) -> (Entity<Screens<Fake>>, VisualTestContext) {
-    cx.update(|cx| {
-        gpui_kit::init(cx);
-        base::apply(Look::default(), false, false, cx);
-    });
-    let mut screens = None;
-    let window = cx.add_window(|window, cx| {
-        let backend = Fake::new(Scenario::Free, Look::default());
-        let view = cx.new(|cx| Screens::new(backend, window, cx));
-        screens = Some(view.clone());
-        gpui_kit::base::Root::new(view, window, cx)
-    });
-    let visual = VisualTestContext::from_window(window.into(), cx);
-    visual.simulate_resize(size(px(1200.), px(4000.)));
-    (screens.unwrap(), visual)
+/// The screens with made-up data, and the pointer of a user.
+struct Ui {
+    screens: Entity<Screens<Fake>>,
+    cx: VisualTestContext,
 }
 
-fn click(cx: &mut VisualTestContext, id: &'static str) {
-    cx.run_until_parked();
-    let bounds = cx
-        .debug_bounds(id)
-        .unwrap_or_else(|| panic!("{id} is not on the screen"));
-    cx.simulate_click(bounds.center(), Modifiers::none());
-    cx.run_until_parked();
+impl Ui {
+    /// In a window `height` high, by default tall enough to show a whole page.
+    fn sized(height: f32) -> Ui {
+        let mut cx = TestAppContext::single();
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            base::apply(Look::default(), false, false, cx);
+            cx.set_reduce_motion(true);
+        });
+        let mut screens = None;
+        let window = cx.add_window(|window, cx| {
+            let backend = Fake::new(Scenario::Free, Look::default());
+            let view = cx.new(|cx| Screens::new(backend, window, cx));
+            screens = Some(view.clone());
+            gpui_kit::base::Root::new(view, window, cx)
+        });
+        let cx = VisualTestContext::from_window(window.into(), &cx);
+        cx.simulate_resize(size(px(1200.), px(height)));
+        Ui {
+            screens: screens.unwrap(),
+            cx,
+        }
+    }
+
+    fn open(section: Section) -> Ui {
+        let mut ui = Ui::sized(4000.);
+        ui.go(section);
+        ui
+    }
+
+    /// As a click in the side bar.
+    fn go(&mut self, section: Section) {
+        self.screens
+            .update(&mut self.cx, |screens, cx| screens.go(section, cx));
+        self.cx.run_until_parked();
+    }
+
+    fn click(&mut self, id: &'static str) {
+        self.cx.run_until_parked();
+        let bounds = self
+            .cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("{id} is not on the screen"));
+        self.cx.simulate_click(bounds.center(), Modifiers::none());
+        self.cx.run_until_parked();
+    }
+
+    fn typed(&mut self, text: &str) {
+        self.cx.simulate_input(text);
+        self.cx.run_until_parked();
+    }
+
+    fn shows(&mut self, id: &'static str) -> bool {
+        self.cx.run_until_parked();
+        self.cx.debug_bounds(id).is_some()
+    }
+
+    /// The section, and the step of what is being edited.
+    fn at(&mut self) -> (Section, Option<usize>) {
+        self.screens.update(&mut self.cx, |screens, _| screens.at())
+    }
+
+    fn model(&mut self) -> Model {
+        self.screens
+            .update(&mut self.cx, |screens, _| screens.backend_mut().model())
+    }
+}
+
+#[test]
+fn test_t_gui_015_lock_asks_how_long_and_confirms_over_a_day() {
+    let mut ui = Ui::open(Section::Home);
+    ui.click("lock-now-0");
+    // "Other", typed.
+    ui.click("lock-for-3");
+    ui.typed("25h");
+    ui.click("lock-1");
+    assert!(ui.model().locks.is_empty(), "not before the confirmation");
+    ui.click("question-0");
+    assert!(ui.model().locks.is_empty());
+
+    ui.click("lock-now-0");
+    ui.click("lock-for-1");
+    ui.click("lock-1");
+    assert_eq!(ui.model().locks[0].profile, "work");
+}
+
+#[test]
+fn test_t_gui_023_an_existing_profile_opens_with_every_step() {
+    let mut ui = Ui::open(Section::Profiles);
+    ui.click("new-profile");
+    assert_eq!(ui.at(), (Section::Profiles, Some(0)));
+    ui.go(Section::Profiles);
+    ui.click("edit-profile-0");
+    for (step, at) in [("step-3", 3), ("step-1", 1), ("step-4", 4)] {
+        ui.click(step);
+        assert_eq!(ui.at(), (Section::Profiles, Some(at)));
+    }
+}
+
+#[test]
+fn test_t_gui_027_a_focus_needs_a_group_then_starts() {
+    let mut ui = Ui::open(Section::Focus);
+    ui.click("new-focus");
+    ui.click("next");
+    ui.click("next");
+    assert_eq!(ui.at(), (Section::Focus, Some(1)), "no group chosen");
+    ui.click("focus-groups-0");
+    ui.click("next");
+    // Pomodoro.
+    ui.click("focus-mode-1");
+    ui.click("next");
+    ui.click("next");
+    ui.click("start-now");
+    let running = ui.model().running.unwrap();
+    let pomodoro = Mode::Pomodoro {
+        work: 25,
+        short_break: 5,
+        long_break: 15,
+        rounds: 4,
+    };
+    assert_eq!(running.session.mode, pomodoro);
+}
+
+#[test]
+fn test_t_gui_029_a_saved_focus_starts_with_its_choices() {
+    let mut ui = Ui::open(Section::Focus);
+    let saved = ui.model().saved[0].clone();
+    ui.click("start-focus-0");
+    assert_eq!(ui.model().running.unwrap().session, saved);
 }
 
 #[test]
 fn test_t_gui_038_advanced_gives_one_app_its_own_time() {
-    let mut cx = TestAppContext::single();
-    let (screens, mut cx) = open(&mut cx);
-    screens.update(&mut cx, |screens, cx| screens.show(Section::Profiles, cx));
-    let sleep = |screens: &Entity<Screens<Fake>>, cx: &mut VisualTestContext| {
-        let model = screens.update(cx, |screens, _| screens.backend_mut().model());
-        let sleep = model
-            .profiles
-            .into_iter()
-            .find(|p| p.id == "sleep")
-            .unwrap();
+    let mut ui = Ui::open(Section::Profiles);
+    let sleep = |ui: &mut Ui| {
+        let profiles = ui.model().profiles;
+        let sleep = profiles.into_iter().find(|p| p.id == "sleep").unwrap();
         sleep.groups["games"].clone()
     };
-    assert!(sleep(&screens, &mut cx).app_minutes.is_empty());
+    assert!(sleep(&mut ui).app_minutes.is_empty());
 
-    click(&mut cx, "edit-profile-1");
-    click(&mut cx, "advanced-0");
+    ui.click("edit-profile-1");
+    ui.click("step-2");
+    ui.click("advanced-0");
     // The third choice of the first app: 30 minutes.
-    click(&mut cx, "app-time-0-0-2");
-    click(&mut cx, "save-profile");
-    let rule = sleep(&screens, &mut cx);
+    ui.click("app-time-0-0-2");
+    ui.click("save");
+    let rule = sleep(&mut ui);
     assert_eq!(rule.app_minutes.values().collect::<Vec<_>>(), [&30]);
     assert_eq!(rule.daily_minutes, None);
 
     // A time of one's own, typed.
-    click(&mut cx, "edit-profile-1");
-    click(&mut cx, "app-time-0-0-5");
-    cx.simulate_input("2h45");
-    click(&mut cx, "save-profile");
-    let rule = sleep(&screens, &mut cx);
+    ui.click("edit-profile-1");
+    ui.click("step-2");
+    ui.click("app-time-0-0-5");
+    ui.typed("2h45");
+    ui.click("save");
+    let rule = sleep(&mut ui);
     assert_eq!(rule.app_minutes.values().collect::<Vec<_>>(), [&165]);
+}
+
+#[test]
+fn test_t_gui_043_the_title_and_the_actions_stay_while_a_page_scrolls() {
+    let mut ui = Ui::sized(600.);
+    ui.go(Section::Profiles);
+    ui.click("edit-profile-0");
+    // The blocking step is longer than the window.
+    ui.click("step-2");
+    let title = ui.cx.debug_bounds("page-title").unwrap();
+    let actions = ui.cx.debug_bounds("action-box").unwrap();
+    let end = ui.cx.debug_bounds("page-end").unwrap();
+    assert!(end.top() > px(600.), "the page is longer than the window");
+
+    ui.cx.simulate_event(ScrollWheelEvent {
+        position: point(px(600.), px(300.)),
+        delta: ScrollDelta::Pixels(point(px(0.), px(-10_000.))),
+        ..ScrollWheelEvent::default()
+    });
+    ui.cx.run_until_parked();
+    assert_eq!(ui.cx.debug_bounds("page-title"), Some(title));
+    assert_eq!(ui.cx.debug_bounds("action-box"), Some(actions));
+    let end = ui.cx.debug_bounds("page-end").unwrap();
+    assert!(end.top() <= actions.top(), "the last line is above the box");
+}
+
+#[test]
+fn test_t_gui_045_a_new_item_only_offers_the_steps_reached() {
+    let mut ui = Ui::open(Section::Profiles);
+    ui.click("new-profile");
+    ui.click("next");
+    ui.click("step-3");
+    assert_eq!(ui.at(), (Section::Profiles, Some(1)));
+    ui.click("step-0");
+    assert_eq!(ui.at(), (Section::Profiles, Some(0)));
+}
+
+#[test]
+fn test_t_gui_046_a_profile_card_on_home_opens_its_review() {
+    let mut ui = Ui::open(Section::Home);
+    ui.click("open-quick-1");
+    assert_eq!(ui.at(), (Section::Profiles, Some(4)));
+    assert!(ui.model().locks.is_empty());
+}
+
+#[test]
+fn test_t_gui_047_a_card_opens_on_the_review_and_edit_on_the_first_step() {
+    let mut ui = Ui::open(Section::Profiles);
+    ui.click("open-profile-0");
+    assert_eq!(ui.at(), (Section::Profiles, Some(4)));
+    ui.click("way-back");
+    assert_eq!(ui.at(), (Section::Profiles, None));
+    ui.click("edit-profile-0");
+    assert_eq!(ui.at(), (Section::Profiles, Some(0)));
+}
+
+#[test]
+fn test_t_gui_048_the_review_tags_only_what_changed() {
+    let mut ui = Ui::open(Section::Profiles);
+    ui.click("open-profile-0");
+    assert!(!ui.shows("changed-blocking"));
+    ui.click("step-2");
+    // Saturday too.
+    ui.click("when-0-5");
+    ui.click("step-4");
+    assert!(ui.shows("changed-blocking"));
+    for other in ["changed-name", "changed-groups", "changed-unlock"] {
+        assert!(!ui.shows(other), "{other}");
+    }
+}
+
+#[test]
+fn test_t_gui_049_unsaved_changes_are_not_discarded_without_asking() {
+    let mut ui = Ui::open(Section::Groups);
+    ui.click("edit-group-0");
+    ui.go(Section::Home);
+    assert_eq!(ui.at(), (Section::Home, None), "nothing changed");
+
+    ui.go(Section::Groups);
+    ui.click("edit-group-0");
+    ui.click("group-icon-3");
+    ui.go(Section::Home);
+    assert_eq!(ui.at(), (Section::Groups, Some(0)), "asked first");
+    ui.click("question-1");
+    assert_eq!(ui.at(), (Section::Home, None));
+    assert_eq!(ui.model().groups[0].icon, "gamepad-2");
+}
+
+#[test]
+fn test_t_gui_050_create_saves_a_focus_and_start_now_does_not() {
+    let to_the_end = |ui: &mut Ui| {
+        ui.click("new-focus");
+        ui.click("next");
+        ui.click("focus-groups-0");
+        ui.click("next");
+        ui.click("next");
+        ui.click("next");
+    };
+    let mut ui = Ui::open(Section::Focus);
+    let saved = ui.model().saved.len();
+    to_the_end(&mut ui);
+    ui.click("create");
+    let model = ui.model();
+    assert_eq!(model.saved.len(), saved + 1);
+    assert_eq!(model.saved.last().unwrap().name, "Focus 1");
+    assert!(model.running.is_none());
+
+    to_the_end(&mut ui);
+    ui.click("start-now");
+    let model = ui.model();
+    assert_eq!(model.saved.len(), saved + 1);
+    assert!(model.running.is_some());
+}
+
+#[test]
+fn test_t_gui_051_an_edited_focus_keeps_its_place() {
+    let mut ui = Ui::open(Section::Focus);
+    let before: Vec<Session> = ui.model().saved;
+    ui.click("edit-focus-0");
+    assert_eq!(ui.at(), (Section::Focus, Some(0)));
+    ui.click("step-2");
+    // Stopwatch.
+    ui.click("focus-mode-2");
+    ui.click("save");
+    let after = ui.model().saved;
+    assert_eq!(after.len(), before.len());
+    assert_eq!(after[0].id, before[0].id);
+    assert_eq!(after[0].mode, Mode::Stopwatch);
+}
+
+#[test]
+fn test_t_gui_052_home_offers_a_new_profile_in_its_header() {
+    let mut ui = Ui::open(Section::Home);
+    ui.click("new-profile");
+    assert_eq!(ui.at(), (Section::Profiles, Some(0)));
 }

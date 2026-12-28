@@ -6,7 +6,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use afe_lock_ui::base::{self, BaseDialog, BaseTitleBar};
-use afe_lock_ui::complex::ComplexSetupGuide;
+use afe_lock_ui::complex::ComplexActions;
 use afe_lock_ui::design::Look;
 use afe_lock_ui::face::Face;
 use gpui_kit::{
@@ -15,7 +15,7 @@ use gpui_kit::{
     WindowDecorations, div,
 };
 
-/// A guide or a dialog whose action counts how often it ran.
+/// The box of a setup step, or a dialog, whose action counts how often it ran.
 struct View {
     dialog: bool,
     error: bool,
@@ -38,10 +38,10 @@ impl Render for View {
                 false => dialog,
             })
         } else {
-            let guide = ComplexSetupGuide::new("g", &["Name", "Groups", "Unlock"], 1).on_next(act);
+            let actions = ComplexActions::new("g").primary("Next", act);
             view.child(match self.error {
-                true => guide.error("Choose at least one group"),
-                false => guide,
+                true => actions.error("Choose at least one group"),
+                false => actions,
             })
         }
     }

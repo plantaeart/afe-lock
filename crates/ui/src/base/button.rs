@@ -1,6 +1,6 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::{
-    App, ClickEvent, ElementId, FontWeight, InteractiveElement as _, IntoElement,
+    App, ClickEvent, ElementId, FontWeight, Hsla, InteractiveElement as _, IntoElement,
     ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
     Styled as _, Window, div, px,
 };
@@ -12,6 +12,20 @@ use crate::catalogue::State;
 use crate::design::{ButtonKind, Colors, WAY_BACK, control_height};
 
 pub(crate) type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+/// A soft fill of one colour, with words of that colour.
+fn tinted(color: Hsla) -> (Paint, Paint, Paint) {
+    let one = |bg, edge| Paint {
+        bg,
+        edge,
+        text: color,
+    };
+    (
+        one(color.opacity(0.09), color.opacity(0.3)),
+        one(color.opacity(0.18), color),
+        one(color.opacity(0.26), color),
+    )
+}
 
 /// The colours of a button of one kind, in every state.
 pub fn button_looks(kind: ButtonKind, c: Colors) -> Paints {
@@ -56,14 +70,9 @@ pub fn button_looks(kind: ButtonKind, c: Colors) -> Paints {
             one(hex(c.raised), clear, hex(c.text)),
             one(hex(c.accent_soft), clear, hex(c.text)),
         ),
-        ButtonKind::Danger => {
-            let danger = hex(c.danger);
-            (
-                one(danger.opacity(0.09), danger.opacity(0.3), danger),
-                one(danger.opacity(0.18), danger, danger),
-                one(danger.opacity(0.26), danger, danger),
-            )
-        }
+        ButtonKind::Danger => tinted(hex(c.danger)),
+        ButtonKind::Edit => tinted(hex(c.info)),
+        ButtonKind::Go => tinted(hex(c.success)),
     };
     let quiet = kind == ButtonKind::Quiet;
     Paints {
@@ -142,6 +151,18 @@ impl BaseButton {
         self
     }
 
+    /// Changes an item.
+    pub fn edit(mut self) -> Self {
+        self.variant = ButtonKind::Edit;
+        self
+    }
+
+    /// Locks or starts.
+    pub fn go(mut self) -> Self {
+        self.variant = ButtonKind::Go;
+        self
+    }
+
     pub fn icon(mut self, icon: IconName) -> Self {
         self.icon = Some(icon);
         self
@@ -206,10 +227,14 @@ impl RenderOnce for BaseButton {
         )
         .children(shown_icon.map(|name| icon(name, 16.)))
         .child(self.label);
-        let element = match self.on_click {
-            Some(handler) if answers => element.on_click(handler),
-            _ => element,
-        };
+        let handler = self.on_click.filter(|_| answers);
+        // A click on a button never reaches the card under it.
+        let element = element.on_click(move |event, window, cx| {
+            cx.stop_propagation();
+            if let Some(handler) = &handler {
+                handler(event, window, cx);
+            }
+        });
         // A previewed button holds still.
         let still = !answers || self.preview.is_some();
         BaseLift::new(self.id, element).radius(10.).still(still)

@@ -555,6 +555,10 @@ fn test_t_unit_089_a_typed_daily_time_is_read_as_minutes() {
             "{text}"
         );
     }
+    // A time to lock for is read the same way, without the limit of a day.
+    assert_eq!(parse_minutes("48h"), Ok(48 * 60));
+    assert_eq!(parse_minutes("0"), Err(Refusal::NoDuration));
+    assert_eq!(parse_minutes("soon"), Err(Refusal::UnreadableTime));
 }
 
 #[test]
