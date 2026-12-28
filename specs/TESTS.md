@@ -77,3 +77,14 @@
 | `T-UNIT-071` | `crates/core/tests/focus_backup.rs` | `S-CORE-006` |
 | `T-UNIT-072` | `crates/core/tests/focus_backup.rs` | `S-CORE-006` |
 | `T-UNIT-073` | `crates/core/tests/unlock.rs` | `S-CORE-004` |
+| `T-GUI-001` | `crates/ui/tests/design.rs` | `S-UI-002` |
+| `T-GUI-002` | `crates/ui/tests/design.rs` | `S-UI-002` |
+| `T-GUI-003` | `crates/ui/tests/design.rs` | `S-UI-002` |
+| `T-GUI-004` | `crates/ui/tests/design.rs` | `S-UI-002` |
+| `T-GUI-005` | `crates/ui/tests/design.rs` | `S-UI-002` |
+| `T-GUI-006` | `crates/ui/tests/design.rs` | `S-UI-002` |
+| `T-GUI-007` | `crates/ui/tests/design.rs` | `S-UI-002` |
+| `T-GUI-008` | `crates/ui/tests/design.rs` | `S-UI-002` |
+| `T-GUI-009` | `crates/ui/tests/behaviour.rs` | `S-UI-002` |
+| `T-GUI-010` | `crates/ui/tests/behaviour.rs` | `S-UI-002` |
+| `T-GUI-011` | `crates/ui/tests/behaviour.rs` | `S-UI-002` |

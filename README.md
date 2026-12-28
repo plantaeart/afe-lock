@@ -1,4 +1,4 @@
-<img src="assets/logo/afe-lock.svg" alt="afe-lock: an angry padlock guard" width="128">
+<img src="assets/logo/afe-lock.svg" alt="afe-lock: a roaring padlock guard" width="128">
 
 # afe-lock
 

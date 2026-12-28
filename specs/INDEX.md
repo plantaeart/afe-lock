@@ -5,7 +5,7 @@
 Read this first to get the project: one row per spec. Then `spec.ts show <code>` for the full spec of what you touch,
 `spec.ts impact <path>` for the specs covering a file (`specs/TESTS.md` is the map of every test code, to look one up,
 never to read). A status followed by a risk (`implemented, high`) marks a spec whose tests run first. Spec codes are
-`S-<TYPE>-NNN`, test codes `T-<UNIT>-NNN` (in the name or title of a test).
+`S-<TYPE>-NNN`, test codes `T-<UNIT|GUI>-NNN` (in the name or title of a test).
 The rules are in `specs/spec-template.yaml`; the method is the `afe-spec` skill.
 
 ## Summary
@@ -18,10 +18,10 @@ The rules are in `specs/spec-template.yaml`; the method is the `afe-spec` skill.
 | AND | 0 | 0 | 0 | 0 | 0 | 0 |
 | SYNC | 0 | 0 | 0 | 0 | 0 | 0 |
 | HARD | 0 | 0 | 0 | 0 | 0 | 0 |
-| UI | 0 | 1 | 0 | 0 | 0 | 1 |
+| UI | 0 | 1 | 1 | 0 | 0 | 2 |
 | OPS | 0 | 0 | 0 | 0 | 0 | 0 |
 
-Test codes in test names: UNIT 66.
+Test codes in test names: UNIT 66, GUI 11.
 
 ## CORE
 
@@ -52,3 +52,4 @@ Screens, palettes, messages, accessibility.
 | Code | Title | Status | Summary |
 | --- | --- | --- | --- |
 | `S-UI-001` | Guided profile setup | approved | A step-by-step slider creates a profile and ends on a summary; each part can also be set up on its own. |
+| `S-UI-002` | Look, components and gallery | implemented | AFE palettes in light and dark, base and complex components, and a gallery showing every one in every state. |

@@ -64,6 +64,9 @@
             android.androidsdk # includes adb
           ]);
           buildInputs = guiLibs;
+          # GPUI loads these by name while running, and needs a Vulkan driver built for this glibc.
+          LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath guiLibs;
+          VK_ADD_DRIVER_FILES = "${pkgs.mesa}/share/vulkan/icd.d";
           ANDROID_HOME = androidHome;
           NDK_HOME = "${androidHome}/ndk-bundle";
           ANDROID_NDK_HOME = "${androidHome}/ndk-bundle";

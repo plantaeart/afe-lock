@@ -1,0 +1,20 @@
+[package]
+name = "afe-lock-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# Pinned with tauri-plugin-gpui: GPUI's API changes between releases.
+gpui-kit = "=0.8.0"
+gpui-pre-platform = { version = "=0.3.9", features = ["font-kit", "wayland", "x11", "runtime_shaders"] }
+
+[dev-dependencies]
+gpui-kit = { version = "=0.8.0", features = ["test-support"] }
+gpui-pre-platform = { version = "=0.3.9", features = ["test-support"] }
+image = { version = "0.25", default-features = false, features = ["png"] }

@@ -21,6 +21,14 @@ lint:
 test *args:
     cargo test --workspace --locked {{args}}
 
+# Every component in every state, in a window
+gallery:
+    cargo run --locked -p afe-lock-ui --bin gallery
+
+# The same, as pictures in a folder, without a window
+shots out="/tmp/afe-lock-shots":
+    cargo run --locked -p afe-lock-ui --example shots -- {{out}}
+
 # The spec tool: check, index, show, context, status, next-test...
 spec *args:
     node {{spec_tool}} {{args}}

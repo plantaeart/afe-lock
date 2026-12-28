@@ -48,7 +48,7 @@
 
 ## UI components
 
-`Base*` components wrap `gpui-component`; `Complex*` components are built from `Base*`; screens use both. See `AGENTS.md`.
+`Base*` components own one control each and are the only users of `gpui-component` (today for the text field); `Complex*` components are built from `Base*`; screens use both. `just gallery` shows them all. See `AGENTS.md`.
 
 ## Phases
 
