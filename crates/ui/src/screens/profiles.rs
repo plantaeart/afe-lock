@@ -155,6 +155,16 @@ fn way_out(profile: &Profile) -> String {
             unlock.gate.wait_minutes, unlock.minutes
         ));
     }
+    // Set up with a paired phone: they can be here without being offered on a computer.
+    for (method, words) in [
+        (Method::Barcode, "scan the registered barcode"),
+        (Method::Nfc, "tap the registered NFC tag"),
+        (Method::Code, "enter the printed code"),
+    ] {
+        if unlock.gate.methods.contains(&method) {
+            ways.push(words.to_owned());
+        }
+    }
     if unlock.emergency {
         ways.push("emergency unlock".to_owned());
     }
@@ -936,13 +946,32 @@ impl<B: Backend> Screens<B> {
         let way = way_out(&profile);
         let shut = way.starts_with("no way out");
         let mut unlock = vec![way.into_any_element()];
+        let warning = |id: &'static str, text: &'static str, cx: &Ui| {
+            div()
+                .debug_selector(move || id.into())
+                .text_color(hex(tokens(cx).c.warning))
+                .child(text)
+                .into_any_element()
+        };
         if shut {
-            unlock.push(
-                div()
-                    .text_color(hex(tokens(cx).c.warning))
-                    .child("While it is locked, nothing will open these apps.")
-                    .into_any_element(),
-            );
+            unlock.push(warning(
+                "no-way-out",
+                "While it is locked, nothing will open these apps.",
+                cx,
+            ));
+        }
+        if profile
+            .unlock
+            .gate
+            .methods
+            .iter()
+            .any(|&m| m != Method::Wait)
+        {
+            unlock.push(warning(
+                "lost-object-warning",
+                "Losing the object can stop you from unlocking.",
+                cx,
+            ));
         }
 
         [

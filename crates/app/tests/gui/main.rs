@@ -421,3 +421,135 @@ fn test_t_gui_019_unlock_on_a_block_screen_opens_the_window() {
         assert_eq!(opened.get(), expected);
     }
 }
+
+/// Through the guide from the name step to the summary, locking the first group.
+fn to_the_summary(ui: &mut Ui) {
+    ui.click("next");
+    ui.click("profile-groups-0");
+    ui.click("next");
+    ui.click("next");
+    ui.click("next");
+    assert_eq!(ui.at(), (Section::Profiles, Some(4)));
+}
+
+#[test]
+fn test_t_gui_054_going_back_in_the_guide_keeps_what_was_entered() {
+    let mut ui = Ui::new(&[group("games", "Games", &["game"])]);
+    ui.click("first-profile");
+    ui.typed("Deep");
+    ui.click("next");
+    ui.click("profile-groups-0");
+    ui.click("next");
+    ui.click("add-time");
+    ui.click("next");
+    assert_eq!(ui.at(), (Section::Profiles, Some(3)));
+    ui.click("step-0");
+    assert_eq!(ui.at(), (Section::Profiles, Some(0)));
+    ui.click("next");
+    ui.click("next");
+    ui.click("next");
+    ui.click("next");
+    ui.click("create");
+    let profile = ui.model().profiles[0].clone();
+    assert_eq!(profile.name, "Deep");
+    assert_eq!(profile.groups.keys().collect::<Vec<_>>(), ["games"]);
+    assert_eq!(profile.weekly.len(), 1);
+}
+
+#[test]
+fn test_t_gui_055_a_group_is_picked_or_created_inside_the_guide() {
+    let mut ui = Ui::new(&[group("games", "Games", &["game"])]);
+    ui.click("first-profile");
+    ui.click("next");
+    ui.click("profile-groups-0");
+    ui.click("guide-group");
+    ui.click("next");
+    ui.click("group-apps-0");
+    ui.click("next");
+    ui.click("create");
+    assert_eq!(ui.at(), (Section::Profiles, Some(1)), "back in the guide");
+    ui.click("next");
+    ui.click("next");
+    ui.click("next");
+    ui.click("create");
+    assert_eq!(ui.model().groups.len(), 2);
+    assert_eq!(ui.model().profiles[0].groups.len(), 2);
+}
+
+#[test]
+fn test_t_gui_056_a_step_with_no_group_is_not_left_and_says_why() {
+    let mut ui = Ui::new(&[group("games", "Games", &["game"])]);
+    ui.click("first-profile");
+    ui.click("next");
+    ui.click("next");
+    assert_eq!(ui.at(), (Section::Profiles, Some(1)));
+    assert_eq!(ui.error(), "Choose at least one group");
+}
+
+#[test]
+fn test_t_gui_057_the_summary_of_a_barcode_profile_warns_of_losing_the_object() {
+    let mut profile = a_profile("work", "Work", "games");
+    profile.unlock.gate.methods = [Method::Barcode].into();
+    let mut ui = Ui::new(&[
+        group("games", "Games", &["game"]),
+        Request::SaveProfile(profile),
+    ]);
+    ui.go(Section::Profiles);
+    ui.click("open-profile-0");
+    assert!(ui.shows("lost-object-warning"));
+    assert!(!ui.shows("no-way-out"), "a barcode is a way out");
+}
+
+#[test]
+fn test_t_gui_058_leaving_at_the_summary_creates_and_locks_nothing() {
+    let mut ui = Ui::new(&[group("games", "Games", &["game"])]);
+    ui.click("first-profile");
+    to_the_summary(&mut ui);
+    ui.go(Section::Home);
+    // Asked first, then discarded.
+    ui.click("question-1");
+    assert_eq!(ui.at(), (Section::Home, None));
+    assert!(ui.model().profiles.is_empty() && ui.model().locks.is_empty());
+}
+
+#[test]
+fn test_t_gui_059_a_group_made_on_its_own_screen_can_be_picked_later() {
+    let mut ui = Ui::new(&[]);
+    ui.go(Section::Groups);
+    ui.click("new-group");
+    ui.click("next");
+    ui.click("group-apps-0");
+    ui.click("next");
+    ui.click("create");
+    ui.go(Section::Profiles);
+    ui.click("new-profile");
+    to_the_summary(&mut ui);
+    ui.click("create");
+    assert_eq!(ui.model().profiles[0].groups.len(), 1);
+}
+
+#[test]
+fn test_t_gui_060_the_sleep_start_fills_name_and_hours_but_picks_no_app() {
+    let mut ui = Ui::new(&[group("games", "Games", &["game"])]);
+    ui.click("first-profile");
+    ui.click("start-2");
+    ui.click("next");
+    // Nothing chosen for the user.
+    ui.click("next");
+    assert_eq!(ui.at(), (Section::Profiles, Some(1)));
+    ui.click("profile-groups-0");
+    ui.click("next");
+    // One day less: every value can be changed.
+    ui.click("when-0-6");
+    ui.click("next");
+    ui.click("next");
+    ui.click("create");
+    let profile = ui.model().profiles[0].clone();
+    assert_eq!(profile.name, "Sleep");
+    let hours = &profile.weekly[0];
+    assert_eq!(hours.days.len(), 6);
+    assert_eq!(
+        (hours.from.to_string(), hours.to.to_string()),
+        ("23:00:00".to_owned(), "07:00:00".to_owned())
+    );
+}

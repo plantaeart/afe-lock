@@ -2,7 +2,7 @@
 code: S-CORE-005
 title: "Focus sessions"
 type: CORE
-status: approved
+status: implemented
 summary: Timer, Pomodoro and stopwatch sessions that block chosen groups on this device, the other one or both.
 refs:
   - docs/plan.md

@@ -12,16 +12,16 @@ The rules are in `specs/spec-template.yaml`; the method is the `afe-spec` skill.
 
 | Type | draft | approved | implemented | deprecated | removed | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| CORE | 0 | 1 | 6 | 0 | 0 | 7 |
+| CORE | 0 | 0 | 7 | 0 | 0 | 7 |
 | SAFE | 0 | 0 | 2 | 0 | 0 | 2 |
 | DESK | 0 | 1 | 4 | 0 | 0 | 5 |
 | AND | 0 | 0 | 0 | 0 | 0 | 0 |
 | SYNC | 0 | 0 | 0 | 0 | 0 | 0 |
 | HARD | 0 | 0 | 0 | 0 | 0 | 0 |
-| UI | 0 | 2 | 3 | 0 | 0 | 5 |
+| UI | 0 | 0 | 5 | 0 | 0 | 5 |
 | OPS | 0 | 0 | 0 | 0 | 0 | 0 |
 
-Test codes in test names: UNIT 84, GUI 53, DESK 41.
+Test codes in test names: UNIT 84, GUI 60, DESK 41.
 
 ## CORE
 
@@ -33,7 +33,7 @@ Profiles, schedules, locks, limits and unlock rules.
 | `S-CORE-002` | When apps are locked | implemented | Interval, one-off interval, lock now and daily time for a group or an app. |
 | `S-CORE-003` | Unlocking | implemented | Unlock methods, emergency unlock, and unlocking until the next lock or for some minutes. |
 | `S-CORE-004` | Changes while a profile is locked | implemented | A locked profile can only be made stricter; its unlock settings are frozen. |
-| `S-CORE-005` | Focus sessions | approved, high | Timer, Pomodoro and stopwatch sessions that block chosen groups on this device, the other one or both. |
+| `S-CORE-005` | Focus sessions | implemented, high | Timer, Pomodoro and stopwatch sessions that block chosen groups on this device, the other one or both. |
 | `S-CORE-006` | Backup file | implemented, critical | Export everything to one file and restore it, without lifting a lock or revealing unlock codes. |
 | `S-CORE-007` | Open apps: warning, close or fold | implemented, high | A profile says, group by group, whether a blocked app is closed or folded away and how long it is warned first. |
 
@@ -64,8 +64,8 @@ Screens, palettes, messages, accessibility.
 
 | Code | Title | Status | Summary |
 | --- | --- | --- | --- |
-| `S-UI-001` | Guided profile setup | approved | A step-by-step slider creates a profile and ends on a summary; each part can also be set up on its own. |
-| `S-UI-002` | Look, components and gallery | approved | AFE's themes and colours, base and complex components, and a gallery showing every one in every state. |
+| `S-UI-001` | Guided profile setup | implemented | A step-by-step slider creates a profile and ends on a summary; each part can also be set up on its own. |
+| `S-UI-002` | Look, components and gallery | implemented | AFE's themes and colours, base and complex components, and a gallery showing every one in every state. |
 | `S-UI-003` | Home, lock now and unlocking | implemented, high | Home shows what is locked and today's time, locks a profile in one press and unlocks by waiting. |
 | `S-UI-004` | Groups and profiles | implemented, high | Groups of apps with an icon, made in three steps, and profiles that say how each group locks. |
 | `S-UI-005` | Focus and settings | implemented, normal | Start and follow focus sessions; choose the colours; export and import a backup. |
