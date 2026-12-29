@@ -5,15 +5,16 @@ use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::{
-    AnyElement, App, ClickEvent, Entity, InteractiveElement as _, IntoElement, ParentElement,
-    RenderOnce, SharedString, Styled as _, Window, div, px,
+    AnyElement, App, ClickEvent, Entity, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement, RenderOnce, SharedString, Styled as _, Window, div, px,
 };
 
 use crate::base::{
     BaseButton, BaseCheckbox, BaseDropdown, BaseIconButton, BaseInput, BaseProgressRing,
-    BaseSegmented, BaseSwitch, BaseTile, TextState, app_icon, heading, hex, icon, note, tokens,
+    BaseSegmented, BaseSwitch, BaseTile, TextState, app_icon, heading, hex, hue, icon, note,
+    tokens,
 };
-use crate::design::Tone;
+use crate::design::{Hue, Tone};
 
 type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 type Pick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
@@ -51,6 +52,7 @@ pub struct ComplexSteps {
     names: &'static [&'static str],
     step: usize,
     reached: usize,
+    compact: bool,
     on_pick: Option<Pick>,
 }
 
@@ -66,8 +68,15 @@ impl ComplexSteps {
             names,
             step,
             reached,
+            compact: false,
             on_pick: None,
         }
+    }
+
+    /// "Step 3 of 5" and its name over one bar, for a narrow screen.
+    pub fn compact(mut self, compact: bool) -> Self {
+        self.compact = compact;
+        self
     }
 
     pub fn on_pick(mut self, handler: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
@@ -82,32 +91,52 @@ impl RenderOnce for ComplexSteps {
         let steps = self.names.iter().enumerate().map(|(index, &name)| {
             let reached = index <= self.reached;
             let current = index == self.step;
-            let bar = hex(if current { c.accent } else { c.border });
-            let tile = BaseTile::new((self.id, index), name, current)
-                .disabled(!reached)
-                .child(div().h(px(4.)).w_full().rounded_full().bg(if reached {
-                    bar
-                } else {
-                    hex(c.raised)
-                }))
-                .child(
+            let fill = match (current, reached, self.compact) {
+                (true, ..) => hex(c.accent),
+                // Finished.
+                (_, true, true) => hue(Hue::Green, cx),
+                (_, true, false) => hex(c.border),
+                _ => hex(c.raised),
+            };
+            // The compact bar says the current step above it, so no part is tinted.
+            let tile = BaseTile::new((self.id, index), name, current && !self.compact)
+                .disabled(!reached && !self.compact)
+                .child(div().h(px(4.)).w_full().rounded_full().bg(fill))
+                .children((!self.compact).then(|| {
                     div()
                         .w_full()
                         .truncate()
                         .text_center()
                         .text_sm()
-                        .child(format!("{} {name}", index + 1)),
-                );
+                        .child(format!("{} {name}", index + 1))
+                }));
             let tile = match &self.on_pick {
-                Some(pick) => {
+                Some(pick) if reached => {
                     let pick = pick.clone();
                     tile.on_click(move |_, window, cx| pick(&index, window, cx))
                 }
-                None => tile,
+                _ => tile,
             };
             div().flex().flex_col().flex_1().min_w_0().child(tile)
         });
-        div().flex().gap_1().w_full().children(steps)
+        let bar = div().flex().gap_1().w_full().children(steps);
+        if !self.compact {
+            return bar;
+        }
+        let name = self.names.get(self.step).copied().unwrap_or_default();
+        let said = div()
+            .debug_selector(|| "step-name".into())
+            .flex()
+            .gap_1()
+            .text_color(hex(c.muted))
+            .child(format!("Step {} of {} ·", self.step + 1, self.names.len()))
+            .child(
+                div()
+                    .text_color(hex(c.text))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(name),
+            );
+        div().flex().flex_col().w_full().child(said).child(bar)
     }
 }
 
@@ -120,6 +149,7 @@ pub struct ComplexActions {
     other: Option<(&'static str, Click)>,
     primary: Option<(&'static str, Click)>,
     error: Option<SharedString>,
+    docked: bool,
 }
 
 impl ComplexActions {
@@ -131,7 +161,14 @@ impl ComplexActions {
             other: None,
             primary: None,
             error: None,
+            docked: false,
         }
+    }
+
+    /// A bar under the page, edge to edge, instead of a box over it.
+    pub fn docked(mut self, docked: bool) -> Self {
+        self.docked = docked;
+        self
     }
 
     pub fn cancel(
@@ -185,21 +222,36 @@ impl RenderOnce for ComplexActions {
             )
             .on_click(handler)
         };
-        div()
+        let frame = div()
             .id(self.id)
             .debug_selector(|| "action-box".into())
             .flex()
             .flex_col()
-            .items_end()
             .gap_2()
             .p_2()
-            .max_w(px(440.))
-            .rounded(px(16.))
-            .border_1()
             .border_color(hex(c.border))
             .bg(hex(c.surface))
-            .shadow_lg()
-            .occlude()
+            .occlude();
+        let frame = if self.docked {
+            frame.w_full().flex_none().border_t_1()
+        } else {
+            frame
+                .items_end()
+                .max_w(px(440.))
+                .rounded(px(16.))
+                .border_1()
+                .shadow_lg()
+        };
+        // Docked, the main button takes what the others leave.
+        let main = self.primary.map(|(label, h)| {
+            let main = button(label, h).primary().disabled(blocked);
+            if self.docked {
+                div().flex_1().child(main.wide())
+            } else {
+                div().child(main)
+            }
+        });
+        frame
             .children(self.error.map(|text| problem(Tone::Error, text, cx).px_2()))
             .child(
                 div()
@@ -213,10 +265,7 @@ impl RenderOnce for ComplexActions {
                         self.other
                             .map(|(label, h)| button(label, h).secondary().disabled(blocked)),
                     )
-                    .children(
-                        self.primary
-                            .map(|(label, h)| button(label, h).primary().disabled(blocked)),
-                    ),
+                    .children(main),
             )
     }
 }

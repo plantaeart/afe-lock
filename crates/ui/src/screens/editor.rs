@@ -57,7 +57,7 @@ impl Editor {
 
 impl<B: Backend> Screens<B> {
     /// The editor on screen.
-    fn editor(&self) -> Option<Editor> {
+    pub(super) fn editor(&self) -> Option<Editor> {
         match self.section {
             Section::Groups => self.group.as_ref().map(|_| Editor::Group),
             Section::Profiles => self.profile.as_ref().map(|_| Editor::Profile),
@@ -214,10 +214,12 @@ impl<B: Backend> Screens<B> {
         let names = editor.steps();
         page.steps = Some(
             ComplexSteps::new("step", names, at.step, at.reached)
+                .compact(self.model.phone)
                 .on_pick(cx.listener(|this, step: &usize, _, cx| this.pick_step(*step, cx))),
         );
         let save = cx.listener(|this, _: &gpui_kit::ClickEvent, window, cx| this.save(window, cx));
         let mut actions = ComplexActions::new("editor")
+            .docked(self.model.phone)
             .cancel(cx.listener(|this, _, window, cx| this.cancel(window, cx)));
         if !at.new {
             actions = actions.primary("Save", save);

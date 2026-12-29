@@ -645,8 +645,11 @@ impl<B: Backend> Render for Screens<B> {
             }
         });
         let (side, bottom) = if layout == Tier::Mobile {
-            let bar = ComplexBottomBar::new("nav-bottom", &NAV, current).on_pick(pick);
-            (None, Some(bar))
+            // A phone's editor has the whole height: it is left by its own buttons.
+            let editing = self.model.phone && self.editor().is_some();
+            let bar = (!editing)
+                .then(|| ComplexBottomBar::new("nav-bottom", &NAV, current).on_pick(pick));
+            (None, bar)
         } else {
             let bar = ComplexSideBar::new("nav-side", &NAV, current)
                 .icons_only(layout == Tier::Tablet)
@@ -704,13 +707,20 @@ impl<B: Backend> Render for Screens<B> {
                 .max_w(px(880.))
                 .mx_auto()
         };
-        // Room under the page, so that the box never hides its last line.
-        let room = if actions.is_some() { 150. } else { 24. };
+        // Room under the page, so that the box never hides its last line. A phone's buttons
+        // are a bar under the page, which hides nothing.
+        let floating = actions.is_some() && !self.model.phone;
+        let room = if floating { 150. } else { 24. };
         if self.scroll.0 != shown {
             self.scroll = (shown, ScrollHandle::new());
         }
         // The box of buttons, its margin and a little air.
-        let covered = if actions.is_some() { 85. } else { 8. };
+        let covered = if floating { 85. } else { 8. };
+        let (docked, actions) = if floating {
+            (None, actions)
+        } else {
+            (actions, None)
+        };
         base::reveal_in(&self.scroll.1, px(covered), cx);
         let scrolled = column()
             .pt_2()
@@ -742,6 +752,7 @@ impl<B: Backend> Render for Screens<B> {
                     .track_scroll(&self.scroll.1)
                     .child(scrolled),
             )
+            .children(docked)
             .children(actions.map(|actions| {
                 div()
                     .absolute()

@@ -452,6 +452,25 @@ fn test_t_gui_062_a_phones_back_goes_back_and_asks_before_losing_changes() {
 }
 
 #[test]
+fn test_t_gui_064_a_phones_guide_names_the_step_with_no_section_bar() {
+    let mut ui = Ui::phone();
+    ui.cx.simulate_resize(size(px(360.), px(800.)));
+    ui.go(Section::Profiles);
+    assert!(ui.shows("nav-bottom-0"), "the section bar");
+    ui.click("new-profile");
+    assert!(ui.shows("step-name"));
+    assert!(!ui.shows("nav-bottom-0"), "no section bar in an editor");
+    // The buttons are a bar under the page, edge to edge.
+    let bar = ui.cx.debug_bounds("action-box").unwrap();
+    let page_low = bar.bottom() >= px(799.) && bar.size.width >= px(360.);
+    assert!(page_low, "{bar:?}");
+    // A step reached can still be gone back to.
+    ui.click("next");
+    ui.click("step-0");
+    assert_eq!(ui.at(), (Section::Profiles, Some(0)));
+}
+
+#[test]
 fn test_t_gui_065_the_field_typed_in_stays_above_the_keyboard() {
     let mut ui = Ui::phone();
     ui.go(Section::Profiles);
