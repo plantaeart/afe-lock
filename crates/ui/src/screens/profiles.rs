@@ -825,7 +825,14 @@ impl<B: Backend> Screens<B> {
                 .items_center()
                 .gap_3()
                 .child(switch)
-                .child(name)
+                .child(
+                    // A long label goes on a second line.
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(name)
+                        .debug_selector(move || format!("{id}-label")),
+                )
                 .into_any_element()
         };
         let mut parts = Vec::new();

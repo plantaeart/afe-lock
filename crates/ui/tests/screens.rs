@@ -409,6 +409,25 @@ fn test_t_gui_062_a_phones_back_goes_back_and_asks_before_losing_changes() {
 }
 
 #[test]
+fn test_t_gui_065_the_field_typed_in_stays_above_the_keyboard() {
+    let mut ui = Ui::phone();
+    ui.go(Section::Profiles);
+    ui.click("open-profile-0");
+    ui.click("step-2");
+    ui.click("rule-daily-0-5");
+    ui.click("Daily time");
+    // The keyboard comes: Android leaves the app what is above it.
+    ui.cx.simulate_resize(size(px(360.), px(420.)));
+    ui.cx.run_until_parked();
+    let field = ui.cx.debug_bounds("Daily time").unwrap();
+    let buttons = ui.cx.debug_bounds("action-box").unwrap();
+    assert!(
+        field.top() >= px(0.) && field.bottom() <= buttons.top(),
+        "the field is at {field:?}, the buttons at {buttons:?}"
+    );
+}
+
+#[test]
 fn test_t_gui_066_a_phones_controls_are_big_enough_to_touch() {
     let mut ui = Ui::phone();
     let tall = |ui: &mut Ui, ids: &[&'static str]| {
@@ -470,6 +489,38 @@ fn test_t_gui_067_a_phone_card_has_no_edit_and_keeps_delete_in_a_menu() {
     ui.go(Section::Profiles);
     ui.click("open-profile-0");
     assert_eq!(ui.at(), (Section::Profiles, Some(4)));
+}
+
+#[test]
+fn test_t_gui_069_nothing_runs_past_a_narrow_phone() {
+    let mut ui = Ui::phone();
+    let bounds = |ui: &mut Ui, id: &'static str| {
+        ui.cx.run_until_parked();
+        let bounds = ui.cx.debug_bounds(id);
+        bounds.unwrap_or_else(|| panic!("{id} is not on the screen"))
+    };
+    ui.go(Section::Groups);
+    let (card, more) = (
+        bounds(&mut ui, "open-group-0"),
+        bounds(&mut ui, "more-group-0"),
+    );
+    assert!(more.top() - card.top() < px(30.), "⋮ is under the name");
+    ui.go(Section::Profiles);
+    ui.click("open-profile-0");
+    ui.click("step-3");
+    let label = bounds(&mut ui, "urgent-label");
+    assert!(
+        label.right() <= px(360.),
+        "the label ends at {:?}",
+        label.right()
+    );
+    ui.go(Section::Focus);
+    ui.click("start-focus-0");
+    let clock = bounds(&mut ui, "focus-run-clock");
+    assert!(
+        clock.left() >= px(0.) && clock.right() <= px(360.),
+        "{clock:?}"
+    );
 }
 
 #[test]
