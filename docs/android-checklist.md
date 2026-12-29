@@ -32,7 +32,7 @@ nix develop --command just phone-check   # blocking, staying on, cost: target/ph
 nix develop --command just phone-shots   # every screen on made-up data, dark and light
 ```
 
-`phone-check` locks the calculator for 10 minutes at most. It reads the cost with the cable in, so the phone never sleeps: for real battery use, unplug it, use it for an hour, plug it back and read `adb shell dumpsys batterystats io.github.plantaeart.afelock`.
+`phone-check` locks the calculator for 10 minutes at most. Its last minute is measured with the screen off: leave the phone alone until it ends; a phone with a PIN ends locked. It reads the cost with the cable in, which is not how a phone is used: for real battery use, unplug it, use it for an hour, plug it back and read `adb shell dumpsys batterystats io.github.plantaeart.afelock`.
 
 ## Checks by hand
 

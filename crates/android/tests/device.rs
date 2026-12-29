@@ -79,6 +79,14 @@ fn cost() -> String {
     }
 }
 
+/// When the screen last came on, to tell whether it did during a measurement.
+fn last_wake() -> Option<String> {
+    PHONE.shell("dumpsys power").lines().find_map(|line| {
+        let time = line.trim().strip_prefix("mLastWakeTime=")?;
+        time.split(' ').next().map(str::to_owned)
+    })
+}
+
 fn overlay() -> bool {
     let windows = PHONE.shell("dumpsys window windows");
     windows
@@ -249,12 +257,6 @@ fn a_phone_blocks_keeps_blocking_and_stays_cheap() {
 
     home();
     let with_lock = cost();
-    shell("input keyevent KEYCODE_SLEEP");
-    pause(10);
-    let asleep = cost();
-    shell("input keyevent KEYCODE_WAKEUP");
-    shell("wm dismiss-keyguard");
-    pause(3);
 
     // A daily time of a minute, with its warning: counted, warned, then left.
     PHONE.switch_service(false);
@@ -266,20 +268,25 @@ fn a_phone_blocks_keeps_blocking_and_stays_cheap() {
     };
     PHONE.put_data(&[&locked], daily, None);
     PHONE.switch_service(true);
-    if !PHONE
-        .shell("dumpsys window")
-        .contains("isKeyguardShowing=true")
-    {
-        home();
-        PHONE.open(&locked);
-        checks.push((
-            "a countdown shows above the app",
-            PHONE.reaches(20, overlay),
-        ));
-        checks.push((
-            "the app is left when its daily time is used up",
-            PHONE.reaches(90, || PHONE.front().contains(APP)),
-        ));
+    home();
+    PHONE.open(&locked);
+    checks.push((
+        "a countdown shows above the app",
+        PHONE.reaches(20, overlay),
+    ));
+    checks.push((
+        "the app is left when its daily time is used up",
+        PHONE.reaches(90, || PHONE.front().contains(APP)),
+    ));
+
+    // Last: a phone with a PIN stays locked afterwards, and nothing here can unlock it.
+    home();
+    shell("input keyevent KEYCODE_SLEEP");
+    let woken = last_wake();
+    pause(10);
+    let mut asleep = cost();
+    if last_wake() != woken {
+        asleep = "not measured: the phone was woken".into();
     }
     drop(found);
 
@@ -294,7 +301,7 @@ fn a_phone_blocks_keeps_blocking_and_stays_cheap() {
     }
     write!(
         report,
-        "\n| While | Cost |\n| --- | --- |\n| a lock holds, home screen | {with_lock} |\n| a lock holds, screen off (USB plugged: the phone stays awake) | {asleep} |\n"
+        "\n| While | Cost |\n| --- | --- |\n| a lock holds, home screen | {with_lock} |\n| a lock holds, screen off (USB plugged) | {asleep} |\n"
     )
     .unwrap();
     std::fs::write(folder.join("report.md"), &report).unwrap();
