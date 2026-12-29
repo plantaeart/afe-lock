@@ -187,8 +187,24 @@ impl Device {
             .join(":")
     }
 
-    /// Ours added to the others, or taken out: theirs stay as they were.
+    /// Switched on or off; on, it is waited for.
     pub fn switch_service(&self, on: bool) {
+        let runs = || {
+            let state = self.shell("dumpsys accessibility");
+            state.contains("label=afe-lock,") && state.contains("Crashed services:{}")
+        };
+        self.set_service(on);
+        // Android may leave it marked as crashed after the kill of an earlier install,
+        // which off and on again clears. A real crash shows both times.
+        if on && !self.reaches(10, runs) {
+            self.set_service(false);
+            self.set_service(true);
+            self.within(10, "the service does not run", runs);
+        }
+    }
+
+    /// Ours added to the others, or taken out: theirs stay as they were.
+    fn set_service(&self, on: bool) {
         let mut services = self.other_services();
         if on {
             if !services.is_empty() {
@@ -205,11 +221,14 @@ impl Device {
         }
         if on {
             self.shell("settings put secure accessibility_enabled 1");
-            self.within(10, "the service does not run", || {
-                let state = self.shell("dumpsys accessibility");
-                state.contains("label=afe-lock,") && state.contains("Crashed services:{}")
-            });
         } else {
+            // Gone before the app is touched: a service whose app is killed while it is
+            // bound stays marked as crashed.
+            self.reaches(10, || {
+                !self
+                    .shell("dumpsys accessibility")
+                    .contains("label=afe-lock,")
+            });
             sleep(Duration::from_secs(3));
         }
     }

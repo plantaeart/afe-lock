@@ -107,13 +107,24 @@ pub struct Running {
     pub way: Way,
 }
 
-/// What a phone must be allowed to do before afe-lock works there (S-AND-003).
+/// What a phone must be allowed to do before afe-lock works there (S-AND-005).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Permission {
     /// To know which app is in front, and to leave it.
     Accessibility,
     /// To keep running while a lock does.
     Battery,
+    /// What some brands add: to be started again after the phone closed it.
+    Startup,
+}
+
+/// The phone's maker, where its menus have been written down.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Brand {
+    OnePlus,
+    Samsung,
+    #[default]
+    Other,
 }
 
 /// A locked app a phone has just left, for its block screen (S-AND-002).
@@ -130,6 +141,11 @@ pub struct Notice {
 pub struct Model {
     /// The screens are on a phone.
     pub phone: bool,
+    pub brand: Brand,
+    /// The phone's Android API level.
+    pub android: u32,
+    /// What the phone cannot tell and the user has not said is done.
+    pub unsure: Vec<Permission>,
     /// Permissions the phone has not given, the most needed first.
     pub missing: Vec<Permission>,
     pub blocked: Option<Notice>,
@@ -194,6 +210,8 @@ pub enum Action {
     RemoveKey(Method),
     /// Asks the phone for a permission.
     Allow(Permission),
+    /// The user says this one is done: the phone cannot tell.
+    Checked(Permission),
     /// Closes the block screen, with `leave` also afe-lock itself.
     CloseBlock {
         leave: bool,

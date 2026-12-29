@@ -4,6 +4,7 @@ mod cards;
 mod layout;
 mod lock;
 mod nav;
+mod need;
 mod setup;
 
 pub use cards::{
@@ -17,6 +18,7 @@ pub use layout::{
 };
 pub use lock::{ComplexBlockScreen, ComplexFocusTimer, ComplexLockWarning, ComplexPhoneBlock};
 pub use nav::{ComplexBottomBar, ComplexSideBar, NavItem};
+pub use need::{ComplexNeed, NeedState};
 pub use setup::{
     AppView, ComplexActions, ComplexAppPicker, ComplexIntervalEditor, ComplexSteps,
     ComplexUnlockEditor, PickApp,

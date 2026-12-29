@@ -84,22 +84,14 @@ impl<B: Backend> Screens<B> {
             .icon(IconName::Download)
             .on_click(cx.listener(|this, _, window, cx| this.import(window, cx)));
         let error = self.error_line(cx);
-        let permissions = (!self.model.missing.is_empty()).then(|| {
-            let rows = self.model.missing.iter().enumerate().map(|(index, &p)| {
-                let allow = BaseButton::new(("allow-permission", index), "Allow")
-                    .secondary()
-                    .on_click(self.on(Action::Allow(p), cx));
-                let (title, why) = Self::words(p);
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(title)
-                    .child(why)
-                    .child(div().flex().child(allow))
-            });
-            let rows: Vec<_> = rows.collect();
-            ComplexSection::new("Permissions").children(rows)
+        let permissions = self.model.phone.then(|| {
+            let open = BaseButton::new("what-is-needed", "What afe-lock needs")
+                .secondary()
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.checklist = true;
+                    cx.notify();
+                }));
+            ComplexSection::new("This phone").child(div().flex().child(open))
         });
         let objects = self.model.phone.then(|| {
             let rows = [

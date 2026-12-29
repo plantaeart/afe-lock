@@ -14,7 +14,7 @@ use afe_lock_desktop::{Answer, Entry, Link, Request, Response, Service};
 use afe_lock_ui::base;
 use afe_lock_ui::design::Look;
 use afe_lock_ui::screens::fake::{Fake, PAGES, Scenario};
-use afe_lock_ui::screens::{Action, Backend, Model, Notice, Permission, Screens, said};
+use afe_lock_ui::screens::{Action, Backend, Brand, Model, Notice, Permission, Screens, said};
 use gpui_kit::assets::AllAssets;
 use gpui_kit::{
     AnyView, AnyWindowHandle, App, AppContext as _, Context, Entity, IntoElement, Render, Window,
@@ -35,11 +35,17 @@ static SERVICE: Mutex<Option<Service<Phone>>> = Mutex::new(None);
 /// What the screens show that only the phone knows.
 static SCREEN: Mutex<OnScreen> = Mutex::new(OnScreen {
     missing: Vec::new(),
+    unsure: Vec::new(),
+    brand: Brand::Other,
+    android: 0,
     blocked: None,
 });
 
 struct OnScreen {
     missing: Vec<Permission>,
+    unsure: Vec<Permission>,
+    brand: Brand,
+    android: u32,
     blocked: Option<Notice>,
 }
 
@@ -97,9 +103,13 @@ enum Call {
     Away,
     /// The user has closed the countdown.
     Dismiss,
-    /// The permissions not given, by name.
+    /// The permissions not given and those the phone cannot read, by name, with its maker
+    /// and Android API level.
     Missing {
         permissions: Vec<String>,
+        unsure: Vec<String>,
+        brand: String,
+        android: u32,
     },
     /// Shows a screen on made-up data, for pictures. Only a debug build asks.
     Picture {
@@ -107,10 +117,19 @@ enum Call {
     },
 }
 
-const PERMISSIONS: [(Permission, &str); 2] = [
+const PERMISSIONS: [(Permission, &str); 3] = [
     (Permission::Accessibility, "accessibility"),
     (Permission::Battery, "battery"),
+    (Permission::Startup, "startup"),
 ];
+
+fn named(names: &[String]) -> Vec<Permission> {
+    PERMISSIONS
+        .into_iter()
+        .filter(|(_, name)| names.iter().any(|n| n == name))
+        .map(|(permission, _)| permission)
+        .collect()
+}
 
 fn answer(call: Call) -> Value {
     match call {
@@ -173,12 +192,21 @@ fn answer(call: Call) -> Value {
             locked(&SCREEN).blocked = None;
             Value::Null
         }
-        Call::Missing { permissions } => {
-            locked(&SCREEN).missing = PERMISSIONS
-                .into_iter()
-                .filter(|(_, name)| permissions.iter().any(|p| p == name))
-                .map(|(permission, _)| permission)
-                .collect();
+        Call::Missing {
+            permissions,
+            unsure,
+            brand,
+            android,
+        } => {
+            let mut screen = locked(&SCREEN);
+            screen.missing = named(&permissions);
+            screen.unsure = named(&unsure);
+            screen.brand = match brand.to_lowercase().as_str() {
+                "oneplus" => Brand::OnePlus,
+                "samsung" => Brand::Samsung,
+                _ => Brand::Other,
+            };
+            screen.android = android;
             Value::Null
         }
     }
@@ -197,9 +225,9 @@ fn scene(name: &str, window: &mut Window, cx: &mut Context<Stage>) -> AnyView {
                 message: Some("Back to the report.".into()),
                 unlockable: true,
             }),
-        "27-permissions" => {
-            Fake::new(Scenario::FirstRun, Look::default()).phone(&PERMISSIONS.map(|p| p.0))
-        }
+        "27-permissions" => Fake::new(Scenario::FirstRun, Look::default())
+            .phone(&[Permission::Battery])
+            .brand(Brand::OnePlus, &[Permission::Startup]),
         _ => Fake::new(scenario, Look::default()).phone(&[]),
     };
     let screens = cx.new(|cx| Screens::new(fake, window, cx));
@@ -348,6 +376,8 @@ impl Backend for Pocket {
         let mut model = self.remote.model();
         let screen = locked(&SCREEN);
         model.missing.clone_from(&screen.missing);
+        model.unsure.clone_from(&screen.unsure);
+        (model.brand, model.android) = (screen.brand, screen.android);
         model.blocked.clone_from(&screen.blocked);
         model
     }
@@ -362,6 +392,11 @@ impl Backend for Pocket {
                 let name = PERMISSIONS.iter().find(|p| p.0 == permission);
                 let payload = json!({ "permission": name.map(|p| p.1) });
                 native(&self.app, "allow", payload, |_| Value::Null);
+            }
+            Action::Checked(permission) => {
+                let name = PERMISSIONS.iter().find(|p| p.0 == permission);
+                let payload = json!({ "permission": name.map(|p| p.1) });
+                native(&self.app, "checked", payload, |_| Value::Null);
             }
             Action::CloseBlock { leave } => {
                 locked(&SCREEN).blocked = None;

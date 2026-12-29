@@ -74,7 +74,10 @@ fn t_and_023_the_countdown_can_be_closed() {
     VIRTUAL.put_data(&[LOCKED], rule, None);
     VIRTUAL.switch_service(true);
     VIRTUAL.open(LOCKED);
-    VIRTUAL.within(20, "no countdown", || countdown().is_some());
+    // Its window is there a moment before Android has given it its place.
+    VIRTUAL.within(20, "no countdown", || {
+        countdown().is_some_and(|[left, _, right, _]| right > left)
+    });
     let [left, top, right, bottom] = countdown().unwrap();
     let density = VIRTUAL.shell("wm density");
     let dots: i32 = density.rsplit(' ').next().unwrap().parse().unwrap();

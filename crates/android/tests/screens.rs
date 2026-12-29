@@ -1,11 +1,11 @@
-//! What the phone's screens ask for at first use (S-AND-003).
+//! What the phone needs and how its screens say it (S-AND-005, S-AND-003).
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use afe_lock_ui::base;
 use afe_lock_ui::design::Look;
 use afe_lock_ui::screens::fake::{Fake, Scenario};
-use afe_lock_ui::screens::{Backend as _, Permission, Screens, Section};
+use afe_lock_ui::screens::{Backend as _, Brand, Model, Permission, Screens, Section, steps};
 use gpui_kit::{AppContext as _, Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
 
 /// The screens with made-up data on a phone.
@@ -37,6 +37,14 @@ impl Ui {
         }
     }
 
+    /// A phone of this brand, with these off and these that cannot be read.
+    fn with(brand: Brand, off: &[Permission], unsure: &[Permission]) -> Ui {
+        let fake = Fake::new(Scenario::Free, Look::default())
+            .phone(off)
+            .brand(brand, unsure);
+        Ui::new(fake)
+    }
+
     fn go(&mut self, section: Section) {
         self.screens
             .update(&mut self.cx, |screens, cx| screens.go(section, cx));
@@ -58,28 +66,84 @@ impl Ui {
         self.cx.run_until_parked();
     }
 
-    fn missing(&mut self) -> Vec<Permission> {
-        self.screens.update(&mut self.cx, |screens, _| {
-            screens.backend_mut().model().missing
-        })
+    fn model(&mut self) -> Model {
+        self.screens
+            .update(&mut self.cx, |screens, _| screens.backend_mut().model())
     }
 }
 
 #[test]
-fn t_and_012_permissions_are_asked_one_at_a_time_and_again_from_settings() {
-    let mut ui = Ui::new(
-        Fake::new(Scenario::Free, Look::default())
-            .phone(&[Permission::Accessibility, Permission::Battery]),
-    );
-    // The first is asked, and granted: the next one is.
-    ui.click("allow");
-    assert_eq!(ui.missing(), [Permission::Battery]);
-    // Put off: the sections open.
+fn t_and_012_the_list_is_shown_at_first_use_and_again_from_settings() {
+    let mut ui = Ui::with(Brand::Other, &[Permission::Battery], &[]);
+    assert!(ui.shows("need-0"), "at first use");
     ui.click("later");
-    assert!(!ui.shows("allow"));
+    assert!(!ui.shows("need-0"));
     ui.go(Section::Settings);
-    ui.click("allow-permission-0");
-    assert_eq!(ui.missing(), []);
+    ui.click("what-is-needed");
+    assert!(ui.shows("need-1-off"));
+}
+
+#[test]
+fn t_and_018_a_first_start_lists_every_need_with_its_state() {
+    let both = [Permission::Accessibility, Permission::Battery];
+    let mut ui = Ui::with(Brand::OnePlus, &both, &[Permission::Startup]);
+    for need in ["need-0-off", "need-1-off", "need-2-check"] {
+        assert!(ui.shows(need), "{need}");
+    }
+}
+
+#[test]
+fn t_and_019_what_was_turned_on_shows_as_on() {
+    let both = [Permission::Accessibility, Permission::Battery];
+    let mut ui = Ui::with(Brand::Other, &both, &[]);
+    // The first is open; its button leads to the setting, which the fake turns on.
+    ui.click("open-settings");
+    assert_eq!(ui.model().missing, [Permission::Battery]);
+    assert!(ui.shows("need-0-on"));
+    assert!(ui.shows("need-1-off"));
+}
+
+#[test]
+fn t_and_020_each_brand_gets_its_steps_and_others_are_told_they_are_general() {
+    for brand in [Brand::OnePlus, Brand::Samsung, Brand::Other] {
+        let mut ui = Ui::with(brand, &[Permission::Battery], &[]);
+        ui.click("need-1");
+        assert!(ui.shows("steps"), "{brand:?}");
+        assert_eq!(
+            ui.shows("general-steps"),
+            brand == Brand::Other,
+            "{brand:?}"
+        );
+    }
+    let battery = |brand| steps(brand, Permission::Battery, 34).0;
+    assert_ne!(battery(Brand::OnePlus), battery(Brand::Samsung));
+    assert_ne!(battery(Brand::Samsung), battery(Brand::Other));
+}
+
+#[test]
+fn t_and_021_home_says_blocking_is_off_and_leads_to_the_list() {
+    let mut ui = Ui::with(Brand::Other, &[Permission::Accessibility], &[]);
+    ui.click("later");
+    assert!(ui.shows("blocking-off"));
+    ui.click("fix-blocking");
+    assert!(ui.shows("need-0-off"));
+}
+
+#[test]
+fn t_and_025_what_cannot_be_read_is_to_check_until_the_user_says_it_is_done() {
+    let mut ui = Ui::with(Brand::Samsung, &[], &[Permission::Startup]);
+    assert!(ui.shows("need-2-check"));
+    ui.click("i-did-it");
+    assert!(ui.shows("need-2-on"));
+}
+
+#[test]
+fn t_and_026_without_a_barcode_or_a_tag_neither_camera_nor_nfc_is_listed() {
+    let both = [Permission::Accessibility, Permission::Battery];
+    let mut ui = Ui::with(Brand::OnePlus, &both, &[Permission::Startup]);
+    assert!(ui.model().keys.is_empty());
+    assert!(ui.shows("need-2"));
+    assert!(!ui.shows("need-3"), "only what the phone needs");
 }
 
 #[test]

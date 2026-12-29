@@ -9,7 +9,8 @@ use gpui_kit::{
 
 use super::model::said;
 use super::{
-    Action, Backend, Lock, Page, Question, Screens, Section, Then, Unlocked, Way, groups, profiles,
+    Action, Backend, Lock, Page, Permission, Question, Screens, Section, Then, Unlocked, Way,
+    groups, profiles,
 };
 use crate::base::{
     BaseButton, BaseDialog, BaseInput, BaseProgressRing, BaseSegmented, focus_all, note,
@@ -71,6 +72,10 @@ impl<B: Backend> Screens<B> {
         };
         let mut page = div().flex().flex_col().gap_6();
 
+        if self.model.phone && self.model.missing.contains(&Permission::Accessibility) {
+            page = page.child(self.blocking_off(cx));
+        }
+
         if let Some(running) = &self.model.running {
             let open = BaseButton::new("to-focus", "Open focus")
                 .secondary()
@@ -126,6 +131,29 @@ impl<B: Backend> Screens<B> {
         }
         let body = page.children(self.today(cx)).child(self.lock_now_cards(cx));
         Page::new(header, body)
+    }
+
+    /// Said first while a phone cannot see which app is open.
+    fn blocking_off(&self, cx: &mut Context<Self>) -> ComplexCard {
+        let fix = BaseButton::new("fix-blocking", "Turn it on")
+            .primary()
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.checklist = true;
+                cx.notify();
+            }));
+        let said = div()
+            .debug_selector(|| "blocking-off".into())
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child("Blocking is off"),
+            )
+            .child(note("afe-lock cannot see which app is open.", cx))
+            .child(div().flex().child(fix));
+        ComplexCard::new("blocking").child(said)
     }
 
     /// An unlocked profile, in the panel a lock has: until when, and locking it again.

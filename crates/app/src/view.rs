@@ -7,7 +7,7 @@ use afe_lock_core::*;
 use afe_lock_desktop::{SeenProfile, SeenSession, State};
 use afe_lock_ui::complex::{AppFace, AppView};
 use afe_lock_ui::design::{Look, Mode as Shade, PALETTES};
-use afe_lock_ui::screens::{AppItem, Daily, Lock, Model, Next, Running, Unlocked, Way};
+use afe_lock_ui::screens::{AppItem, Brand, Daily, Lock, Model, Next, Running, Unlocked, Way};
 use chrono::{DateTime, Local, TimeDelta, Timelike};
 
 /// Seconds an emergency unlock takes to come.
@@ -270,6 +270,10 @@ pub fn view(state: State) -> Model {
 
     Model {
         phone: platform == Platform::Phone,
+        // The phone says these itself.
+        brand: Brand::default(),
+        android: 0,
+        unsure: Vec::new(),
         missing: Vec::new(),
         blocked: None,
         keys,

@@ -35,12 +35,12 @@ A user sees at a glance whether locks will hold, and fixes what is missing witho
 
 ## Acceptance
 
-- A1 (R1) Given a first start with nothing allowed, then every item is listed with its state. [T-AND-018 (planned)]
-- A2 (R2) Given an item turned on in the settings, when the app comes back, then it shows as on. [T-AND-019 (planned)]
-- A3 (R3, R4) Given a OnePlus, a Samsung and another brand, when the battery item is tapped, then each gets its steps and the last says they are general. [T-AND-020 (planned)]
-- A4 (R6) Given the accessibility service off, then Home says blocking is off and leads to the screen. [T-AND-021 (planned)]
-- A5 (R5) Given a setting Android cannot read, then it is marked to check until the user says it is done. [T-AND-025 (planned)]
-- A6 (R7) Given no barcode or tag, then neither the camera nor NFC is listed or asked for. [T-AND-026 (planned)]
+- A1 (R1) Given a first start with nothing allowed, then every item is listed with its state. [T-AND-018]
+- A2 (R2) Given an item turned on in the settings, when the app comes back, then it shows as on. [T-AND-019]
+- A3 (R3, R4) Given a OnePlus, a Samsung and another brand, when the battery item is tapped, then each gets its steps and the last says they are general. [T-AND-020]
+- A4 (R6) Given the accessibility service off, then Home says blocking is off and leads to the screen. [T-AND-021]
+- A5 (R5) Given a setting Android cannot read, then it is marked to check until the user says it is done. [T-AND-025]
+- A6 (R7) Given no barcode or tag, then neither the camera nor NFC is listed or asked for. [T-AND-026]
 
 ## Decisions
 

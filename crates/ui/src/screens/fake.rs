@@ -11,8 +11,8 @@ use gpui_kit::{Context, Window};
 
 use super::model::said;
 use super::{
-    Action, AppItem, Backend, Daily, Lock, Model, Next, Notice, Permission, Running, Screens,
-    Section, Unlocked, Way,
+    Action, AppItem, Backend, Brand, Daily, Lock, Model, Next, Notice, Permission, Running,
+    Screens, Section, Unlocked, Way,
 };
 use crate::complex::{AppFace, AppView};
 use crate::design::Look;
@@ -280,6 +280,13 @@ impl Fake {
     pub fn phone(mut self, missing: &[Permission]) -> Fake {
         self.model.phone = true;
         self.model.missing = missing.to_vec();
+        self
+    }
+
+    /// A phone of this brand, which cannot tell whether these are on.
+    pub fn brand(mut self, brand: Brand, unsure: &[Permission]) -> Fake {
+        self.model.brand = brand;
+        self.model.unsure = unsure.to_vec();
         self
     }
 
@@ -610,6 +617,7 @@ impl Backend for Fake {
                 self.model.keys.remove(&method);
             }
             Action::Allow(permission) => self.model.missing.retain(|&p| p != permission),
+            Action::Checked(permission) => self.model.unsure.retain(|&p| p != permission),
             Action::CloseBlock { .. } => self.model.blocked = None,
             Action::Import(_) => {
                 if !self.model.locks.is_empty() {

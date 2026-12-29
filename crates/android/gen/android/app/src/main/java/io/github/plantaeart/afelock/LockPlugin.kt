@@ -71,7 +71,22 @@ class LockPlugin(private val first: Activity) : Plugin(first) {
           Uri.parse("package:" + activity.packageName)
         )
       )
+      // The brand's own switch is reached from the app's page.
+      "startup" -> activity.startActivity(
+        Intent(
+          Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+          Uri.parse("package:" + activity.packageName)
+        )
+      )
     }
+    invoke.resolve()
+  }
+
+  /** The user says a switch Android cannot read is on. */
+  @Command
+  fun checked(invoke: Invoke) {
+    val name = invoke.parseArgs(Told::class.java).permission
+    activity.runOnUiThread { name?.let(Watch::checked) }
     invoke.resolve()
   }
 

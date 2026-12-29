@@ -146,7 +146,15 @@ object Watch {
     }, 600)
   }
 
-  /** The permissions not given, told to the screens. */
+  /** What the user has said is done, where Android cannot tell. */
+  private fun said() = app.getSharedPreferences("needs", Context.MODE_PRIVATE)
+
+  fun checked(name: String) {
+    said().edit().putBoolean(name, true).apply()
+    permissions()
+  }
+
+  /** The permissions not given or not known, told to the screens. */
   fun permissions() {
     val missing = JSONArray()
     val own = ComponentName(app, BlockService::class.java).flattenToString()
@@ -158,7 +166,16 @@ object Watch {
     }
     val power = app.getSystemService(PowerManager::class.java)
     if (!power.isIgnoringBatteryOptimizations(app.packageName)) missing.put("battery")
-    Core.call(JSONObject().put("op", "missing").put("permissions", missing).toString())
+    // OnePlus and Samsung have a switch of their own that no app can read.
+    val unsure = JSONArray()
+    val brand = Build.MANUFACTURER.lowercase()
+    if (brand in setOf("oneplus", "samsung") && !said().getBoolean("startup", false)) {
+      unsure.put("startup")
+    }
+    Core.call(
+      JSONObject().put("op", "missing").put("permissions", missing).put("unsure", unsure)
+        .put("brand", brand).put("android", Build.VERSION.SDK_INT).toString()
+    )
   }
 
   private fun launchable(category: String) = app.packageManager.queryIntentActivities(

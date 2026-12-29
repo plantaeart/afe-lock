@@ -1,6 +1,7 @@
 //! The window's screens (S-UI-003 to S-UI-005). They draw a [`Model`] and ask a [`Backend`]
 //! to act; they hold no rule of their own.
 
+mod checklist;
 mod editor;
 pub mod fake;
 mod focus;
@@ -10,7 +11,6 @@ mod model;
 mod profiles;
 mod settings;
 
-use std::collections::BTreeSet;
 use std::time::Duration;
 
 use afe_lock_core::{Id, Platform};
@@ -30,6 +30,7 @@ use crate::complex::{
     ComplexPhoneBlock, ComplexSideBar, ComplexSteps, GroupChip, NavItem,
 };
 use crate::design::{Motion, Tier, Tone, tier};
+pub use checklist::steps;
 pub use model::*;
 
 /// Intervals a profile can be given in the window.
@@ -144,7 +145,11 @@ pub struct Screens<B: Backend> {
     /// The scrolling of the page shown, and its number.
     scroll: (u64, ScrollHandle),
     /// Permissions put off until the next start, or until asked for in Settings.
-    later: BTreeSet<Permission>,
+    later: bool,
+    /// The list of what the phone needs was asked for.
+    checklist: bool,
+    /// The need tapped in that list, and whether its steps are shown.
+    need: Option<(Permission, bool)>,
 }
 
 impl<B: Backend> Screens<B> {
@@ -199,7 +204,9 @@ impl<B: Backend> Screens<B> {
             toast_turns: 0,
             columns: 3,
             scroll: (0, ScrollHandle::new()),
-            later: BTreeSet::new(),
+            later: false,
+            checklist: false,
+            need: None,
         }
     }
 
@@ -478,53 +485,6 @@ impl<B: Backend> Screens<B> {
             .into_any_element()
     }
 
-    /// What a permission is asked for, and why.
-    fn words(permission: Permission) -> (&'static str, &'static str) {
-        match permission {
-            Permission::Accessibility => (
-                "Let afe-lock see your apps",
-                "The accessibility permission tells it which app is in front, so it can leave a locked one.",
-            ),
-            Permission::Battery => (
-                "Let it keep running",
-                "With no battery limit, your phone does not stop afe-lock while a lock runs.",
-            ),
-        }
-    }
-
-    /// A whole screen of its own, over the sections.
-    fn alone(content: impl IntoElement, cx: &App) -> gpui_kit::Div {
-        let c = tokens(cx).c;
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .gap_2()
-            .px_6()
-            .bg(hex(c.background))
-            .text_color(hex(c.text))
-            .text_size(px(15.))
-            .child(content)
-    }
-
-    /// Asks for one permission, at first use.
-    fn setup(&self, permission: Permission, cx: &mut Context<Self>) -> gpui_kit::Div {
-        let (title, why) = Self::words(permission);
-        let allow = BaseButton::new("allow", "Allow")
-            .primary()
-            .on_click(self.on(Action::Allow(permission), cx));
-        let later = BaseButton::new("later", "Later")
-            .quiet()
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.later.insert(permission);
-                cx.notify();
-            }));
-        let ask = ComplexEmptyState::new(title, why).action(allow);
-        Self::alone(ask, cx).child(later)
-    }
-
     /// The locked app a phone has just left.
     fn block_screen(&self, notice: &Notice, cx: &mut Context<Self>) -> gpui_kit::Div {
         // The lock that holds it, for how much of it is left.
@@ -624,9 +584,10 @@ impl<B: Backend> Render for Screens<B> {
         if let Some(notice) = self.model.blocked.clone() {
             return self.block_screen(&notice, cx);
         }
-        let asked = self.model.missing.iter().find(|p| !self.later.contains(p));
-        if let Some(&permission) = asked {
-            return self.setup(permission, cx);
+        if self.checklist_shown() {
+            // It stays until left, so that the last item is seen turning green.
+            self.checklist = true;
+            return self.checklist(cx);
         }
         let c = tokens(cx).c;
         let layout = tier(window.viewport_size().width.into());
@@ -668,10 +629,13 @@ impl<B: Backend> Render for Screens<B> {
             Section::Focus => self.focus_page(cx),
             Section::Settings => self.settings(window, cx),
         };
+        // A phone with the permission off says it on Home, with the way to turn it on.
+        let off = self.model.phone && self.model.missing.contains(&Permission::Accessibility);
         let notices: Vec<_> = self
             .model
             .notices
             .iter()
+            .filter(|text| !(off && text.contains("accessibility permission")))
             .enumerate()
             .map(|(index, text)| {
                 ComplexCard::new(("notice", index))

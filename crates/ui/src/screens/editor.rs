@@ -152,7 +152,9 @@ impl<B: Backend> Screens<B> {
     /// The back gesture of a phone: one thing back, as the way back on screen does;
     /// `false` when there is nothing left but to leave the app.
     pub fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.menu.take().is_some()
+        if self.checklist_shown() {
+            self.close_checklist(cx);
+        } else if self.menu.take().is_some()
             || self.question.take().is_some()
             || self.lock.take().is_some()
         {
