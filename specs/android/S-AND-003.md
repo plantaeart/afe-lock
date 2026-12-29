@@ -2,8 +2,8 @@
 code: S-AND-003
 title: "Staying on, on Android"
 type: AND
-status: approved
-summary: Locks go on with the app closed and after a restart; the data is kept; permissions are asked with their reason.
+status: draft
+summary: Locks go on with the app closed and after a restart; the data is kept; nothing is watched while the screen is off.
 refs:
   - docs/plan.md
 related:
@@ -25,13 +25,15 @@ A blocker that stops when its screen closes blocks nothing.
 
 - R1 Locks and counting shall go on with the app closed and after the phone restarts, without the user opening it.
 - R2 The system shall keep its data as on a computer (S-DESK-003).
-- R3 At first use the system shall ask for each permission it needs, one at a time, saying why: accessibility, then no battery limit, then notifications.
+- R3 At first use the system shall show what it needs and why (S-AND-005).
+- R4 While the screen is off, the system shall not look at the apps.
 
 ## Acceptance
 
 - A1 (R1) Given a running lock, when the phone is restarted and the app not opened, then the locked app is still left. [T-AND-010]
 - A2 (R2) Given groups, a profile and a running lock, when the process is killed, then all are back. [T-AND-011]
-- A3 (R3) Given a first start, then each permission is asked with its reason, and a refused one is asked again from Settings. [T-AND-012]
+- A3 (R3) Given a first start, then the list of what is needed is shown, and it is reachable again from Settings. [T-AND-012]
+- A4 (R4) Given a running lock and the screen off for a minute, then nothing is looked at; with the screen on, the locked app is left again. [T-AND-022 (planned)]
 
 ## Decisions
 

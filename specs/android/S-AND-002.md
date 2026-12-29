@@ -2,7 +2,7 @@
 code: S-AND-002
 title: "Blocking on Android"
 type: AND
-status: approved
+status: draft
 summary: How a locked app is left, the block screen and warning, and what is never touched.
 refs:
   - docs/plan.md
@@ -27,8 +27,10 @@ A lock acts on the locked app and nothing else, and never traps the user.
 ## Rules
 
 - R1 When a blocked app comes to the front, the system shall go back, and go to the home screen only if the app is still in front a moment later.
-- R2 When the system has left a blocked app, it shall show the block screen with the app's name, when it is free and the profile's message, and "Unlock..." when the lock has a way out.
-- R3 When a lock is about to start on the app in front, the system shall show a countdown above it that does not take touches.
+- R2 When the system has left a blocked app, it shall show the block screen with the app's name, when it is free, the profile's message as quoted text, one main button "Back to work", and under it an "Unlock..." button when the lock has a way out.
+- R3 When a lock is about to start on the app in front, the system shall show above it a lock icon, the app's name, the time left as minutes and seconds and a close button, with the same width whatever the time; touches outside it go to the app.
+- R6 When the user closes the countdown, the system shall keep it closed as S-DESK-002 R9 does.
+- R7 When the user leaves the block screen by any way, the system shall not show it again until a blocked app is opened.
 - R4 The system shall treat a group set to fold as set to close, and shall not offer fold on a phone.
 - R5 The system shall never leave the phone dialer, the home screen, Settings, the keyboard or afe-lock.
 
@@ -47,7 +49,7 @@ A lock acts on the locked app and nothing else, and never traps the user.
 ## Decisions
 
 - D1 Android cannot close another app: "close" leaves it.
-- D2 The countdown is an accessibility overlay, which needs no further permission.
+- D2 The countdown is an accessibility overlay, which needs no further permission; only its own surface takes touches.
 
 ## Out of scope
 

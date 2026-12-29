@@ -15,10 +15,10 @@ The rules are in `specs/spec-template.yaml`; the method is the `afe-spec` skill.
 | CORE | 0 | 0 | 7 | 0 | 0 | 7 |
 | SAFE | 0 | 0 | 2 | 0 | 0 | 2 |
 | DESK | 0 | 1 | 4 | 0 | 0 | 5 |
-| AND | 0 | 4 | 0 | 0 | 0 | 4 |
+| AND | 3 | 2 | 0 | 0 | 0 | 5 |
 | SYNC | 0 | 0 | 0 | 0 | 0 | 0 |
 | HARD | 0 | 0 | 0 | 0 | 0 | 0 |
-| UI | 0 | 0 | 5 | 0 | 0 | 5 |
+| UI | 2 | 0 | 3 | 0 | 0 | 5 |
 | OPS | 0 | 0 | 0 | 0 | 0 | 0 |
 
 Test codes in test names: UNIT 84, GUI 62, AND 0, DESK 41.
@@ -65,9 +65,10 @@ Blocking on Android.
 | Code | Title | Status | Summary |
 | --- | --- | --- | --- |
 | `S-AND-001` | Seeing apps on Android | approved, high | Which apps can be picked, which one is in front, and what happens without the accessibility permission. |
-| `S-AND-002` | Blocking on Android | approved, critical | How a locked app is left, the block screen and warning, and what is never touched. |
-| `S-AND-003` | Staying on, on Android | approved, critical | Locks go on with the app closed and after a restart; the data is kept; permissions are asked with their reason. |
+| `S-AND-002` | Blocking on Android | draft, critical | How a locked app is left, the block screen and warning, and what is never touched. |
+| `S-AND-003` | Staying on, on Android | draft, critical | Locks go on with the app closed and after a restart; the data is kept; nothing is watched while the screen is off. |
 | `S-AND-004` | Unlocking with a barcode or an NFC tag on Android | approved, high | How the phone registers a product barcode and an NFC tag, and unlocks with them. |
+| `S-AND-005` | What the phone needs to work | draft, critical | One screen showing what afe-lock needs, what is on or off, and how to turn it on for each phone brand. |
 
 ## UI
 
@@ -77,6 +78,6 @@ Screens, palettes, messages, accessibility.
 | --- | --- | --- | --- |
 | `S-UI-001` | Guided profile setup | implemented | A step-by-step slider creates a profile and ends on a summary; each part can also be set up on its own. |
 | `S-UI-002` | Look, components and gallery | implemented | AFE's themes and colours, base and complex components, and a gallery showing every one in every state. |
-| `S-UI-003` | Home, lock now and unlocking | implemented, high | Home shows what is locked and today's time, locks a profile in one press and unlocks by waiting. |
-| `S-UI-004` | Groups and profiles | implemented, high | Groups of apps with an icon, made in three steps, and profiles that say how each group locks. |
+| `S-UI-003` | Home, lock now and unlocking | draft, high | Home shows what is locked and today's time, locks a profile in one press and unlocks by waiting. |
+| `S-UI-004` | Groups and profiles | draft, high | Groups of apps with an icon, made in three steps, and profiles that say how each group locks. |
 | `S-UI-005` | Focus and settings | implemented, normal | Start and follow focus sessions; choose the colours; export and import a backup. |
