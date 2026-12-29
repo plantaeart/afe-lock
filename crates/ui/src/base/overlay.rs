@@ -148,12 +148,14 @@ impl RenderOnce for BaseDialog {
         });
         div()
             .id(self.id)
+            .debug_selector(|| "dialog".into())
             .role(Role::Dialog)
             .aria_label(self.title.clone())
             .flex()
             .flex_col()
             .gap_3()
             .w(px(340.))
+            .max_w_full()
             .p_5()
             .rounded(px(16.))
             .border_1()
@@ -197,12 +199,14 @@ impl RenderOnce for BaseToast {
         let c = tokens(cx).c;
         let color = hex(self.tone.color(c));
         div()
+            .debug_selector(|| "toast".into())
             .flex()
             .items_center()
             .gap_3()
             .px_4()
             .py_3()
             .w(px(340.))
+            .max_w_full()
             .rounded(px(10.))
             .border_1()
             .border_color(color.opacity(0.3))
@@ -210,6 +214,7 @@ impl RenderOnce for BaseToast {
             .text_color(hex(c.text))
             .shadow_lg()
             .child(div().text_color(color).child(icon(self.tone.icon(), 18.)))
-            .child(self.text)
+            // A long message goes on a second line.
+            .child(div().flex_1().min_w_0().child(self.text))
     }
 }

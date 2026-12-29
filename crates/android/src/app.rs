@@ -240,36 +240,31 @@ fn scene(name: &str, window: &mut Window, cx: &mut Context<Stage>) -> AnyView {
 struct Stage {
     live: AnyView,
     made_up: Option<AnyView>,
+    asked: String,
 }
 
 impl Stage {
     fn new(live: AnyView, window: &mut Window, cx: &mut Context<Self>) -> Stage {
-        cx.spawn_in(window, async move |this, cx| {
-            let mut shown = String::new();
-            loop {
-                cx.background_executor()
-                    .timer(Duration::from_millis(300))
-                    .await;
-                let asked = locked(&PICTURE).clone();
-                if asked == shown {
-                    continue;
-                }
-                shown.clone_from(&asked);
-                let changed = this.update_in(cx, |this, window, cx| {
-                    let made_up = !asked.is_empty() && asked != "live";
-                    this.made_up = made_up.then(|| scene(&asked, window, cx));
-                    cx.notify();
-                });
-                if changed.is_err() {
-                    break;
-                }
-            }
-        })
-        .detach();
-        Stage {
+        // A picture is asked for by an intent, which brings the app to the front.
+        cx.observe_window_activation(window, Self::follow).detach();
+        let mut stage = Stage {
             live,
             made_up: None,
+            asked: String::new(),
+        };
+        stage.follow(window, cx);
+        stage
+    }
+
+    fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let asked = locked(&PICTURE).clone();
+        if asked == self.asked {
+            return;
         }
+        let made_up = !asked.is_empty() && asked != "live";
+        self.made_up = made_up.then(|| scene(&asked, window, cx));
+        self.asked = asked;
+        cx.notify();
     }
 }
 

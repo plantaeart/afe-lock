@@ -54,7 +54,7 @@ class BlockService : AccessibilityService() {
       val width = minOf(screen.widthPixels - (32 * density).toInt(), (400 * density).toInt())
       val params = WindowManager.LayoutParams(
         width,
-        (60 * density).toInt(),
+        WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
         PixelFormat.TRANSLUCENT

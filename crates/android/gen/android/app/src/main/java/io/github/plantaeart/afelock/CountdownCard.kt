@@ -27,8 +27,9 @@ class CountdownCard(context: Context, close: () -> Unit) : LinearLayout(context)
   private val muted = colour("#5b5346", "#a89d88")
   private val accent = colour("#d9391f", "#ff7058")
 
+  // Two lines: a narrow phone, or large text, has no room for it on one.
   private val name = label(14f, text).apply {
-    maxLines = 1
+    maxLines = 2
     ellipsize = TextUtils.TruncateAt.END
     setPadding(dp(12), 0, dp(8), 0)
   }
@@ -41,7 +42,9 @@ class CountdownCard(context: Context, close: () -> Unit) : LinearLayout(context)
   init {
     orientation = HORIZONTAL
     gravity = Gravity.CENTER_VERTICAL
-    setPadding(dp(16), 0, dp(8), 0)
+    setPadding(dp(16), dp(8), dp(8), dp(8))
+    // Taller only when the text needs it.
+    minimumHeight = dp(60)
     background = GradientDrawable().apply {
       setColor(surface)
       setStroke(dp(1), accent)

@@ -143,6 +143,33 @@ fn block_screen() -> bool {
 
 #[test]
 #[ignore = "needs the virtual phone: `just android-e2e`"]
+fn t_and_030_a_countdown_grows_rather_than_cut_the_name() {
+    set_up();
+    VIRTUAL.switch_service(false);
+    VIRTUAL.reinstall();
+    let rule = Rule {
+        warning_minutes: 1,
+        daily_minutes: Some(1),
+        ..Rule::default()
+    };
+    VIRTUAL.put_data(&[LOCKED], rule, None);
+    // About 339 dp wide, with very large text.
+    VIRTUAL.shell("wm density 510; settings put system font_scale 1.6");
+    VIRTUAL.switch_service(true);
+    VIRTUAL.open(LOCKED);
+    let came = VIRTUAL.reaches(20, || {
+        countdown().is_some_and(|[left, _, right, _]| right > left)
+    });
+    sleep(Duration::from_secs(1));
+    let shown = countdown();
+    VIRTUAL.shell("wm density reset; settings put system font_scale 1.0");
+    assert!(came, "no countdown");
+    let [_, top, _, bottom] = shown.unwrap();
+    assert!(bottom - top > 60 * 510 / 160, "{top} to {bottom}");
+}
+
+#[test]
+#[ignore = "needs the virtual phone: `just android-e2e`"]
 fn t_and_024_a_block_screen_left_with_home_does_not_come_back() {
     set_up();
     left();

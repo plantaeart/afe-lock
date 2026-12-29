@@ -18,7 +18,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::{
     AnyElement, App, ClickEvent, Context, ElementId, Entity, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, ScrollHandle, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Window, WindowAppearance, div, px,
+    Styled as _, Task, Window, WindowAppearance, div, px,
 };
 
 use crate::base::{
@@ -150,6 +150,8 @@ pub struct Screens<B: Backend> {
     checklist: bool,
     /// The need tapped in that list, and whether its steps are shown.
     need: Option<(Permission, bool)>,
+    /// The second by second asking; none while a phone's screens are out of sight.
+    ticking: Option<Task<()>>,
 }
 
 impl<B: Backend> Screens<B> {
@@ -178,16 +180,18 @@ impl<B: Backend> Screens<B> {
             base::apply(this.model.look, this.model.phone, dark_window(window), cx);
         })
         .detach();
-        cx.spawn_in(window, async move |this, cx| {
-            loop {
-                cx.background_executor().timer(Duration::from_secs(1)).await;
-                let ticked = this.update_in(cx, |this, window, cx| this.tick(window, cx));
-                if ticked.is_err() {
-                    break;
-                }
+        // A phone's screens out of sight are not redrawn, which would cost battery; back in
+        // front, they are brought up to date at once.
+        cx.observe_window_activation(window, |this: &mut Self, window, cx| {
+            if this.model.phone {
+                this.ticking = window.is_window_active().then(|| {
+                    this.tick(window, cx);
+                    Self::every_second(window, cx)
+                });
             }
         })
         .detach();
+        let ticking = Some(Self::every_second(window, cx));
         Screens {
             backend,
             model,
@@ -207,7 +211,21 @@ impl<B: Backend> Screens<B> {
             later: false,
             checklist: false,
             need: None,
+            ticking,
         }
+    }
+
+    /// Asks and redraws once a second, until dropped.
+    fn every_second(window: &mut Window, cx: &mut Context<Self>) -> Task<()> {
+        cx.spawn_in(window, async move |this, cx| {
+            loop {
+                cx.background_executor().timer(Duration::from_secs(1)).await;
+                let ticked = this.update_in(cx, |this, window, cx| this.tick(window, cx));
+                if ticked.is_err() {
+                    break;
+                }
+            }
+        })
     }
 
     /// Typing something else in `field` takes the error away.
@@ -484,6 +502,8 @@ impl<B: Backend> Screens<B> {
             .flex()
             .items_center()
             .justify_center()
+            // A margin is kept on a narrow phone.
+            .p_4()
             .occlude()
             .bg(gpui_kit::black().opacity(0.45))
             .child(appear(id, Motion::Popup, dialog, cx))
@@ -655,14 +675,26 @@ impl<B: Backend> Render for Screens<B> {
             body,
             cx,
         );
+        let barred = bottom.is_some();
         let toast = self.toast.clone().map(|text| {
             let id = ElementId::Name(text.clone());
             let toast = appear(id, Motion::Popup, BaseToast::new(Tone::Open, text), cx);
-            let above = if actions.is_some() { 100. } else { 16. };
+            // Above the buttons of an editor, or a phone's section bar.
+            let above = if actions.is_some() {
+                100.
+            } else if barred {
+                88.
+            } else {
+                16.
+            };
+            // Both sides set: a narrow phone narrows the message.
             div()
                 .absolute()
                 .bottom(px(above))
+                .left(px(16.))
                 .right(px(16.))
+                .flex()
+                .justify_end()
                 .child(toast)
         });
         let dialog = self.dialog(cx).or_else(|| self.lock_dialog(cx));

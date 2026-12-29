@@ -15,6 +15,7 @@ tests:
   - T-AND-011
   - T-AND-012
   - T-AND-022
+  - T-GUI-081
 risk: critical
 ---
 
@@ -28,6 +29,7 @@ A blocker that stops when its screen closes blocks nothing.
 - R2 The system shall keep its data as on a computer (S-DESK-003).
 - R3 At first use the system shall show what it needs and why (S-AND-005).
 - R4 While the screen is off, the system shall not look at the apps.
+- R5 While its own screens are not in front, the system shall not redraw them or ask its service for news for them.
 
 ## Acceptance
 
@@ -35,6 +37,7 @@ A blocker that stops when its screen closes blocks nothing.
 - A2 (R2) Given groups, a profile and a running lock, when the process is killed, then all are back. [T-AND-011]
 - A3 (R3) Given a first start, then the list of what is needed is shown, and it is reachable again from Settings. [T-AND-012]
 - A4 (R4) Given a running lock and the screen off for a minute, then nothing is looked at; with the screen on, the locked app is left again. [T-AND-022]
+- A5 (R5) Given a phone's screens left, when time passes, then they stay as they were; back in front, they are up to date. [T-GUI-081]
 
 ## Decisions
 

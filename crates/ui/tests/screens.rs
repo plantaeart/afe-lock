@@ -43,8 +43,10 @@ impl Ui {
             screens = Some(view.clone());
             gpui_kit::base::Root::new(view, window, cx)
         });
-        let cx = VisualTestContext::from_window(window.into(), &cx);
+        let mut cx = VisualTestContext::from_window(window.into(), &cx);
         cx.simulate_resize(size(px(1200.), px(height)));
+        // As an app that is open: a test window starts behind.
+        cx.update(|window, _| window.activate_window());
         Ui {
             screens: screens.unwrap(),
             cx,
@@ -732,6 +734,51 @@ fn test_t_gui_078_a_locked_profile_keeps_its_type() {
     ui.click("type-1");
     ui.click("step-3");
     assert!(ui.shows("add-time"), "still hours");
+}
+
+#[test]
+fn test_t_gui_080_a_dialog_and_a_message_stay_on_a_narrow_phone() {
+    // A Galaxy S22 set to show things larger is about 339 wide.
+    let mut ui = Ui::phone();
+    ui.cx.simulate_resize(size(px(339.), px(4000.)));
+    let inside = |ui: &mut Ui, id: &'static str| {
+        let at = ui
+            .cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("{id} is not on the screen"));
+        assert!(
+            at.left() >= px(12.) && at.right() <= px(327.),
+            "{id}: {at:?}"
+        );
+    };
+    ui.go(Section::Profiles);
+    ui.click("card-lock-0");
+    inside(&mut ui, "dialog");
+    ui.click("lock-1");
+    ui.go(Section::Home);
+    ui.click("unlock-0");
+    ui.wait(11);
+    ui.click("some-0");
+    inside(&mut ui, "toast");
+    let bar = ui.cx.debug_bounds("nav-bottom-0").expect("the section bar");
+    let toast = ui.cx.debug_bounds("toast").expect("the message");
+    assert!(toast.bottom() <= bar.top(), "{toast:?} over {bar:?}");
+}
+
+#[test]
+fn test_t_gui_081_a_phones_screens_ask_nothing_while_left() {
+    let mut ui = Ui::phone();
+    ui.go(Section::Home);
+    ui.click("lock-now-0");
+    ui.click("lock-1");
+    ui.click("unlock-0");
+    ui.cx.deactivate_window();
+    // The preview's wait is ten seconds, which pass only when asked.
+    ui.wait(11);
+    assert!(!ui.shows("some-0"));
+    ui.cx.update(|window, _| window.activate_window());
+    ui.wait(11);
+    assert!(ui.shows("some-0"));
 }
 
 #[test]
