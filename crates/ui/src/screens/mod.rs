@@ -17,8 +17,8 @@ use afe_lock_core::{Id, Platform};
 use gpui_kit::assets::IconName;
 use gpui_kit::{
     AnyElement, App, ClickEvent, Context, ElementId, Entity, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
-    WindowAppearance, div, px,
+    ParentElement as _, Render, ScrollHandle, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Window, WindowAppearance, div, px,
 };
 
 use crate::base::{
@@ -141,6 +141,8 @@ pub struct Screens<B: Backend> {
     toast_turns: u8,
     /// How many cards fit side by side.
     columns: u16,
+    /// The scrolling of the page shown, and its number.
+    scroll: (u64, ScrollHandle),
     /// Permissions put off until the next start, or until asked for in Settings.
     later: BTreeSet<Permission>,
 }
@@ -196,6 +198,7 @@ impl<B: Backend> Screens<B> {
             toast: None,
             toast_turns: 0,
             columns: 3,
+            scroll: (0, ScrollHandle::new()),
             later: BTreeSet::new(),
         }
     }
@@ -698,6 +701,12 @@ impl<B: Backend> Render for Screens<B> {
         };
         // Room under the page, so that the box never hides its last line.
         let room = if actions.is_some() { 150. } else { 24. };
+        if self.scroll.0 != shown {
+            self.scroll = (shown, ScrollHandle::new());
+        }
+        // The box of buttons, its margin and a little air.
+        let covered = if actions.is_some() { 85. } else { 8. };
+        base::reveal_in(&self.scroll.1, px(covered), cx);
         let scrolled = column()
             .pt_2()
             .pb(px(room))
@@ -725,6 +734,7 @@ impl<B: Backend> Render for Screens<B> {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
+                    .track_scroll(&self.scroll.1)
                     .child(scrolled),
             )
             .children(actions.map(|actions| {

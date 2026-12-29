@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::{
-    App, ClickEvent, FontFeatures, FontWeight, IntoElement, ParentElement as _, RenderOnce,
-    SharedString, Styled as _, Window, div, px, relative,
+    App, ClickEvent, FontFeatures, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement as _, RenderOnce, SharedString, Styled as _, Window, div, px, relative,
 };
 
 use crate::base::{
@@ -105,13 +105,16 @@ impl RenderOnce for ComplexFocusTimer {
                 "Ready"
             })
         });
+        let id = self.id;
         div()
+            .debug_selector(move || format!("{id}-clock"))
             .flex()
             .flex_col()
             .items_center()
             .gap_3()
             .p_4()
-            .w(px(380.))
+            .w_full()
+            .max_w(px(380.))
             .rounded(px(16.))
             .border_1()
             .border_color(hex(c.border).opacity(0.45))

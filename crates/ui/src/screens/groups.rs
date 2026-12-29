@@ -191,7 +191,7 @@ impl<B: Backend> Screens<B> {
                     .apps(self.faces([&group.id]));
                 // On a phone, a tap on the card edits it.
                 let row = if self.model.phone {
-                    row.action(self.more("more-group", index, delete, cx))
+                    row.menu(self.more("more-group", index, delete, cx))
                 } else {
                     row.action(edit).action(delete)
                 };

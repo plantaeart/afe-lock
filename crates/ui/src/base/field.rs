@@ -3,9 +3,9 @@ use std::rc::Rc;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{Input as LibraryInput, InputState};
 use gpui_kit::{
-    App, AppContext as _, ElementId, Entity, InteractiveElement as _, IntoElement,
-    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Window, anchored, deferred, div, px,
+    App, AppContext as _, Bounds, ElementId, Entity, Global, InteractiveElement as _, IntoElement,
+    ParentElement as _, Pixels, RenderOnce, Role, ScrollHandle, SharedString, Size,
+    StatefulInteractiveElement as _, Styled as _, Window, anchored, canvas, deferred, div, px,
 };
 
 use super::theme::{Paint, Paints, greyed, hex, icon, live, paint, tokens};
@@ -14,6 +14,41 @@ use crate::design::control_height;
 
 /// What a text field holds. Keep it in the view, one per field.
 pub type TextState = InputState;
+
+/// Where the page scrolls, so that the field being typed in stays in sight when the window
+/// shrinks under a keyboard.
+#[derive(Default)]
+struct Reveal {
+    scroll: ScrollHandle,
+    /// What floats over the foot of the page.
+    room: Pixels,
+    /// The field and window last made room for: scrolling away afterwards is left alone.
+    seen: Option<(SharedString, Size<Pixels>)>,
+}
+
+impl Global for Reveal {}
+
+/// Tells the fields where the page scrolls, and how much of its foot is covered.
+pub fn reveal_in(scroll: &ScrollHandle, room: Pixels, cx: &mut App) {
+    let reveal = cx.default_global::<Reveal>();
+    (reveal.scroll, reveal.room) = (scroll.clone(), room);
+}
+
+fn reveal(name: &SharedString, field: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+    let now = Some((name.clone(), window.viewport_size()));
+    let reveal = cx.default_global::<Reveal>();
+    if reveal.seen == now {
+        return;
+    }
+    reveal.seen = now;
+    let under = field.bottom() - (reveal.scroll.bounds().bottom() - reveal.room);
+    if under > px(0.) {
+        let mut at = reveal.scroll.offset();
+        at.y -= under;
+        reveal.scroll.set_offset(at);
+        window.defer(cx, |window, _| window.refresh());
+    }
+}
 
 pub fn text_state(
     window: &mut Window,
@@ -110,8 +145,18 @@ impl RenderOnce for BaseInput {
             hex(c.border).opacity(0.55)
         };
         let selector = self.name.clone();
+        let watched = (focused && self.preview.is_none()).then(|| {
+            let name = self.name.clone();
+            canvas(
+                move |bounds, window, cx| reveal(&name, bounds, window, cx),
+                |_, (), _, _| {},
+            )
+            .absolute()
+            .size_full()
+        });
         let field = div()
             .debug_selector(move || selector.to_string())
+            .relative()
             .flex()
             .items_center()
             .w(px(if self.narrow { 90. } else { 220. }))
@@ -132,7 +177,8 @@ impl RenderOnce for BaseInput {
                     .appearance(false)
                     .aria_label(self.name)
                     .disabled(disabled),
-            );
+            )
+            .children(watched);
         div()
             .flex()
             .flex_col()

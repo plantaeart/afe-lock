@@ -560,6 +560,7 @@ pub struct ComplexGroupRow {
     apps: Vec<AppFace>,
     about: SharedString,
     actions: Vec<AnyElement>,
+    menu: Option<AnyElement>,
     open: Open,
 }
 
@@ -576,6 +577,7 @@ impl ComplexGroupRow {
             apps: Vec::new(),
             about: about.into(),
             actions: Vec::new(),
+            menu: None,
         }
     }
 
@@ -586,6 +588,12 @@ impl ComplexGroupRow {
 
     pub fn action(mut self, action: impl IntoElement) -> Self {
         self.actions.push(action.into_any_element());
+        self
+    }
+
+    /// A "⋮" at the end of the name's line, for a narrow screen; the apps go under it.
+    pub fn menu(mut self, menu: impl IntoElement) -> Self {
+        self.menu = Some(menu.into_any_element());
         self
     }
 }
@@ -605,9 +613,13 @@ impl RenderOnce for ComplexGroupRow {
             .flex_wrap()
             .items_center()
             .child(icon_tile(&self.icon, 44., cx))
-            .child(named)
-            .child(stack("group-app", self.apps, 28., 8, false, cx))
-            .child(div().flex().gap_2().children(self.actions));
+            .child(named);
+        let apps = stack("group-app", self.apps, 28., 8, false, cx);
+        let card = match self.menu {
+            Some(menu) => card.child(menu).child(div().w_full().child(apps)),
+            None => card.child(apps),
+        };
+        let card = card.child(div().flex().gap_2().children(self.actions));
         openable(card, self.open, cx)
     }
 }
