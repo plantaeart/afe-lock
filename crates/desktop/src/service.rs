@@ -10,6 +10,9 @@ use serde::{Deserialize, Serialize};
 use crate::desk::{Blocked, Desk, DeskError, Report, System};
 use crate::store::{Store, Trouble};
 
+/// What the service answers once a profile is saved.
+pub const PROFILE_SAVED: &str = "Profile saved";
+
 /// What a window asks. New items come with their id.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Request {
@@ -263,7 +266,7 @@ impl<S: System> Service<S> {
             }
             Request::SaveProfile(profile) => {
                 self.desk.save_profile(profile).map_err(desk)?;
-                said("Profile saved")
+                said(PROFILE_SAVED)
             }
             Request::DeleteProfile(id) => {
                 self.desk.core_mut().delete_profile(&id).map_err(core)?;

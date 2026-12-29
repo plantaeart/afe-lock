@@ -15,7 +15,8 @@ use afe_lock_core::*;
 use afe_lock_desktop::*;
 use afe_lock_ui::base;
 use afe_lock_ui::design::Look;
-use afe_lock_ui::screens::{Section, Way};
+use afe_lock_ui::screens::{Action, Backend as _, Section, Way};
+use chrono::NaiveTime;
 use gpui_kit::{AppContext as _, Modifiers, TestAppContext, VisualTestContext, px, size};
 use ui::*;
 
@@ -162,6 +163,45 @@ fn test_t_gui_077_a_used_up_time_offers_only_the_emergency_unlock() {
     assert_eq!(ui.model().locks.len(), 1);
     assert!(!ui.shows("unlock-0"), "nothing to wait out");
     assert!(ui.shows("urgent-0"));
+}
+
+#[test]
+fn test_t_gui_079_saving_a_profile_says_what_it_does_now() {
+    let mut ui = Ui::new(&[group("games", "Games", &["game"])]);
+    let save = |ui: &mut Ui, profile| {
+        ui.screens.update(&mut ui.cx, |screens, _| {
+            let said = screens.backend_mut().run(Action::SaveProfile(profile));
+            said.unwrap().unwrap()
+        })
+    };
+
+    let mut profile = a_profile("work", "Work", "games");
+    assert_eq!(
+        save(&mut ui, profile.clone()),
+        "Profile saved. Locks only with \"Lock now\""
+    );
+
+    profile.daily_days = afe_lock_core::EVERY_DAY.to_vec();
+    profile.groups.get_mut("games").unwrap().daily_minutes = Some(30);
+    assert_eq!(
+        save(&mut ui, profile.clone()),
+        "Profile saved. Counting today"
+    );
+
+    // The test's clock starts at 08:00.
+    let hour = |h| NaiveTime::from_hms_opt(h, 0, 0).unwrap();
+    profile.daily_days.clear();
+    profile.groups.get_mut("games").unwrap().daily_minutes = None;
+    profile.weekly = vec![Weekly {
+        days: afe_lock_core::EVERY_DAY.to_vec(),
+        from: hour(7),
+        to: hour(10),
+    }];
+    let said = save(&mut ui, profile);
+    assert!(
+        said.starts_with("Profile saved. Locked now, until "),
+        "{said}"
+    );
 }
 
 #[test]

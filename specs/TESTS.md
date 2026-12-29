@@ -171,6 +171,7 @@
 | `T-GUI-076` | `crates/ui/tests/screens.rs` | `S-UI-001` |
 | `T-GUI-077` | `crates/app/tests/gui/main.rs` | `S-UI-003` |
 | `T-GUI-078` | `crates/ui/tests/screens.rs` | `S-UI-004` |
+| `T-GUI-079` | `crates/app/tests/gui/main.rs` | `S-UI-004` |
 | `T-AND-001` | (planned) | `S-AND-001` |
 | `T-AND-002` | (planned) | `S-AND-001` |
 | `T-AND-003` | (planned) | `S-AND-001` |

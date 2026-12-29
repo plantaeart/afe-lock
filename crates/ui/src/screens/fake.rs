@@ -574,12 +574,13 @@ impl Backend for Fake {
                 if profile.groups.is_empty() {
                     return refused(Refusal::NoGroup);
                 }
-                match self.model.profiles.iter_mut().find(|p| p.id == profile.id) {
+                let id = profile.id.clone();
+                match self.model.profiles.iter_mut().find(|p| p.id == id) {
                     Some(old) => *old = profile,
                     None => self.model.profiles.push(profile),
                 }
                 self.schedule();
-                return Ok(Some("Profile saved".into()));
+                return Ok(Some(self.model.after_saving(&id)));
             }
             Action::DeleteProfile(id) => {
                 self.model.profiles.retain(|p| p.id != id);

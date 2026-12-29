@@ -3,7 +3,8 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use afe_lock_core::{Group, Id, Method, Profile, Session, Target, Until};
+use afe_lock_core::{EVERY_DAY, Group, Id, Method, Profile, Session, Target, Until};
+use chrono::{Datelike as _, Local};
 
 use crate::complex::{AppFace, AppView};
 use crate::design::Look;
@@ -216,6 +217,35 @@ pub enum Action {
     CloseBlock {
         leave: bool,
     },
+}
+
+impl Model {
+    /// What a profile just saved does now, in a sentence.
+    pub fn after_saving(&self, profile: &str) -> String {
+        let lock = self.locks.iter().find(|l| l.profile == profile);
+        let saved = self.profiles.iter().find(|p| p.id == profile);
+        let now = if let Some(lock) = lock {
+            format!("Locked now, until {}", lock.until)
+        } else if let Some(daily) = saved.filter(|p| p.is_daily()) {
+            let today = Local::now().weekday();
+            // The week from today on: the first day it counts.
+            let next = EVERY_DAY
+                .into_iter()
+                .cycle()
+                .skip(today.num_days_from_monday() as usize)
+                .take(7)
+                .find(|day| daily.daily_days.contains(day));
+            match next {
+                Some(day) if day != today => format!("Counts from {day}"),
+                _ => "Counting today".to_owned(),
+            }
+        } else if let Some(next) = self.next.iter().find(|n| n.profile == profile) {
+            format!("Starts {}", next.at)
+        } else {
+            "Locks only with \"Lock now\"".to_owned()
+        };
+        format!("Profile saved. {now}")
+    }
 }
 
 /// Where the screens get their data: the service, or made-up data for a preview.

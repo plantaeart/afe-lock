@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::Path;
 
-use afe_lock_desktop::{Answer, Link, Request, Response, new_id};
+use afe_lock_desktop::{Answer, Link, PROFILE_SAVED, Request, Response, new_id};
 use afe_lock_ui::screens::{Action, Backend, Model, said};
 
 use crate::view::view;
@@ -117,9 +117,19 @@ impl<L: Link> Backend for Remote<L> {
     }
 
     fn run(&mut self, action: Action) -> Result<Option<String>, String> {
+        let saved = match &action {
+            Action::SaveProfile(profile) => Some(profile.id.clone()),
+            _ => None,
+        };
         let done = self.act(action);
         self.fetch();
-        done
+        match (done, saved) {
+            // Said from what the service holds now; any other answer is kept as it is.
+            (Ok(Some(said)), Some(id)) if said == PROFILE_SAVED => {
+                Ok(Some(self.model.after_saving(&id)))
+            }
+            (done, _) => done,
+        }
     }
 
     fn tick(&mut self) {

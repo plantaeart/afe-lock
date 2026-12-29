@@ -32,7 +32,8 @@ pub fn now() -> afe_lock_core::Tick {
 }
 pub use pipe::{PipeClient, pipe_name, serve_pipe};
 pub use service::{
-    Answer, Link, Request, Response, SeenApp, SeenProfile, SeenSession, Service, State,
+    Answer, Link, PROFILE_SAVED, Request, Response, SeenApp, SeenProfile, SeenSession, Service,
+    State,
 };
 pub use store::{Store, StoreError, Trouble, new_id};
 pub use supervise::{ALREADY_RUNNING, keep_running};
