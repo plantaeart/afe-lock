@@ -427,8 +427,17 @@ pub fn run() {
             })?;
             Ok(())
         })
-        .run(tauri::generate_context!());
-    if let Err(error) = result {
-        log::error!("run failed: {error}");
+        .build(tauri::generate_context!());
+    match result {
+        Ok(app) => app.run(|_, event| {
+            // The last screen gone is not the end: the blocking service lives in this process.
+            if let tauri::RunEvent::ExitRequested {
+                code: None, api, ..
+            } = event
+            {
+                api.prevent_exit();
+            }
+        }),
+        Err(error) => log::error!("run failed: {error}"),
     }
 }
