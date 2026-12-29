@@ -630,7 +630,6 @@ impl Backend for Fake {
                 self.model.keys.remove(&method);
             }
             Action::Allow(permission) => self.model.missing.retain(|&p| p != permission),
-            Action::Checked(permission) => self.model.unsure.retain(|&p| p != permission),
             Action::CloseBlock { .. } => self.model.blocked = None,
             Action::Import(_) => {
                 if !self.model.locks.is_empty() {

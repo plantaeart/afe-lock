@@ -199,6 +199,8 @@
 | `T-AND-025` | (planned) | `S-AND-005` |
 | `T-AND-026` | (planned) | `S-AND-005` |
 | `T-AND-027` | (planned) | `S-AND-002` |
+| `T-AND-028` | (planned) | `S-AND-005` |
+| `T-AND-029` | (planned) | `S-AND-005` |
 | `T-DESK-001` | `crates/desktop/tests/desk.rs` | `S-DESK-001` |
 | `T-DESK-002` | `crates/desktop/tests/desk.rs` | `S-DESK-001` |
 | `T-DESK-003` | `crates/desktop/tests/desk.rs` | `S-DESK-001` |

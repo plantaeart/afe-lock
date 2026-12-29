@@ -41,6 +41,32 @@ fn left() {
     });
 }
 
+/// What the app last said the phone allows, once it says `wanted`.
+fn told(wanted: &str) {
+    VIRTUAL.open(APP);
+    VIRTUAL.within(20, &format!("the phone was not read as {wanted}"), || {
+        let said = VIRTUAL.try_shell("logcat -d -s afe-lock");
+        let last = said.lines().rfind(|line| line.contains("phone:"));
+        last.is_some_and(|line| line.contains(wanted))
+    });
+    VIRTUAL.shell("input keyevent KEYCODE_HOME");
+}
+
+#[test]
+#[ignore = "needs the virtual phone: `just android-e2e`"]
+fn t_and_029_a_restriction_in_the_background_is_read_from_the_phone() {
+    set_up();
+    VIRTUAL.shell("logcat -c");
+    told("off [] ");
+    let restrict = |to: &str| {
+        VIRTUAL.shell(&format!("cmd appops set {APP} RUN_ANY_IN_BACKGROUND {to}"));
+    };
+    restrict("ignore");
+    told("off [\"battery\"]");
+    restrict("allow");
+    told("off [] ");
+}
+
 /// Where the countdown is drawn over the app in front: left, top, right and bottom.
 fn countdown() -> Option<[i32; 4]> {
     let windows = VIRTUAL.shell("dumpsys window windows");

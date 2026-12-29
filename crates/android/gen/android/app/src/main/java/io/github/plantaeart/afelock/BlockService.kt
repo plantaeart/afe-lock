@@ -1,12 +1,21 @@
 package io.github.plantaeart.afelock
 
 import android.accessibilityservice.AccessibilityService
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.view.Gravity
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import org.json.JSONObject
+
+/** Told once the phone has restarted, unless the phone keeps afe-lock from starting. */
+class BootReceiver : BroadcastReceiver() {
+  override fun onReceive(context: Context, intent: Intent) {
+    if (intent.action == Intent.ACTION_BOOT_COMPLETED) Watch.booted(context)
+  }
+}
 
 /** Android starts it with the phone while the permission is on. */
 class BlockService : AccessibilityService() {
@@ -15,6 +24,8 @@ class BlockService : AccessibilityService() {
   override fun onServiceConnected() {
     Watch.service = this
     Watch.start(this)
+    // The list may be on screen: it says the service runs now.
+    Watch.permissions()
   }
 
   // A window changed: look now rather than at the next second.

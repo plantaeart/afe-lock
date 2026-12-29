@@ -211,8 +211,6 @@ pub enum Action {
     RemoveKey(Method),
     /// Asks the phone for a permission.
     Allow(Permission),
-    /// The user says this one is done: the phone cannot tell.
-    Checked(Permission),
     /// Closes the block screen, with `leave` also afe-lock itself.
     CloseBlock {
         leave: bool,

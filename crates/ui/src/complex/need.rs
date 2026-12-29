@@ -14,7 +14,7 @@ type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NeedState {
     Off,
-    /// The phone cannot tell: the user says.
+    /// The phone cannot tell yet.
     ToCheck,
     On,
 }
@@ -80,7 +80,7 @@ impl RenderOnce for ComplexNeed {
         // Not told by colour alone: the words say it too.
         let about = match self.state {
             NeedState::Off => Some("Off"),
-            NeedState::ToCheck => Some("Check by hand"),
+            NeedState::ToCheck => Some("Not checked yet"),
             NeedState::On => None,
         };
         let id = ElementId::from(("need", index));

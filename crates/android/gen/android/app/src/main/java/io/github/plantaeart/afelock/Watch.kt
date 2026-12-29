@@ -1,7 +1,9 @@
 package io.github.plantaeart.afelock
 
 import android.accessibilityservice.AccessibilityService
+import android.app.ActivityManager
 import android.app.KeyguardManager
+import android.app.usage.UsageStatsManager
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -146,12 +148,33 @@ object Watch {
     }, 600)
   }
 
-  /** What the user has said is done, where Android cannot tell. */
-  private fun said() = app.getSharedPreferences("needs", Context.MODE_PRIVATE)
+  private fun kept(context: Context) =
+    context.getSharedPreferences("needs", Context.MODE_PRIVATE)
 
-  fun checked(name: String) {
-    said().edit().putBoolean(name, true).apply()
-    permissions()
+  private fun boots(context: Context) =
+    Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)
+
+  /** The phone started afe-lock with it: the brand's own switch, which nothing reads, allows it. */
+  fun booted(context: Context) {
+    // Since Android 15, opening a force-stopped app sends it this message then: no proof.
+    if (Build.VERSION.SDK_INT >= 35) {
+      val starts = context.getSystemService(ActivityManager::class.java)
+        .getHistoricalProcessStartReasons(1)
+      if (starts.firstOrNull()?.wasForceStopped() == true) return
+    }
+    kept(context).edit().putInt("booted", boots(context)).apply()
+  }
+
+  /** Whether the phone restarts, or has put afe-lock to sleep, without it: null if not known yet. */
+  private fun startsByItself(): Boolean? {
+    val asleep = Build.VERSION.SDK_INT >= 30 &&
+      app.getSystemService(UsageStatsManager::class.java).appStandbyBucket >=
+      UsageStatsManager.STANDBY_BUCKET_RESTRICTED
+    if (asleep) return false
+    if (kept(app).getInt("booted", -1) == boots(app)) return true
+    val installed = app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime
+    val started = System.currentTimeMillis() - SystemClock.elapsedRealtime()
+    return if (installed < started) false else null
   }
 
   /** The permissions not given or not known, told to the screens. */
@@ -161,17 +184,27 @@ object Watch {
     val on = Settings.Secure.getString(
       app.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
     ).orEmpty()
-    if (on.split(':').none { ComponentName.unflattenFromString(it)?.flattenToString() == own }) {
-      missing.put("accessibility")
-    }
+    val enabled = on.split(':')
+      .any { ComponentName.unflattenFromString(it)?.flattenToString() == own }
+    // Turned on is not enough: Android leaves a crashed service turned on.
+    if (!enabled || service == null) missing.put("accessibility")
     val power = app.getSystemService(PowerManager::class.java)
-    if (!power.isIgnoringBatteryOptimizations(app.packageName)) missing.put("battery")
-    // OnePlus and Samsung have a switch of their own that no app can read.
+    val restricted = Build.VERSION.SDK_INT >= 28 &&
+      app.getSystemService(ActivityManager::class.java).isBackgroundRestricted
+    if (!power.isIgnoringBatteryOptimizations(app.packageName) || restricted) {
+      missing.put("battery")
+    }
+    // OnePlus and Samsung have a switch of their own.
     val unsure = JSONArray()
     val brand = Build.MANUFACTURER.lowercase()
-    if (brand in setOf("oneplus", "samsung") && !said().getBoolean("startup", false)) {
-      unsure.put("startup")
+    if (brand in setOf("oneplus", "samsung")) {
+      when (startsByItself()) {
+        false -> missing.put("startup")
+        null -> unsure.put("startup")
+        true -> {}
+      }
     }
+    Log.i("afe-lock", "phone: off $missing to check $unsure")
     Core.call(
       JSONObject().put("op", "missing").put("permissions", missing).put("unsure", unsure)
         .put("brand", brand).put("android", Build.VERSION.SDK_INT).toString()

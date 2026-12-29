@@ -130,11 +130,26 @@ fn t_and_021_home_says_blocking_is_off_and_leads_to_the_list() {
 }
 
 #[test]
-fn t_and_025_what_cannot_be_read_is_to_check_until_the_user_says_it_is_done() {
+fn t_and_025_what_cannot_be_read_is_judged_by_the_last_restart() {
     let mut ui = Ui::with(Brand::Samsung, &[], &[Permission::Startup]);
+    ui.go(Section::Settings);
+    ui.click("what-is-needed");
     assert!(ui.shows("need-2-check"));
-    ui.click("i-did-it");
-    assert!(ui.shows("need-2-on"));
+    assert!(ui.shows("restart-to-check"));
+    assert!(!ui.shows("i-did-it"), "only the phone says it");
+
+    let mut ui = Ui::with(Brand::Samsung, &[Permission::Startup], &[]);
+    assert!(ui.shows("need-2-off"));
+    assert!(ui.shows("restarted-without"));
+}
+
+#[test]
+fn t_and_028_an_item_only_to_check_does_not_open_the_list_by_itself() {
+    let mut ui = Ui::with(Brand::OnePlus, &[], &[Permission::Startup]);
+    assert!(!ui.shows("need-0"));
+    ui.go(Section::Settings);
+    ui.click("what-is-needed");
+    assert!(ui.shows("need-2-check"));
 }
 
 #[test]

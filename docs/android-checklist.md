@@ -38,7 +38,8 @@ nix develop --command just phone-shots   # every screen on made-up data, dark an
 
 | Check | Expected | OnePlus 13 Pro | Galaxy S22 |
 | --- | --- | --- | --- |
-| First start | one list: accessibility, no battery limit, and auto launch (OnePlus) or never sleeping (Samsung), each red, green or "check by hand"; its steps match the phone's menus | | |
+| First start | one list: accessibility, no battery limit, and "Starts by itself" (OnePlus, Samsung), each green, red or "not checked yet"; its steps match the phone's menus | | |
+| Restart the phone, open afe-lock, then Settings, "What afe-lock needs" | "Starts by itself" is green; with auto launch (OnePlus) or never sleeping (Samsung) off before the restart, note whether it is red | | |
 | Look | the header is below the status bar, light and dark follow the phone, lists scroll smoothly | | |
 | App picker | the apps of the launcher with their names and icons | | |
 | Group and profile | made by touch with the keyboard, still there after closing the app | | |

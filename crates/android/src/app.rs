@@ -394,11 +394,6 @@ impl Backend for Pocket {
                 let payload = json!({ "permission": name.map(|p| p.1) });
                 native(&self.app, "allow", payload, |_| Value::Null);
             }
-            Action::Checked(permission) => {
-                let name = PERMISSIONS.iter().find(|p| p.0 == permission);
-                let payload = json!({ "permission": name.map(|p| p.1) });
-                native(&self.app, "checked", payload, |_| Value::Null);
-            }
             Action::CloseBlock { leave } => {
                 locked(&SCREEN).blocked = None;
                 if leave {

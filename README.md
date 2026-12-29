@@ -8,7 +8,7 @@ Block distracting apps for a chosen period, on Linux, Windows and Android. Simpl
 
 ## Planned
 
-- Profiles of apps, with weekly schedules, "lock now" and daily time limits.
+- Profiles of apps: locked on a weekly schedule or once a daily time is used up, with "lock now".
 - Unlock by waiting for the end, after a delay, or with a printed code. Unlock everything until the next period, or only for a few minutes.
 - Desktop and phone paired by scanning a QR code, then synced directly and encrypted.
 - Two strengths: Medium (survives a reboot) and Hard (also resists stop and uninstall).

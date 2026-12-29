@@ -82,14 +82,6 @@ class LockPlugin(private val first: Activity) : Plugin(first) {
     invoke.resolve()
   }
 
-  /** The user says a switch Android cannot read is on. */
-  @Command
-  fun checked(invoke: Invoke) {
-    val name = invoke.parseArgs(Told::class.java).permission
-    activity.runOnUiThread { name?.let(Watch::checked) }
-    invoke.resolve()
-  }
-
   /** The system bars take the screens' colour, and icons that show on it. */
   @Command
   fun bars(invoke: Invoke) {

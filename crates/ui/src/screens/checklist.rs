@@ -42,11 +42,13 @@ pub fn steps(brand: Brand, permission: Permission, android: u32) -> (Vec<&'stati
             "Open Apps, then App management",
             "Tap afe-lock, then Battery usage",
             "Turn on Allow auto launch",
+            "Restart your phone",
         ],
         (Brand::Samsung, Permission::Startup) => vec![
             "Open Battery, then Background usage limits",
             "Tap Never sleeping apps",
             "Add afe-lock",
+            "Restart your phone",
         ],
         // No other brand is asked for it.
         (Brand::Other, Permission::Startup) => Vec::new(),
@@ -68,13 +70,28 @@ fn words(brand: Brand, permission: Permission) -> (&'static str, &'static str) {
         ),
         Permission::Battery => ("No battery limit", "So your phone does not stop afe-lock."),
         Permission::Startup => (
+            "Starts by itself",
             if brand == Brand::Samsung {
-                "Never sleeping"
+                "So locks come back after a restart. Keep afe-lock among Never sleeping apps."
             } else {
-                "Auto launch"
+                "So locks come back after a restart. Keep Allow auto launch on."
             },
-            "So it comes back when your phone has closed it.",
         ),
+    }
+}
+
+/// What the restart says of an item no app can read, and its name for the tests.
+fn restart_note(state: NeedState) -> Option<(&'static str, &'static str)> {
+    match state {
+        NeedState::ToCheck => Some((
+            "restart-to-check",
+            "Restart your phone once: afe-lock then sees whether it comes back by itself.",
+        )),
+        NeedState::Off => Some((
+            "restarted-without",
+            "Your phone did not let afe-lock start. Turn the setting on, then restart again.",
+        )),
+        NeedState::On => None,
     }
 }
 
@@ -98,10 +115,9 @@ impl<B: Backend> Screens<B> {
         }
     }
 
-    /// Whether the list covers the sections: asked for, or at first use with something left.
+    /// Whether the list covers the sections: asked for, or at first use with something off.
     pub(super) fn checklist_shown(&self) -> bool {
-        let left = !self.model.missing.is_empty() || !self.model.unsure.is_empty();
-        self.model.phone && (self.checklist || (!self.later && left))
+        self.model.phone && (self.checklist || (!self.later && !self.model.missing.is_empty()))
     }
 
     pub(super) fn close_checklist(&mut self, cx: &mut Context<Self>) {
@@ -137,16 +153,14 @@ impl<B: Backend> Screens<B> {
                     .primary()
                     .wide()
                     .on_click(self.on(Action::Allow(permission), cx));
-                let done = (state == NeedState::ToCheck).then(|| {
-                    BaseButton::new("i-did-it", "I have done it")
-                        .secondary()
-                        .wide()
-                        .on_click(self.on(Action::Checked(permission), cx))
-                });
-                let mut row = row.child(note(why, cx)).child(settings);
-                if let Some(done) = done {
-                    row = row.child(done);
+                let mut row = row.child(note(why, cx));
+                if permission == Permission::Startup
+                    && let Some((name, words)) = restart_note(state)
+                {
+                    let words = div().debug_selector(|| name.into()).child(note(words, cx));
+                    row = row.child(words);
                 }
+                let row = row.child(settings);
                 if told {
                     row.child(self.need_steps(permission, cx))
                 } else {
