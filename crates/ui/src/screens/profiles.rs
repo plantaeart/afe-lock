@@ -15,7 +15,7 @@ use gpui_kit::{
 
 use super::editor::Stepper;
 use super::model::said;
-use super::{Action, Backend, INTERVALS, Page, Question, Screens, Then};
+use super::{Action, AppItem, Backend, INTERVALS, Page, Question, Screens, Then};
 use crate::base::{
     BaseButton, BaseInput, BaseSegmented, BaseSwitch, BaseTile, TextState, app_icon, appear,
     focus_all, hex, icon, icon_tile, note, subheading, text_state, tokens,
@@ -767,7 +767,7 @@ impl<B: Backend> Screens<B> {
             }
             if advanced {
                 let apps = self.model.apps.iter().filter_map(|item| {
-                    let held = |a: &&App| a.platform == self.platform() && a.id == item.id;
+                    let held = |a: &&App| item.is(a);
                     Some((item, group.apps.iter().find(held)?))
                 });
                 let lines: Vec<_> = apps
@@ -778,7 +778,7 @@ impl<B: Backend> Screens<B> {
                             .items_center()
                             .gap_2()
                             .child(app_icon(item.icon.as_deref(), 24.))
-                            .child(item.name.clone());
+                            .child(item.label());
                         let choice = self.daily_choice(
                             format!("app-time-{index}-{nth}"),
                             (group.id.clone(), Some(app.clone())),
@@ -1113,8 +1113,8 @@ impl<B: Backend> Screens<B> {
                 continue;
             };
             let app_name = |app: &App| {
-                let item = self.model.apps.iter().find(|a| a.id == app.id);
-                item.map_or_else(|| app.id.clone(), |a| a.name.clone())
+                let item = self.model.apps.iter().find(|a| a.is(app));
+                item.map_or_else(|| app.id.clone(), AppItem::label)
             };
             groups.push(
                 div()

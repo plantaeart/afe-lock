@@ -6,6 +6,8 @@ status: approved
 summary: Paired devices share profiles, groups, time used and locks, and never loosen a lock by doing so.
 refs:
   - docs/plan.md
+  - crates/core/src/share.rs
+  - crates/desktop/src/peers.rs
 related:
   - S-SYNC-001
   - S-CORE-004

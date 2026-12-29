@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use afe_lock_core::{EVERY_DAY, Group, Id, Method, Profile, Session, Target, Until};
+use afe_lock_core::{App, EVERY_DAY, Group, Id, Method, Platform, Profile, Session, Target, Until};
 use chrono::{Datelike as _, Local};
 
 use crate::complex::{AppFace, AppView};
@@ -12,10 +12,34 @@ use crate::design::Look;
 /// An app that can be put in a group.
 #[derive(Clone, Debug)]
 pub struct AppItem {
+    pub platform: Platform,
     pub id: String,
     pub name: String,
     pub open: bool,
     pub icon: Option<PathBuf>,
+    /// The paired device that has it; `None` for this one.
+    pub device: Option<String>,
+}
+
+impl AppItem {
+    pub fn is(&self, app: &App) -> bool {
+        self.platform == app.platform && self.id == app.id
+    }
+
+    /// Its name, with its device's when it is another.
+    pub fn label(&self) -> String {
+        match &self.device {
+            Some(device) => format!("{} · {device}", self.name),
+            None => self.name.clone(),
+        }
+    }
+}
+
+/// A paired device.
+#[derive(Clone, Debug)]
+pub struct Paired {
+    pub id: String,
+    pub name: String,
 }
 
 /// How a running lock can be left.
@@ -153,6 +177,9 @@ pub struct Model {
     /// The objects registered on a phone.
     pub keys: BTreeSet<Method>,
     pub apps: Vec<AppItem>,
+    pub devices: Vec<Paired>,
+    /// The pairing code on show, as its QR holds it.
+    pub code: Option<String>,
     pub groups: Vec<Group>,
     pub profiles: Vec<Profile>,
     pub locks: Vec<Lock>,
@@ -209,6 +236,12 @@ pub enum Action {
         target: Option<Target>,
     },
     RemoveKey(Method),
+    /// Shows a code for a phone to pair with, or takes it away.
+    Pair,
+    CancelPair,
+    /// Reads a computer's code with the phone's camera and pairs with it.
+    ScanCode,
+    Unpair(String),
     /// Asks the phone for a permission.
     Allow(Permission),
     /// Closes the block screen, with `leave` also afe-lock itself.

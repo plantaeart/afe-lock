@@ -61,17 +61,9 @@ impl Node {
         thread::Builder::new()
             .name("afe-lock-net".into())
             .spawn(move || {
-                runtime.block_on(async {
-                    tokio::select! {
-                        // Dropped with the node: that is the sign to stop.
-                        _ = stopped => {}
-                        result = run(host, reach) => {
-                            if let Err(error) = result {
-                                eprintln!("paired devices cannot be reached: {error}");
-                            }
-                        }
-                    }
-                });
+                if let Err(error) = runtime.block_on(run(host, reach, stopped)) {
+                    eprintln!("paired devices cannot be reached: {error}");
+                }
             })?;
         Ok(Node { _stop: stop })
     }
@@ -90,11 +82,20 @@ fn key<H: Host>(host: &H) -> Option<SecretKey> {
     })
 }
 
-async fn run<H: Host>(host: Arc<H>, reach: Reach) -> Result<(), String> {
+/// `stopped` ends when the node is dropped.
+async fn run<H: Host>(
+    host: Arc<H>,
+    reach: Reach,
+    mut stopped: oneshot::Receiver<()>,
+) -> Result<(), String> {
     let secret = loop {
         match key(&*host) {
             Some(secret) => break secret,
-            None => sleep(LOOK).await,
+            // No service yet.
+            None => tokio::select! {
+                _ = &mut stopped => return Ok(()),
+                () = sleep(LOOK) => {}
+            },
         }
     };
     let builder = match reach {
@@ -108,9 +109,12 @@ async fn run<H: Host>(host: Arc<H>, reach: Reach) -> Result<(), String> {
         .await
         .map_err(|error| error.to_string())?;
     tokio::select! {
+        _ = stopped => {}
         () = listen(&endpoint, &host) => {}
         () = call(&endpoint, &host) => {}
     }
+    // Said to the others, so that they do not wait for this one.
+    let _ = timeout(LOOK, endpoint.close()).await;
     Ok(())
 }
 

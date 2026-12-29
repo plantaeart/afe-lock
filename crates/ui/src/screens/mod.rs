@@ -379,9 +379,9 @@ impl<B: Backend> Screens<B> {
         self.model
             .apps
             .iter()
-            .filter(|a| held.iter().any(|g| g.apps.iter().any(|x| x.id == a.id)))
+            .filter(|a| held.iter().any(|g| g.apps.iter().any(|x| a.is(x))))
             .map(|a| AppFace {
-                name: a.name.clone().into(),
+                name: a.label().into(),
                 icon: a.icon.clone(),
             })
             .collect()

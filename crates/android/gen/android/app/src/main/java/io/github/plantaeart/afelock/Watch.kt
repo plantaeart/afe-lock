@@ -249,7 +249,8 @@ object Watch {
       .forEach { protected.add(it.packageName) }
 
     Core.call(
-      JSONObject().put("op", "apps").put("dir", File(app.filesDir, "data").path)
+      JSONObject().put("op", "apps").put("name", Build.MODEL)
+        .put("dir", File(app.filesDir, "data").path)
         .put("apps", apps).put("protected", JSONArray(protected)).put("clock", clock())
         .toString()
     )

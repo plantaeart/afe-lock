@@ -6,6 +6,9 @@ status: approved
 summary: A phone scans a QR code shown by a computer; the two then know each other by key, with no account.
 refs:
   - docs/plan.md
+  - crates/desktop/src/peers.rs
+  - crates/desktop/src/net.rs
+  - crates/ui/src/base/qr.rs
 related:
   - S-SYNC-002
   - S-DESK-003

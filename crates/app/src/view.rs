@@ -7,7 +7,9 @@ use afe_lock_core::*;
 use afe_lock_desktop::{SeenProfile, SeenSession, State};
 use afe_lock_ui::complex::{AppFace, AppView};
 use afe_lock_ui::design::{Look, Mode as Shade, PALETTES};
-use afe_lock_ui::screens::{AppItem, Brand, Daily, Lock, Model, Next, Running, Unlocked, Way};
+use afe_lock_ui::screens::{
+    AppItem, Brand, Daily, Lock, Model, Next, Paired, Running, Unlocked, Way,
+};
 use chrono::{DateTime, Local, TimeDelta, Timelike};
 
 /// Seconds an emergency unlock takes to come.
@@ -206,12 +208,29 @@ pub fn view(state: State) -> Model {
         .apps
         .into_iter()
         .map(|a| AppItem {
+            platform,
             id: a.id,
             name: a.name,
             open: a.open,
             icon: a.icon,
+            device: None,
         })
         .collect();
+    // What another device of the same kind has too is listed once.
+    let mut listed: BTreeSet<(Platform, String)> =
+        apps.iter().map(|a| (a.platform, a.id.clone())).collect();
+    apps.extend(state.others.into_iter().filter_map(|o| {
+        listed
+            .insert((o.platform, o.id.clone()))
+            .then_some(AppItem {
+                platform: o.platform,
+                id: o.id,
+                name: o.name,
+                open: false,
+                icon: None,
+                device: Some(o.device),
+            })
+    }));
     apps.sort_by_cached_key(|a| a.name.to_lowercase());
 
     let mut locks = Vec::new();
@@ -255,9 +274,9 @@ pub fn view(state: State) -> Model {
             name: profile.name.clone(),
             apps: apps
                 .iter()
-                .filter(|a| held.iter().any(|g| g.apps.iter().any(|x| x.id == a.id)))
+                .filter(|a| held.iter().any(|g| g.apps.iter().any(|x| a.is(x))))
                 .map(|a| AppFace {
-                    name: a.name.clone().into(),
+                    name: a.label().into(),
                     icon: a.icon.clone(),
                 })
                 .collect(),
@@ -279,6 +298,15 @@ pub fn view(state: State) -> Model {
         missing: Vec::new(),
         blocked: None,
         keys,
+        devices: state
+            .devices
+            .into_iter()
+            .map(|d| Paired {
+                id: d.id,
+                name: d.name,
+            })
+            .collect(),
+        code: state.code,
         daily: state
             .daily
             .into_iter()

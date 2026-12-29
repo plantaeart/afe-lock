@@ -16,6 +16,7 @@ chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
 gpui-kit = "=0.8.0"
 # The formats icon themes hold, resized here to the size they are shown.
 image = { version = "0.25", default-features = false, features = ["png"] }
+qrcode = { version = "0.14", default-features = false }
 
 # The phone gets its platform from tauri-plugin-gpui.
 [target.'cfg(not(target_os = "android"))'.dependencies]

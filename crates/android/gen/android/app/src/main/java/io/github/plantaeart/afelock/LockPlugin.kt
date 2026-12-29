@@ -33,6 +33,7 @@ class Told {
   var content: String? = null
   var text: String? = null
   var nfc: Boolean = false
+  var prompt: String? = null
   var color: Int = 0
   var dark: Boolean = false
 }
@@ -168,7 +169,7 @@ class LockPlugin(private val first: Activity) : Plugin(first) {
 
   private fun scan(invoke: Invoke) {
     val options = ScanOptions()
-      .setPrompt("Scan the barcode")
+      .setPrompt(invoke.parseArgs(Told::class.java).prompt ?: "Scan the barcode")
       .setBeepEnabled(false)
       .setOrientationLocked(false)
     startActivityForResult(invoke, ScanContract().createIntent(activity, options), "scanned")

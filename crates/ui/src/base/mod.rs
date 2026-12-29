@@ -7,6 +7,7 @@ mod icon;
 mod motion;
 mod overlay;
 mod progress;
+mod qr;
 mod theme;
 mod tile;
 mod toggle;
@@ -18,6 +19,7 @@ pub use icon::{BaseAppIcon, app_icon, icon_picture, icon_pixels};
 pub use motion::{BaseLift, appear};
 pub use overlay::{BaseDialog, BaseToast, BaseTooltip};
 pub use progress::BaseProgressRing;
+pub use qr::BaseQr;
 pub use theme::{
     Paint, Paints, Tokens, apply, heading, hex, hue, icon, icon_tile, note, subheading, tokens,
 };

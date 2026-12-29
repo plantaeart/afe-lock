@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use afe_lock_core::{Mode, Session};
+use afe_lock_core::{App, Devices, Mode, Platform, Session};
 use afe_lock_ui::base;
 use afe_lock_ui::design::{Look, PALETTES};
 use afe_lock_ui::screens::fake::{Fake, Scenario};
@@ -779,6 +779,76 @@ fn test_t_gui_081_a_phones_screens_ask_nothing_while_left() {
     ui.cx.update(|window, _| window.activate_window());
     ui.wait(11);
     assert!(ui.shows("some-0"));
+}
+
+#[test]
+fn test_t_gui_082_settings_pairs_and_removes_devices() {
+    let mut ui = Ui::open(Section::Settings);
+    assert!(!ui.shows("pairing-code"));
+    ui.click("pair-phone");
+    assert!(ui.shows("pairing-code"));
+    ui.click("cancel-pair");
+    assert!(!ui.shows("pairing-code"));
+
+    let mut ui = Ui::with(Fake::new(Scenario::Free, Look::default()).paired());
+    ui.go(Section::Settings);
+    ui.click("unpair-0");
+    assert_eq!(ui.model().devices.len(), 1, "asked first");
+    ui.click("question-1");
+    assert!(ui.model().devices.is_empty());
+
+    let mut ui = Ui::phone();
+    ui.go(Section::Settings);
+    ui.click("pair-computer");
+    assert_eq!(ui.model().devices.len(), 1);
+    assert!(ui.shows("unpair-0"));
+}
+
+#[test]
+fn test_t_gui_083_a_group_can_hold_the_apps_of_a_paired_phone() {
+    let mut ui = Ui::with(Fake::new(Scenario::Free, Look::default()).paired());
+    ui.go(Section::Groups);
+    let before = ui.model().groups[0].apps.clone();
+    ui.click("edit-group-0");
+    ui.click("step-1");
+    // After the computer's own 8 apps: the phone's, by name.
+    ui.click("group-apps-8");
+    ui.click("save");
+    let apps = ui.model().groups[0].apps.clone();
+    let theirs = App {
+        platform: Platform::Phone,
+        id: "calc".into(),
+    };
+    assert!(apps.contains(&theirs) && apps.is_superset(&before));
+}
+
+#[test]
+fn test_t_gui_084_a_focus_says_which_devices_it_blocks() {
+    let to_the_rules = |ui: &mut Ui| {
+        ui.go(Section::Focus);
+        ui.click("new-focus");
+        ui.click("next");
+        ui.click("focus-groups-0");
+        ui.click("next");
+        ui.click("next");
+    };
+    let mut ui = Ui::open(Section::Focus);
+    to_the_rules(&mut ui);
+    assert!(!ui.shows("focus-where-0"), "nothing is paired");
+
+    let paired = || Ui::with(Fake::new(Scenario::Free, Look::default()).paired());
+    let made = |ui: &mut Ui| {
+        ui.click("next");
+        ui.click("create");
+        ui.model().saved.last().unwrap().devices
+    };
+    let mut ui = paired();
+    to_the_rules(&mut ui);
+    assert_eq!(made(&mut ui), Devices::Both, "both at first");
+    let mut ui = paired();
+    to_the_rules(&mut ui);
+    ui.click("focus-where-1");
+    assert_eq!(made(&mut ui), Devices::Other);
 }
 
 #[test]

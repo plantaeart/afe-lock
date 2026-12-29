@@ -3,15 +3,15 @@
 
 use std::borrow::Cow;
 use std::fs;
-use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use afe_lock_app::backend::Remote;
 use afe_lock_app::view::free_words;
 use afe_lock_core::{Method, Target, Tick};
-use afe_lock_desktop::{Answer, Entry, Link, Request, Response, Service};
+use afe_lock_desktop::{Answer, Entry, Host, Link, Node, Reach, Request, Response, Service};
 use afe_lock_ui::base;
 use afe_lock_ui::design::Look;
 use afe_lock_ui::screens::fake::{Fake, PAGES, Scenario};
@@ -33,6 +33,29 @@ use crate::{Phone, Read, Seen, Trouble, look, take_key};
 
 /// The service of this process: the accessibility service and the screens share it.
 static SERVICE: Mutex<Option<Service<Phone>>> = Mutex::new(None);
+/// Reaches the paired devices, while the screen is on: asleep, it costs nothing.
+static NODE: Mutex<Option<Node>> = Mutex::new(None);
+
+struct Here;
+
+impl Host for Here {
+    type S = Phone;
+
+    fn with<R>(&self, f: impl FnOnce(&mut Service<Phone>) -> R) -> Option<R> {
+        locked(&SERVICE).as_mut().map(f)
+    }
+}
+
+fn reach(screen_on: bool) {
+    let mut node = locked(&NODE);
+    if !screen_on {
+        *node = None;
+    } else if node.is_none() {
+        *node = Node::start(Arc::new(Here), Reach::Internet)
+            .inspect_err(|error| log::error!("paired devices cannot be reached: {error}"))
+            .ok();
+    }
+}
 /// What the screens show that only the phone knows.
 static SCREEN: Mutex<OnScreen> = Mutex::new(OnScreen {
     missing: Vec::new(),
@@ -91,6 +114,8 @@ struct Installed {
 enum Call {
     /// At start, and when apps or default apps change.
     Apps {
+        /// The phone's model, by which paired devices know it.
+        name: String,
         dir: PathBuf,
         apps: Vec<Installed>,
         protected: Vec<String>,
@@ -135,6 +160,7 @@ fn named(names: &[String]) -> Vec<Permission> {
 fn answer(call: Call) -> Value {
     match call {
         Call::Apps {
+            name,
             dir,
             apps,
             protected,
@@ -157,13 +183,19 @@ fn answer(call: Call) -> Value {
                     if let Err(error) = fs::create_dir_all(&dir) {
                         log::error!("no data folder: {error}");
                     }
-                    let phone = Phone::new(apps, protected);
-                    *service = Some(Service::open(&dir, phone, clock.tick()));
+                    let mut phone = Phone::new(apps, protected);
+                    phone.model = name;
+                    let mut opened = Service::open(&dir, phone, clock.tick());
+                    if cfg!(debug_assertions) {
+                        join_from_file(&dir, &mut opened);
+                    }
+                    *service = Some(opened);
                 }
             }
             Value::Null
         }
         Call::Look { seen, clock } => {
+            reach(!seen.screen_off);
             let mut service = locked(&SERVICE);
             let Some(service) = service.as_mut() else {
                 return Value::Null;
@@ -211,6 +243,34 @@ fn answer(call: Call) -> Value {
             Value::Null
         }
     }
+}
+
+/// A debug build pairs with the code a test has left in the app's private folder, as the
+/// virtual phone's camera cannot scan one. Only the app and adb can write there.
+fn join_from_file(dir: &Path, service: &mut Service<Phone>) {
+    let file = dir.join("join");
+    if let Ok(code) = fs::read_to_string(&file) {
+        let _ = fs::remove_file(file);
+        if let Err(refusal) = service.handle(Request::Join(code.trim().to_owned())) {
+            log::error!("join: {refusal}");
+        }
+    }
+}
+
+/// The code Kotlin has scanned on a computer's screen, and what came of it to tell.
+fn join(answer: Value) -> Value {
+    let text = if let Some(code) = answer.get("code").and_then(Value::as_str) {
+        match Inside.call(&Request::Join(code.to_owned())) {
+            Some(Ok(Response::Done(text))) => text.unwrap_or_default(),
+            Some(Err(refusal)) => said(refusal),
+            _ => return Value::Null,
+        }
+    } else if answer.get("trouble").is_some() {
+        "Allow the camera to scan the code".into()
+    } else {
+        return Value::Null;
+    };
+    json!({ "text": text })
 }
 
 /// A screen of [`PAGES`] on made-up data, or one of the two only a phone has.
@@ -403,6 +463,10 @@ impl Backend for Pocket {
                 native(&self.app, "save", payload, |answer| answer);
             }
             Action::Import(_) => native(&self.app, "open", Value::Null, import),
+            Action::ScanCode => {
+                let payload = json!({ "nfc": false, "prompt": "Scan the code on your computer" });
+                native(&self.app, "read", payload, join);
+            }
             Action::ReadKey { method, target } => {
                 let payload = json!({ "nfc": method == Method::Nfc });
                 native(&self.app, "read", payload, move |answer| {

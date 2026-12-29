@@ -248,26 +248,30 @@ impl<B: Backend> Screens<B> {
         };
         let group = &form.group;
         let search = Self::typed(&self.fields.search, cx).to_lowercase();
-        let chosen = |id: &str| group.apps.iter().any(|a| a.id == id);
-        // Open apps first, then by name.
+        // This device's apps first, open ones at the top, then by name.
         let mut apps: Vec<_> = self
             .model
             .apps
             .iter()
-            .filter(|a| a.name.to_lowercase().contains(&search))
+            .filter(|a| a.label().to_lowercase().contains(&search))
             .collect();
-        apps.sort_by_cached_key(|a| (!a.open, a.name.to_lowercase()));
-        let ids: Vec<String> = apps.iter().map(|a| a.id.clone()).collect();
+        apps.sort_by_cached_key(|a| (a.device.clone(), !a.open, a.name.to_lowercase()));
+        let keys: Vec<App> = apps
+            .iter()
+            .map(|a| App {
+                platform: a.platform,
+                id: a.id.clone(),
+            })
+            .collect();
         let held = self.model.held.contains(&group.id);
         let picks = apps.iter().map(|a| PickApp {
-            name: a.name.clone().into(),
+            name: a.label().into(),
             icon: a.icon.clone(),
             open: a.open,
-            on: chosen(&a.id),
+            on: group.apps.iter().any(|x| a.is(x)),
             // A lock keeps what the group already holds.
-            fixed: held && form.before.apps.iter().any(|x| x.id == a.id),
+            fixed: held && form.before.apps.iter().any(|x| a.is(x)),
         });
-        let platform = self.platform();
         let picker = ComplexAppPicker::new("group-apps", picks)
             .view(self.model.view)
             .phone(self.model.phone)
@@ -277,16 +281,12 @@ impl<B: Backend> Screens<B> {
                 this.run(Action::SetView(*view), window, cx);
             }))
             .on_pick(cx.listener(move |this, index: &usize, _, cx| {
-                let (Some(form), Some(id)) = (&mut this.group, ids.get(*index)) else {
+                let (Some(form), Some(app)) = (&mut this.group, keys.get(*index)) else {
                     return;
                 };
-                let app = App {
-                    platform,
-                    id: id.clone(),
-                };
                 this.error = None;
-                if !form.group.apps.remove(&app) {
-                    form.group.apps.insert(app);
+                if !form.group.apps.remove(app) {
+                    form.group.apps.insert(app.clone());
                 }
                 cx.notify();
             }));
@@ -308,9 +308,9 @@ impl<B: Backend> Screens<B> {
             .model
             .apps
             .iter()
-            .filter(|a| group.apps.iter().any(|x| x.id == a.id))
+            .filter(|a| group.apps.iter().any(|x| a.is(x)))
             .map(|a| AppFace {
-                name: a.name.clone().into(),
+                name: a.label().into(),
                 icon: a.icon.clone(),
             })
             .collect();

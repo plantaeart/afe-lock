@@ -183,9 +183,9 @@
 | `T-GUI-079` | `crates/app/tests/gui/main.rs` | `S-UI-004` |
 | `T-GUI-080` | `crates/ui/tests/screens.rs` | `S-UI-004` |
 | `T-GUI-081` | `crates/ui/tests/screens.rs` | `S-AND-003` |
-| `T-GUI-082` | (planned) | `S-SYNC-001` |
-| `T-GUI-083` | (planned) | `S-SYNC-002` |
-| `T-GUI-084` | (planned) | `S-SYNC-002` |
+| `T-GUI-082` | `crates/ui/tests/screens.rs` | `S-SYNC-001` |
+| `T-GUI-083` | `crates/ui/tests/screens.rs` | `S-SYNC-002` |
+| `T-GUI-084` | `crates/ui/tests/screens.rs` | `S-SYNC-002` |
 | `T-AND-001` | (planned) | `S-AND-001` |
 | `T-AND-002` | (planned) | `S-AND-001` |
 | `T-AND-003` | (planned) | `S-AND-001` |

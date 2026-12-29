@@ -6,8 +6,8 @@ use afe_lock_core::Method;
 use gpui_kit::assets::IconName;
 use gpui_kit::{Context, ParentElement as _, PathPromptOptions, Styled as _, Window, div};
 
-use super::{Action, Backend, Page, Screens, dark_window};
-use crate::base::{BaseButton, BaseSegmented};
+use super::{Action, Backend, Page, Question, Screens, Then, dark_window};
+use crate::base::{BaseButton, BaseQr, BaseSegmented, note};
 use crate::complex::{ComplexPaletteSwatch, ComplexSection};
 use crate::design::{Mode, PALETTES, is_dark, palette};
 
@@ -49,6 +49,62 @@ impl<B: Backend> Screens<B> {
             }
         })
         .detach();
+    }
+
+    /// The paired devices, and how one is added.
+    fn devices_section(&self, cx: &mut Context<Self>) -> ComplexSection {
+        let rows = self
+            .model
+            .devices
+            .iter()
+            .enumerate()
+            .map(|(index, device)| {
+                let (id, name) = (device.id.clone(), device.name.clone());
+                let remove = BaseButton::new(("unpair", index), "Remove")
+                    .quiet()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.question = Some(Question {
+                            title: format!("Remove {name}?").into(),
+                            text: "It keeps what it has, and no lock is lifted.".into(),
+                            action: "Remove".into(),
+                            danger: true,
+                            then: Then::Run(Box::new(Action::Unpair(id.clone()))),
+                        });
+                        cx.notify();
+                    }));
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(device.name.clone())
+                    .child(remove)
+            });
+        let section = ComplexSection::new("Devices")
+            .child("Paired devices share profiles, groups and locks.")
+            .children(rows);
+        if self.model.phone {
+            let scan = BaseButton::new("pair-computer", "Pair with a computer")
+                .secondary()
+                .on_click(self.on(Action::ScanCode, cx));
+            section.child(div().flex().child(scan))
+        } else if let Some(code) = &self.model.code {
+            let cancel = BaseButton::new("cancel-pair", "Cancel")
+                .secondary()
+                .on_click(self.on(Action::CancelPair, cx));
+            section
+                .child(div().flex().child(BaseQr::new(code.clone())))
+                .child(note(
+                    "On your phone, open Settings and tap \"Pair with a computer\". The code works once, for 5 minutes.",
+                    cx,
+                ))
+                .child(div().flex().child(cancel))
+        } else {
+            let pair = BaseButton::new("pair-phone", "Pair a phone")
+                .secondary()
+                .on_click(self.on(Action::Pair, cx));
+            section.child(div().flex().child(pair))
+        }
     }
 
     pub(super) fn settings(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Page {
@@ -131,11 +187,13 @@ impl<B: Backend> Screens<B> {
                 .child("Put them out of reach: unlocking needs a walk to them.")
                 .children(rows)
         });
+        let devices = self.devices_section(cx);
         let body = div()
             .flex()
             .flex_col()
             .gap_6()
             .children(permissions)
+            .child(devices)
             .children(objects)
             .child(
                 ComplexSection::new("Colours")

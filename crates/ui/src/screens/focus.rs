@@ -64,6 +64,12 @@ fn kind(mode: Mode) -> String {
     }
 }
 
+const WHERE: [(Devices, &str); 3] = [
+    (Devices::This, "This device"),
+    (Devices::Other, "Other devices"),
+    (Devices::Both, "Both"),
+];
+
 fn rules(session: &Session) -> String {
     let open = match session.on_open {
         OnOpen::Close => "Open apps are closed",
@@ -95,7 +101,12 @@ impl<B: Backend> Screens<B> {
             mode: Mode::Timer { minutes: 25 },
             groups: BTreeSet::new(),
             stop: None,
-            devices: Devices::This,
+            // Every paired device, unless said otherwise.
+            devices: if self.model.devices.is_empty() {
+                Devices::This
+            } else {
+                Devices::Both
+            },
             on_open: OnOpen::Close,
         };
         self.edit_focus(session, true, 0, window, cx);
@@ -355,6 +366,17 @@ impl<B: Backend> Screens<B> {
                 }));
             parts.push(labelled("Stopping", stop));
         }
+        if !self.model.devices.is_empty() {
+            let chosen = WHERE.iter().position(|w| w.0 == form.session.devices);
+            let devices = BaseSegmented::new("focus-where", WHERE.map(|w| w.1))
+                .chosen(chosen.unwrap_or(0))
+                .on_pick(cx.listener(|this, index: &usize, _, cx| {
+                    if let Some(&(devices, _)) = WHERE.get(*index) {
+                        this.change_focus(|s| s.devices = devices, cx);
+                    }
+                }));
+            parts.push(labelled("Block on", devices));
+        }
         parts
     }
 
@@ -377,7 +399,13 @@ impl<B: Backend> Screens<B> {
             Self::app_names(self.faces(&session.groups), cx).into_any_element(),
         ];
         let time = vec![kind(session.mode).into_any_element()];
-        let rule = vec![rules(&session).into_any_element()];
+        let mut said = rules(&session);
+        if !self.model.devices.is_empty()
+            && let Some((_, name)) = WHERE.iter().find(|w| w.0 == session.devices)
+        {
+            said = format!("{said} · blocks on: {name}");
+        }
+        let rule = vec![said.into_any_element()];
         let renamed = session.name != before.name || session.icon != before.icon;
         [
             ("Name and icon", "edit-name", "changed-name", renamed, name),

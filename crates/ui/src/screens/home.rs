@@ -265,7 +265,12 @@ impl<B: Backend> Screens<B> {
             let app = daily
                 .app
                 .as_ref()
-                .and_then(|id| self.model.apps.iter().find(|a| &a.id == id));
+                // A time shown here is for an app of this kind of device.
+                .and_then(|id| {
+                    let here = self.platform();
+                    let mut apps = self.model.apps.iter();
+                    apps.find(|a| a.platform == here && &a.id == id)
+                });
             let name = app.map_or(&group.name, |app| &app.name);
             let card = ComplexStatCard::new(
                 name.clone(),

@@ -224,6 +224,13 @@ fn watch<S: System + Send + 'static>(service: Arc<Mutex<Service<S>>>) {
         });
 }
 
+/// Reaches the paired devices for as long as the node is held. Locks hold without it.
+fn share<S: System + Send + 'static>(service: &Arc<Mutex<Service<S>>>) -> Option<Node> {
+    Node::start(service.clone(), Reach::Internet)
+        .inspect_err(|error| eprintln!("paired devices cannot be reached: {error}"))
+        .ok()
+}
+
 fn fail(message: String) -> ExitCode {
     eprintln!("{message}");
     ExitCode::FAILURE
@@ -250,6 +257,7 @@ pub fn run() -> ExitCode {
     match started {
         // Kept until the end: dropping the connection gives the name up.
         Ok(Some((_connection, service))) => {
+            let _paired = share(&service);
             watch(service);
             ExitCode::SUCCESS
         }
@@ -270,6 +278,7 @@ pub fn run() -> ExitCode {
     });
     match served {
         Ok(Some(service)) => {
+            let _paired = share(&service);
             watch(service);
             ExitCode::SUCCESS
         }

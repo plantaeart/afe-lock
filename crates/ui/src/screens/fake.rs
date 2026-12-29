@@ -11,7 +11,7 @@ use gpui_kit::{Context, Window};
 
 use super::model::said;
 use super::{
-    Action, AppItem, Backend, Brand, Daily, Lock, Model, Next, Notice, Permission, Running,
+    Action, AppItem, Backend, Brand, Daily, Lock, Model, Next, Notice, Paired, Permission, Running,
     Screens, Section, Unlocked, Way,
 };
 use crate::complex::{AppFace, AppView};
@@ -186,10 +186,12 @@ fn made_up() -> Vec<AppItem> {
         ("forum", "Forum", false),
     ]
     .map(|(id, name, open)| AppItem {
+        platform: Platform::Desktop,
         id: id.into(),
         name: name.into(),
         open,
         icon: None,
+        device: None,
     })
     .to_vec()
 }
@@ -288,6 +290,34 @@ impl Fake {
         fake
     }
 
+    /// With a device paired, which has two apps of its own.
+    pub fn paired(mut self) -> Fake {
+        self.pair();
+        self
+    }
+
+    /// The other kind of device: a phone for a computer, a computer for a phone.
+    fn pair(&mut self) {
+        let (platform, name) = if self.model.phone {
+            (Platform::Desktop, "Laptop")
+        } else {
+            (Platform::Phone, "Phone")
+        };
+        self.model.devices = vec![Paired {
+            id: "other".into(),
+            name: name.into(),
+        }];
+        let theirs = [("clock", "Clock"), ("calc", "Calculator")].map(|(id, app)| AppItem {
+            platform,
+            id: id.into(),
+            name: app.into(),
+            open: false,
+            icon: None,
+            device: Some(name.into()),
+        });
+        self.model.apps.extend(theirs);
+    }
+
     /// The same on a phone that has not given these permissions.
     pub fn phone(mut self, missing: &[Permission]) -> Fake {
         self.model.phone = true;
@@ -360,9 +390,9 @@ impl Fake {
             .model
             .apps
             .iter()
-            .filter(|a| groups.iter().any(|g| g.apps.iter().any(|x| x.id == a.id)))
+            .filter(|a| groups.iter().any(|g| g.apps.iter().any(|x| a.is(x))))
             .map(|a| AppFace {
-                name: a.name.clone().into(),
+                name: a.label().into(),
                 icon: a.icon.clone(),
             })
             .collect();
@@ -629,6 +659,13 @@ impl Backend for Fake {
             Action::RemoveKey(method) => {
                 self.model.keys.remove(&method);
             }
+            Action::Pair => self.model.code = Some(CODE.into()),
+            Action::CancelPair => self.model.code = None,
+            Action::ScanCode => self.pair(),
+            Action::Unpair(id) => {
+                self.model.devices.retain(|device| device.id != id);
+                self.model.apps.retain(|app| app.device.is_none());
+            }
             Action::Allow(permission) => self.model.missing.retain(|&p| p != permission),
             Action::CloseBlock { .. } => self.model.blocked = None,
             Action::Import(_) => {
@@ -641,6 +678,15 @@ impl Backend for Fake {
         Ok(None)
     }
 }
+
+/// As long as a real pairing code, so that its picture looks like one.
+const CODE: &str = concat!(
+    "afelock1:{\"id\":\"0000000000000000000000000000000000000000000000000000000000000000\",",
+    "\"addr\":{\"id\":\"0000000000000000000000000000000000000000000000000000000000000000\",",
+    "\"addrs\":[{\"Relay\":\"https://relay.example.invalid./\"},{\"Ip\":\"192.0.2.1:50000\"},",
+    "{\"Ip\":\"198.51.100.1:50000\"},{\"Ip\":\"[2001:db8::1]:50000\"}]},",
+    "\"secret\":\"00000000000000000000000000000000\"}"
+);
 
 /// The pages worth a picture, with the height that shows all of each.
 pub const PAGES: [(&str, Scenario, f32); 27] = [
