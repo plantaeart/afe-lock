@@ -20,6 +20,7 @@ import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import app.tauri.plugin.PluginManager
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanIntentResult
 import com.journeyapps.barcodescanner.ScanOptions
@@ -34,8 +35,11 @@ class Told {
 
 /** What the screens ask of Android. */
 @TauriPlugin(permissions = [Permission(strings = [Manifest.permission.CAMERA], alias = "camera")])
-class LockPlugin(private val activity: Activity) : Plugin(activity) {
+class LockPlugin(private val first: Activity) : Plugin(first) {
   private var backup = ""
+
+  /** The screen there is now: the plugin outlives the one it was made with. */
+  private val activity: Activity get() = PluginManager.activity ?: first
 
   @Command
   fun allow(invoke: Invoke) {
