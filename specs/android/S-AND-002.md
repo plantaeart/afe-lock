@@ -29,7 +29,7 @@ A lock acts on the locked app and nothing else, and never traps the user.
 ## Rules
 
 - R1 When a blocked app comes to the front, the system shall go back, and go to the home screen only if the app is still in front a moment later.
-- R2 When the system has left a blocked app, it shall show the block screen with the app's name, when it is free, the profile's message as quoted text, one main button "Back to work", and under it an "Unlock..." button when the lock has a way out.
+- R2 When the system has left a blocked app, it shall show the block screen with "Not now.", the app's name, the profile's message as quoted text, a ring with the time it is free, one main button "Back to work", and under it "Unlock" with the app's name when the lock has a way out.
 - R3 When a lock is about to start on the app in front, the system shall show above it a lock icon, the app's name, the time left as minutes and seconds and a close button, with the same width whatever the time; touches outside it go to the app.
 - R6 When the user closes the countdown, the system shall keep it closed as S-DESK-002 R9 does.
 - R7 When the user leaves the block screen by any way, the system shall not show it again until a blocked app is opened.
@@ -47,7 +47,7 @@ A lock acts on the locked app and nothing else, and never traps the user.
 - A3 (R3) Given a 1 minute warning and the app in front, when lock now starts, then a countdown shows and the app is left when it ends. [T-AND-007]
 - A4 (R4) Given a locked app of a fold group, when it is opened, then it is left like any other, and the Blocking step has no fold choice. [T-AND-008, T-GUI-061]
 - A5 (R5) Given a group listing the dialer, Settings and afe-lock, when the profile is locked, then none is touched. [T-AND-009]
-- A6 (R6) Given a closed countdown of 5 minutes, then it stays closed and comes back for the last minute. [T-AND-023 (planned)]
+- A6 (R6) Given a closed countdown of 5 minutes, then it stays closed and comes back for the last minute. [T-AND-023]
 - A7 (R7) Given the block screen left with Home, when the app is opened again, then its own screens show. [T-AND-024]
 
 ## Decisions

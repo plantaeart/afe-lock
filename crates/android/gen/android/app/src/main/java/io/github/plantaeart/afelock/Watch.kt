@@ -54,6 +54,12 @@ object Watch {
 
   private fun awake() = app.getSystemService(PowerManager::class.java).isInteractive
 
+  /** The countdown's close button. */
+  fun dismiss() {
+    Core.call(JSONObject().put("op", "dismiss").toString())
+    service?.warn(null)
+  }
+
   /** The screens have been left: a block screen is not shown again, unless it is on its way. */
   fun away() {
     if (leaving == null) Core.call(JSONObject().put("op", "away").toString())

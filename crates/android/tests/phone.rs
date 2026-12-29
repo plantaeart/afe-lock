@@ -244,6 +244,29 @@ fn t_and_007_a_countdown_comes_before_the_app_is_left() {
 }
 
 #[test]
+fn t_and_023_a_closed_countdown_stays_closed_until_the_last_minute() {
+    let mut sim = Sim::new();
+    let rule = Rule {
+        warning_minutes: 5,
+        ..Rule::default()
+    };
+    sim.set_up(&[GAME], rule);
+    sim.front(GAME);
+    sim.lock();
+    assert!(sim.pass(5).last().unwrap().countdown.is_some());
+
+    sim.service.dismiss_warning();
+    let closed = sim.pass(230);
+    assert!(
+        closed.iter().all(|o| o.countdown.is_none()),
+        "shown again too soon"
+    );
+    let last = sim.pass(10);
+    let countdown = last.last().unwrap().countdown.as_ref().unwrap();
+    assert!(countdown.seconds <= 60, "{countdown:?}");
+}
+
+#[test]
 fn t_and_008_a_fold_group_is_left_like_any_other() {
     let mut sim = Sim::new();
     sim.set_up(

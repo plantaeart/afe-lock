@@ -41,6 +41,65 @@ fn left() {
     });
 }
 
+/// Where the countdown is drawn over the app in front: left, top, right and bottom.
+fn countdown() -> Option<[i32; 4]> {
+    let windows = VIRTUAL.shell("dumpsys window windows");
+    let window = windows
+        .split("Window #")
+        .find(|window| window.contains(APP) && window.contains("ACCESSIBILITY_OVERLAY"))?;
+    let frame = window.split_once(" frame=[")?.1;
+    let mut sides = frame
+        .split(|c: char| !c.is_ascii_digit())
+        .filter(|side| !side.is_empty())
+        .map(|side| side.parse().ok());
+    Some([
+        sides.next()??,
+        sides.next()??,
+        sides.next()??,
+        sides.next()??,
+    ])
+}
+
+#[test]
+#[ignore = "needs the virtual phone: `just android-e2e`"]
+fn t_and_023_the_countdown_can_be_closed() {
+    set_up();
+    VIRTUAL.switch_service(false);
+    VIRTUAL.reinstall();
+    let rule = Rule {
+        warning_minutes: 1,
+        daily_minutes: Some(1),
+        ..Rule::default()
+    };
+    VIRTUAL.put_data(&[LOCKED], rule, None);
+    VIRTUAL.switch_service(true);
+    VIRTUAL.open(LOCKED);
+    VIRTUAL.within(20, "no countdown", || countdown().is_some());
+    let [left, top, right, bottom] = countdown().unwrap();
+    let density = VIRTUAL.shell("wm density");
+    let dots: i32 = density.rsplit(' ').next().unwrap().parse().unwrap();
+    // The same width whatever it says: the screen's, less 16 dp a side.
+    let screen = VIRTUAL.shell("wm size");
+    let screen: i32 = screen
+        .rsplit(' ')
+        .next()
+        .and_then(|size| size.split('x').next()?.parse().ok())
+        .unwrap();
+    let wide = (screen - 32 * dots / 160).min(400 * dots / 160);
+    assert!((right - left - wide).abs() <= 2, "{left} to {right}");
+    // Time for Android to draw it and send it touches.
+    sleep(Duration::from_secs(3));
+    // The cross, at the right end.
+    VIRTUAL.shell(&format!(
+        "input tap {} {}",
+        right - 28 * dots / 160,
+        (top + bottom) / 2
+    ));
+    VIRTUAL.within(5, "the countdown did not close", || countdown().is_none());
+    sleep(Duration::from_secs(3));
+    assert!(countdown().is_none(), "shown again at once");
+}
+
 /// Whether the section bar is at the foot of the screen: the block screen has none.
 fn sections() -> bool {
     // Raw: a header, then four bytes a pixel.

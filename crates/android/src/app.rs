@@ -95,6 +95,8 @@ enum Call {
     },
     /// The user has left the app's screens.
     Away,
+    /// The user has closed the countdown.
+    Dismiss,
     /// The permissions not given, by name.
     Missing {
         permissions: Vec<String>,
@@ -159,6 +161,12 @@ fn answer(call: Call) -> Value {
         }
         Call::Picture { name } => {
             *locked(&PICTURE) = name;
+            Value::Null
+        }
+        Call::Dismiss => {
+            if let Some(service) = locked(&SERVICE).as_mut() {
+                service.dismiss_warning();
+            }
             Value::Null
         }
         Call::Away => {

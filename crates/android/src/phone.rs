@@ -27,7 +27,7 @@ pub struct Orders {
     pub leave: Option<String>,
     /// What the block screen says about it.
     pub blocked: Option<Blocked>,
-    /// The warning to draw over the app in front.
+    /// The warning to draw over the app in front, unless the user closed it.
     pub countdown: Option<Countdown>,
 }
 
@@ -186,6 +186,10 @@ pub fn look(service: &mut Service<Phone>, seen: Seen, tick: Tick) -> Orders {
     Orders {
         blocked: leave.as_deref().and_then(|app| service.blocked(app)),
         leave,
-        countdown: report.countdowns.into_iter().next(),
+        countdown: report
+            .countdowns
+            .into_iter()
+            .min_by_key(|countdown| countdown.seconds)
+            .filter(|_| report.show_warning),
     }
 }
