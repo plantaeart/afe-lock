@@ -4,7 +4,7 @@
 
 Block distracting apps for a chosen period, on Linux, Windows and Android. Simple, local, no account.
 
-**Status: early development.** Linux (GNOME on Wayland) only so far, built from source with [Nix](https://nixos.org).
+**Status: early development.** Proven on Linux (GNOME on Wayland) only, built from source with [Nix](https://nixos.org).
 
 ## Planned
 
@@ -29,6 +29,8 @@ nix develop --command just uninstall   # remove both; what you set up is kept
 Then open afe-lock from the app menu. The service keeps locking with the window closed.
 
 The Windows build is written but **has never run on a Windows computer**: [docs/windows-checklist.md](docs/windows-checklist.md) says how to try it.
+
+The Android app is written but **has only run on a virtual phone**: [docs/android-checklist.md](docs/android-checklist.md) says how to try it.
 
 ## Development
 

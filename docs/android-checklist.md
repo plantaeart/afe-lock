@@ -1,0 +1,49 @@
+# Android checklist (manual)
+
+**afe-lock has only run on a virtual phone. Treat it as unproven on real phones until this is run on each one and its result column is filled in.**
+
+The rules are `specs/android/`, `specs/core/`, `specs/safe/` and `specs/ui/`. A failed check is a bug: add a failing test that carries the spec code, fix it, run the whole table again, and keep the failure text in the table.
+
+## What is already known
+
+- On an Android 16 virtual phone, `just phone` then `just android-e2e` passes: a free app stays, a locked one is left for the block screen, also after an update and a restart.
+- The virtual phone has no NFC, and its camera shows a made-up scene: **no barcode or tag has ever been read**.
+- How OnePlus and Samsung stop background apps is unknown.
+
+## Install
+
+On the phone: enable Developer options, then USB debugging, plug it in and accept the computer's key.
+
+```bash
+nix develop --command just android aarch64
+nix develop --command adb install -r crates/android/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
+```
+
+If Android calls the accessibility switch a restricted setting: the app's info page, the three dots, "Allow restricted settings".
+
+Lock **Calculator** and **Clock** only. To remove afe-lock and all it holds, uninstall it from the phone.
+
+## Checks
+
+| Check | Expected | OnePlus 13 Pro | Galaxy S22 |
+| --- | --- | --- | --- |
+| First start | asks accessibility, then no battery limit, then notifications, each with its reason | | |
+| Look | the header is below the status bar, light and dark follow the phone, lists scroll smoothly | | |
+| App picker | the apps of the launcher with their names and icons | | |
+| Group and profile | made by touch with the keyboard, still there after closing the app | | |
+| Back in an editor with changes | asks before dropping them | | |
+| Lock now, then open Calculator | left within 2 seconds for the block screen, which gives the free time and the message | | |
+| Lock with a warning while Calculator is in front | countdown above it, touches go through, then it is left | | |
+| Daily time of 1 minute | counts only while the app is in front and the screen is on | | |
+| Phone, home screen, Settings, keyboard and afe-lock in the locked group | none is ever left | | |
+| Unlock by waiting | wait, confirm, the app opens and locks again after the minutes | | |
+| Emergency unlock | offered to confirm 1 hour after asking; refused again within 7 days | | |
+| Register a barcode | the camera opens upright and reads a product | | |
+| Unlock with the barcode | another barcode is refused, the registered one asks until when | | |
+| Register an NFC tag | held to the phone, it is kept; a bank card is refused | | |
+| Unlock with the tag | with NFC off it says so; the registered tag asks until when | | |
+| Swipe the app away from recents, during a lock | still left | | |
+| 30 minutes with the screen off, then open Calculator | still left | | |
+| A night unused, then open Calculator | still left | | |
+| Restart the phone during a lock | left without opening afe-lock | | |
+| Change the clock by hand during a lock | the lock keeps its real duration | | |
