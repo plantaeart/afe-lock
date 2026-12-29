@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use afe_lock_core::*;
-use chrono::{Local, NaiveTime, TimeDelta, Weekday};
+use chrono::{Local, NaiveTime, TimeDelta};
 
 use gpui_kit::{Context, Window};
 
@@ -89,21 +89,14 @@ struct Sketch {
     name: &'static str,
     icon: &'static str,
     groups: &'static [(&'static str, OnOpen, Option<u32>)],
+    /// With none, a Daily time profile of every day.
     days: usize,
     hours: (u32, u32),
 }
 
 fn profile(sketch: &Sketch) -> Profile {
-    let week = [
-        Weekday::Mon,
-        Weekday::Tue,
-        Weekday::Wed,
-        Weekday::Thu,
-        Weekday::Fri,
-        Weekday::Sat,
-        Weekday::Sun,
-    ];
     let hour = |h| NaiveTime::from_hms_opt(h, 0, 0).unwrap_or_default();
+    let timed = sketch.days == 0;
     Profile {
         id: sketch.id.into(),
         name: sketch.name.into(),
@@ -113,11 +106,19 @@ fn profile(sketch: &Sketch) -> Profile {
             .iter()
             .map(|&(id, on_open, daily)| (id.to_owned(), rule(on_open, daily)))
             .collect(),
-        weekly: vec![Weekly {
-            days: week.iter().copied().take(sketch.days).collect(),
-            from: hour(sketch.hours.0),
-            to: hour(sketch.hours.1),
-        }],
+        daily_days: if timed {
+            EVERY_DAY.to_vec()
+        } else {
+            Vec::new()
+        },
+        weekly: (!timed)
+            .then(|| Weekly {
+                days: EVERY_DAY.iter().copied().take(sketch.days).collect(),
+                from: hour(sketch.hours.0),
+                to: hour(sketch.hours.1),
+            })
+            .into_iter()
+            .collect(),
         unlock: Unlock {
             gate: Gate {
                 methods: BTreeSet::from([Method::Wait]),
@@ -126,7 +127,6 @@ fn profile(sketch: &Sketch) -> Profile {
             },
             minutes: 15,
             emergency: true,
-            used_time_final: false,
         },
         message: Some("Finish the report first.".into()),
         ..Profile::default()
@@ -138,12 +138,23 @@ const WORK: Sketch = Sketch {
     name: "Work",
     icon: "briefcase",
     groups: &[
-        ("games", OnOpen::Close, Some(60)),
+        ("games", OnOpen::Close, None),
         ("chat", OnOpen::Fold, None),
-        ("video", OnOpen::Close, Some(30)),
+        ("video", OnOpen::Close, None),
     ],
     days: 5,
     hours: (9, 17),
+};
+const LIMITS: Sketch = Sketch {
+    id: "limits",
+    name: "Limits",
+    icon: "gamepad-2",
+    groups: &[
+        ("games", OnOpen::Close, Some(60)),
+        ("video", OnOpen::Close, Some(30)),
+    ],
+    days: 0,
+    hours: (0, 0),
 };
 const SLEEP: Sketch = Sketch {
     id: "sleep",
@@ -234,7 +245,7 @@ impl Fake {
             group("video", "Video", "play", video),
             group("music", "Music", "headphones", music),
         ];
-        model.profiles = vec![profile(&WORK), profile(&SLEEP)];
+        model.profiles = vec![profile(&WORK), profile(&SLEEP), profile(&LIMITS)];
         model.daily = vec![
             Daily {
                 group: "games".into(),
@@ -253,7 +264,8 @@ impl Fake {
         let first = model.groups.first().and_then(|g| g.apps.first()).cloned();
         let games = model
             .profiles
-            .first_mut()
+            .iter_mut()
+            .find(|p| p.id == LIMITS.id)
             .and_then(|p| p.groups.get_mut("games"));
         if let (Some(app), Some(rule)) = (first, games) {
             model.daily.push(Daily {
@@ -631,7 +643,7 @@ impl Backend for Fake {
 }
 
 /// The pages worth a picture, with the height that shows all of each.
-pub const PAGES: [(&str, Scenario, f32); 25] = [
+pub const PAGES: [(&str, Scenario, f32); 27] = [
     ("01-home-locked", Scenario::Locked, 820.),
     ("02-home-waiting", Scenario::Locked, 900.),
     ("03-home-ready", Scenario::Locked, 900.),
@@ -657,6 +669,8 @@ pub const PAGES: [(&str, Scenario, f32); 25] = [
     ("23-home-lock", Scenario::Free, 700.),
     ("24-settings", Scenario::Free, 900.),
     ("25-home-unlocked", Scenario::Locked, 700.),
+    ("28-guide-type", Scenario::Free, 620.),
+    ("29-guide-limits", Scenario::Free, 1000.),
 ];
 
 impl Screens<Fake> {
@@ -709,7 +723,7 @@ impl Screens<Fake> {
             }
             "profile-review" | "profile-edit" => {
                 if let Some(profile) = self.model.profiles.first().cloned() {
-                    let step = if name == "profile-edit" { 2 } else { 4 };
+                    let step = if name == "profile-edit" { 3 } else { 5 };
                     self.edit_profile(profile, false, step, window, cx);
                     // Something changed, for the review to point at.
                     Self::set(&self.fields.message, "Back to the report.", window, cx);
@@ -722,17 +736,24 @@ impl Screens<Fake> {
                 }
             }
             "home-lock" => self.ask_lock("work".into(), window, cx),
-            "guide-name" | "guide-groups" | "guide-blocking" | "guide-unlock" | "guide-summary" => {
+            "guide-type" | "guide-name" | "guide-groups" | "guide-blocking" | "guide-unlock"
+            | "guide-summary" => {
                 let step = match &name[6..] {
-                    "name" => 0,
-                    "groups" => 1,
-                    "blocking" => 2,
-                    "unlock" => 3,
-                    _ => 4,
+                    "type" => 0,
+                    "name" => 1,
+                    "groups" => 2,
+                    "blocking" => 3,
+                    "unlock" => 4,
+                    _ => 5,
                 };
                 let mut study = profile(&STUDY);
                 study.unlock.emergency = false;
                 self.edit_profile(study, true, step, window, cx);
+            }
+            "guide-limits" => {
+                let mut limits = profile(&LIMITS);
+                limits.id = "new".into();
+                self.edit_profile(limits, true, 3, window, cx);
             }
             "focus-running" => {
                 if let Some(mut session) = self.model.saved.first().cloned() {

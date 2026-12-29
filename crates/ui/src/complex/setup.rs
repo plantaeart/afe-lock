@@ -495,6 +495,7 @@ pub struct ComplexIntervalEditor {
     locked: bool,
     kept: [bool; 7],
     frozen_times: bool,
+    days_only: bool,
     fields: Option<(Entity<TextState>, Entity<TextState>)>,
     on_day: Option<Pick>,
 }
@@ -522,9 +523,16 @@ impl ComplexIntervalEditor {
             locked: false,
             kept: [false; 7],
             frozen_times: false,
+            days_only: false,
             fields: None,
             on_day: None,
         }
+    }
+
+    /// Days alone, with no times.
+    pub fn days_only(mut self) -> Self {
+        self.days_only = true;
+        self
     }
 
     pub fn error(mut self, message: impl Into<SharedString>) -> Self {
@@ -607,7 +615,7 @@ impl RenderOnce for ComplexIntervalEditor {
             surface(cx).child(heading("When"))
         };
         card.child(days)
-            .child(range)
+            .children((!self.days_only).then_some(range))
             .children(self.error.map(|text| problem(Tone::Error, text, cx)))
             .children(
                 self.locked

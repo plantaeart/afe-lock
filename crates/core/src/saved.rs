@@ -4,7 +4,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::core::Data;
-use crate::model::Record;
+use crate::model::{Profile, Record};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -78,10 +78,15 @@ impl Stored {
 
     /// `None`: it cannot be read.
     pub(crate) fn put_in(&self, data: &mut Data) -> Option<()> {
+        // A profile is given its type as it is read.
+        let settled = |mut record: Record<Profile>| {
+            record.value.settle();
+            record
+        };
         let id = self.id.clone();
         match self.kind {
             Kind::Profile => {
-                data.profiles.insert(id, self.record()?);
+                data.profiles.insert(id, settled(self.record()?));
             }
             Kind::Group => {
                 data.groups.insert(id, self.record()?);

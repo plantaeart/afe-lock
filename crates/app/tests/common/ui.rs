@@ -221,7 +221,6 @@ pub fn a_profile(id: &str, name: &str, group: &str) -> Profile {
             },
             minutes: 15,
             emergency: false,
-            used_time_final: false,
         },
         ..Profile::default()
     }

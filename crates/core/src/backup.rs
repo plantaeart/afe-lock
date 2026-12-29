@@ -62,7 +62,8 @@ impl Core {
 
         // Merged apart, so that a refusal leaves the data as it was.
         let mut data = self.data.clone();
-        let new = file.data;
+        let mut new = file.data;
+        new.profiles.values_mut().for_each(|r| r.value.settle());
         merge(&mut data.profiles, new.profiles);
         merge(&mut data.groups, new.groups);
         merge(&mut data.sessions, new.sessions);

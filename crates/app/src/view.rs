@@ -126,9 +126,11 @@ fn profile_way(seen: &SeenProfile, keys: &BTreeSet<Method>, clock: &Clock) -> Wa
         };
         return waiting(wait, total, unlock.minutes);
     }
-    let wait = unlock.gate.methods.contains(&Method::Wait);
+    // Used-up time alone leaves only the emergency unlock.
+    let open = !seen.status.used_up_only;
+    let wait = open && unlock.gate.methods.contains(&Method::Wait);
     let [scan, tap] = [Method::Barcode, Method::Nfc]
-        .map(|method| unlock.gate.methods.contains(&method) && keys.contains(&method));
+        .map(|method| open && unlock.gate.methods.contains(&method) && keys.contains(&method));
     if !wait && !unlock.emergency && !scan && !tap {
         return Way::None;
     }

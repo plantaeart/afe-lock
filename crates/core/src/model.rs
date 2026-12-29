@@ -152,7 +152,6 @@ pub struct Unlock {
     /// How long "unlock for some minutes" lasts.
     pub minutes: u32,
     pub emergency: bool,
-    pub used_time_final: bool,
 }
 
 /// What a lock does to an open app of a group.
@@ -178,6 +177,9 @@ pub struct Profile {
     /// One of [`ICONS`].
     pub icon: String,
     pub groups: BTreeMap<Id, Rule>,
+    /// The days a Daily time profile counts on. Without any, it is a Schedule profile.
+    #[serde(default)]
+    pub daily_days: Vec<Weekday>,
     pub weekly: Vec<Weekly>,
     pub dated: Vec<Dated>,
     pub unlock: Unlock,
@@ -192,12 +194,49 @@ impl Default for Profile {
             name: String::new(),
             icon: ICONS[0].into(),
             groups: BTreeMap::new(),
+            daily_days: Vec::new(),
             weekly: Vec::new(),
             dated: Vec::new(),
             unlock: Unlock::default(),
             strength: Strength::default(),
             message: None,
         }
+    }
+}
+
+/// The week, Monday first.
+pub const EVERY_DAY: [Weekday; 7] = {
+    use Weekday::{Fri, Mon, Sat, Sun, Thu, Tue, Wed};
+    [Mon, Tue, Wed, Thu, Fri, Sat, Sun]
+};
+
+impl Profile {
+    /// Whether it limits the time used on its days, rather than locking at set hours.
+    pub fn is_daily(&self) -> bool {
+        !self.daily_days.is_empty()
+    }
+
+    /// Gives a profile saved before the two types one of them: daily times alone count
+    /// every day, and beside hours they are dropped.
+    pub(crate) fn settle(&mut self) {
+        if self.is_daily() || !self.groups.values().any(Rule::is_timed) {
+            return;
+        }
+        if self.weekly.is_empty() && self.dated.is_empty() {
+            self.daily_days = EVERY_DAY.to_vec();
+        } else {
+            for rule in self.groups.values_mut() {
+                rule.daily_minutes = None;
+                rule.app_minutes.clear();
+            }
+        }
+    }
+}
+
+impl Rule {
+    /// Whether it sets a daily time, on the group or on one of its apps.
+    pub fn is_timed(&self) -> bool {
+        self.daily_minutes.is_some() || !self.app_minutes.is_empty()
     }
 }
 
@@ -343,6 +382,10 @@ pub enum Refusal {
     NoFreeHour,
     NoDuration,
     DailyTimeOutOfRange,
+    GroupWithoutDailyTime,
+    DailyTimeInSchedule,
+    HoursInDailyProfile,
+    UsedUp,
     UnreadableTime,
     WarningTooLong,
     IntervalHasNoEnd,
@@ -371,6 +414,10 @@ impl fmt::Display for Refusal {
             Self::NoFreeHour => "an app would have no free hour in the week",
             Self::NoDuration => "the duration must end",
             Self::DailyTimeOutOfRange => "a daily time is from 1 minute to 24 hours",
+            Self::GroupWithoutDailyTime => "give each group a daily time",
+            Self::DailyTimeInSchedule => "a schedule profile has no daily times",
+            Self::HoursInDailyProfile => "a daily time profile has no hours",
+            Self::UsedUp => "a used-up daily time stays locked until midnight",
             Self::UnreadableTime => "type a time such as 2h45, 90m or 45",
             Self::WarningTooLong => "a warning is at most 10 minutes",
             Self::IntervalHasNoEnd => "the interval does not end after it starts",

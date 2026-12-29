@@ -64,6 +64,7 @@ fn test_t_gui_013_a_lock_comes_first_with_its_end_time_left_and_apps() {
 #[test]
 fn test_t_gui_014_a_daily_time_shows_the_minutes_left() {
     let mut profile = a_profile("work", "Work", "games");
+    profile.daily_days = afe_lock_core::EVERY_DAY.to_vec();
     profile.groups.get_mut("games").unwrap().daily_minutes = Some(30);
     let mut ui = Ui::new(&[
         group("games", "Games", &["game"]),
@@ -139,6 +140,28 @@ fn test_t_gui_018_a_lock_with_no_way_out_offers_none_and_says_its_end() {
     assert!(matches!(lock.way, Way::None));
     assert!(!lock.until.is_empty());
     assert!(!ui.shows("unlock-0") && !ui.shows("urgent-0"));
+}
+
+#[test]
+fn test_t_gui_077_a_used_up_time_offers_only_the_emergency_unlock() {
+    let mut profile = a_profile("work", "Work", "games");
+    profile.daily_days = afe_lock_core::EVERY_DAY.to_vec();
+    profile.groups.get_mut("games").unwrap().daily_minutes = Some(1);
+    profile.unlock.emergency = true;
+    let mut ui = Ui::new(&[
+        group("games", "Games", &["game"]),
+        Request::SaveProfile(profile),
+    ]);
+    {
+        let mut service = ui.wire.service.lock().unwrap();
+        run(service.system_mut(), "game", 10);
+        service.system_mut().windows[0].focused = true;
+    }
+    ui.pass(1);
+    ui.pass(60);
+    assert_eq!(ui.model().locks.len(), 1);
+    assert!(!ui.shows("unlock-0"), "nothing to wait out");
+    assert!(ui.shows("urgent-0"));
 }
 
 #[test]
@@ -422,29 +445,31 @@ fn test_t_gui_019_unlock_on_a_block_screen_opens_the_window() {
     }
 }
 
-/// Through the guide from the name step to the summary, locking the first group.
+/// Through the guide from the type step to the summary, locking the first group.
 fn to_the_summary(ui: &mut Ui) {
+    ui.click("next");
     ui.click("next");
     ui.click("profile-groups-0");
     ui.click("next");
     ui.click("next");
     ui.click("next");
-    assert_eq!(ui.at(), (Section::Profiles, Some(4)));
+    assert_eq!(ui.at(), (Section::Profiles, Some(5)));
 }
 
 #[test]
 fn test_t_gui_054_going_back_in_the_guide_keeps_what_was_entered() {
     let mut ui = Ui::new(&[group("games", "Games", &["game"])]);
     ui.click("first-profile");
+    ui.click("next");
     ui.typed("Deep");
     ui.click("next");
     ui.click("profile-groups-0");
     ui.click("next");
     ui.click("add-time");
     ui.click("next");
-    assert_eq!(ui.at(), (Section::Profiles, Some(3)));
-    ui.click("step-0");
-    assert_eq!(ui.at(), (Section::Profiles, Some(0)));
+    assert_eq!(ui.at(), (Section::Profiles, Some(4)));
+    ui.click("step-1");
+    assert_eq!(ui.at(), (Section::Profiles, Some(1)));
     ui.click("next");
     ui.click("next");
     ui.click("next");
@@ -461,13 +486,14 @@ fn test_t_gui_055_a_group_is_picked_or_created_inside_the_guide() {
     let mut ui = Ui::new(&[group("games", "Games", &["game"])]);
     ui.click("first-profile");
     ui.click("next");
+    ui.click("next");
     ui.click("profile-groups-0");
     ui.click("guide-group");
     ui.click("next");
     ui.click("group-apps-0");
     ui.click("next");
     ui.click("create");
-    assert_eq!(ui.at(), (Section::Profiles, Some(1)), "back in the guide");
+    assert_eq!(ui.at(), (Section::Profiles, Some(2)), "back in the guide");
     ui.click("next");
     ui.click("next");
     ui.click("next");
@@ -482,7 +508,8 @@ fn test_t_gui_056_a_step_with_no_group_is_not_left_and_says_why() {
     ui.click("first-profile");
     ui.click("next");
     ui.click("next");
-    assert_eq!(ui.at(), (Section::Profiles, Some(1)));
+    ui.click("next");
+    assert_eq!(ui.at(), (Section::Profiles, Some(2)));
     assert_eq!(ui.error(), "Choose at least one group");
 }
 
@@ -532,11 +559,12 @@ fn test_t_gui_059_a_group_made_on_its_own_screen_can_be_picked_later() {
 fn test_t_gui_060_the_sleep_start_fills_name_and_hours_but_picks_no_app() {
     let mut ui = Ui::new(&[group("games", "Games", &["game"])]);
     ui.click("first-profile");
+    ui.click("next");
     ui.click("start-2");
     ui.click("next");
     // Nothing chosen for the user.
     ui.click("next");
-    assert_eq!(ui.at(), (Section::Profiles, Some(1)));
+    assert_eq!(ui.at(), (Section::Profiles, Some(2)));
     ui.click("profile-groups-0");
     ui.click("next");
     // One day less: every value can be changed.

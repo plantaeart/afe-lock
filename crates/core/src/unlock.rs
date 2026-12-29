@@ -26,6 +26,10 @@ impl Core {
             return Err(Refusal::NotLocked);
         }
         match target {
+            // Used-up time alone: only the emergency unlock is left.
+            Target::Profile(id) if self.status(id).is_some_and(|s| s.used_up_only) => {
+                return Err(Refusal::UsedUp);
+            }
             Target::Profile(id) => self.data.profiles.get(id).map(|p| &p.value.unlock.gate),
             Target::Session(id) => {
                 let running = self.live.running.get(id).ok_or(Refusal::NotLocked)?;
@@ -177,15 +181,13 @@ impl Core {
             Until::NextPeriod => {
                 let now = self.moment(0);
                 let intervals: Vec<_> = self.intervals(profile, now);
-                // A final used-up time stays shut unless this is the emergency unlock.
-                let used_up: Vec<String> = if profile.unlock.used_time_final && !emergency {
-                    Vec::new()
-                } else {
-                    self.holds(profile, now)
-                        .iter()
-                        .filter_map(|h| h.timed.map(|t| t.key().into_owned()))
-                        .collect()
-                };
+                // A used-up time stays shut unless this is the emergency unlock.
+                let used_up: Vec<String> = self
+                    .holds(profile, now)
+                    .iter()
+                    .filter(|_| emergency)
+                    .filter_map(|h| h.timed.map(|t| t.key().into_owned()))
+                    .collect();
                 self.remember_windows();
                 self.live
                     .opened_windows

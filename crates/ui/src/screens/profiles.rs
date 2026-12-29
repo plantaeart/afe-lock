@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use afe_lock_core::{
-    App, Confirm, ICONS, Id, Method, OnOpen, Profile, Rule, Weekly, next_name, parse_daily_minutes,
-    rule_stricter,
+    App, Confirm, EVERY_DAY, ICONS, Id, Method, OnOpen, Profile, Rule, Weekly, next_name,
+    parse_daily_minutes, rule_stricter,
 };
 use chrono::{NaiveTime, Timelike as _, Weekday};
 use gpui_kit::assets::IconName;
@@ -17,8 +17,8 @@ use super::editor::Stepper;
 use super::model::said;
 use super::{Action, Backend, INTERVALS, Page, Question, Screens, Then};
 use crate::base::{
-    BaseButton, BaseInput, BaseSegmented, BaseSwitch, TextState, app_icon, appear, focus_all, hex,
-    icon_tile, note, subheading, text_state, tokens,
+    BaseButton, BaseInput, BaseSegmented, BaseSwitch, BaseTile, TextState, app_icon, appear,
+    focus_all, hex, icon, icon_tile, note, subheading, text_state, tokens,
 };
 use crate::complex::{
     ComplexEmptyState, ComplexIconPicker, ComplexIntervalEditor, ComplexProfileCard,
@@ -26,16 +26,31 @@ use crate::complex::{
 };
 use crate::design::{Motion, glyph, time_words};
 
-pub(super) const STEPS: [&str; 5] = ["Name and icon", "Groups", "Blocking", "Unlock", "Review"];
+pub(super) const STEPS: [&str; 6] = [
+    "Type",
+    "Name and icon",
+    "Groups",
+    "Blocking",
+    "Unlock",
+    "Review",
+];
 pub(super) const REVIEW: usize = STEPS.len() - 1;
-const DAYS: [Weekday; 7] = [
-    Weekday::Mon,
-    Weekday::Tue,
-    Weekday::Wed,
-    Weekday::Thu,
-    Weekday::Fri,
-    Weekday::Sat,
-    Weekday::Sun,
+/// The step that asks for the name.
+pub(super) const NAMED: usize = 1;
+/// What each group of a new Daily time profile may be used, until set otherwise.
+const DAILY_DEFAULT: u32 = 60;
+/// Each type: its name, what it does, its icon.
+const TYPES: [(&str, &str, IconName); 2] = [
+    (
+        "Schedule",
+        "Locked at set hours of the days you choose.",
+        IconName::CalendarClock,
+    ),
+    (
+        "Daily time",
+        "Open until the day's time is used up, then locked until midnight.",
+        IconName::Timer,
+    ),
 ];
 const INTERVAL_IDS: [&str; INTERVALS] = ["when-0", "when-1", "when-2", "when-3"];
 const WAITS: [u32; 5] = [1, 5, 15, 30, 60];
@@ -61,6 +76,10 @@ pub(super) struct ProfileForm {
     /// As it was opened: what a locked profile must not go under.
     before: Profile,
     pub(super) at: Stepper,
+    /// The type chosen: both types' settings are kept until it is saved.
+    daily: bool,
+    /// The days a Daily time profile counts on.
+    daily_days: [bool; 7],
     days: Vec<[bool; 7]>,
     /// Groups whose "Advanced" switch is on.
     advanced: BTreeSet<Id>,
@@ -88,37 +107,55 @@ fn time(text: &str) -> Option<NaiveTime> {
 }
 
 fn days_of(weekly: &Weekly) -> [bool; 7] {
-    DAYS.map(|day| weekly.days.contains(&day))
+    EVERY_DAY.map(|day| weekly.days.contains(&day))
+}
+
+fn day_words(on: [bool; 7]) -> String {
+    let names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    match on {
+        [true, true, true, true, true, false, false] => "Mon to Fri".to_owned(),
+        [true, true, true, true, true, true, true] => "Every day".to_owned(),
+        _ => names
+            .iter()
+            .zip(on)
+            .filter_map(|(name, on)| on.then_some(*name))
+            .collect::<Vec<_>>()
+            .join(" "),
+    }
+}
+
+/// The days a Daily time profile counts on, as marks.
+fn counted(profile: &Profile) -> [bool; 7] {
+    EVERY_DAY.map(|day| profile.daily_days.contains(&day))
 }
 
 fn when(profile: &Profile) -> String {
+    if profile.is_daily() {
+        return format!("{}, by time used", day_words(counted(profile)));
+    }
     if profile.weekly.is_empty() {
         return "Only with \"Lock now\"".to_owned();
     }
-    let names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
     profile
         .weekly
         .iter()
         .map(|weekly| {
-            let on = days_of(weekly);
-            let days = match on {
-                [true, true, true, true, true, false, false] => "Mon to Fri".to_owned(),
-                [true, true, true, true, true, true, true] => "Every day".to_owned(),
-                _ => names
-                    .iter()
-                    .zip(on)
-                    .filter_map(|(name, on)| on.then_some(*name))
-                    .collect::<Vec<_>>()
-                    .join(" "),
-            };
             format!(
-                "{days} {} to {}",
+                "{} {} to {}",
+                day_words(days_of(weekly)),
                 weekly.from.format("%H:%M"),
                 weekly.to.format("%H:%M")
             )
         })
         .collect::<Vec<_>>()
         .join(" · ")
+}
+
+/// Gives each group without a daily time the usual one.
+fn time_each(profile: &mut Profile) {
+    for rule in profile.groups.values_mut().filter(|r| !r.is_timed()) {
+        rule.daily_minutes = Some(DAILY_DEFAULT);
+    }
 }
 
 fn about(rule: &Rule, name: impl Fn(&App) -> String) -> String {
@@ -168,15 +205,10 @@ fn way_out(profile: &Profile) -> String {
     if unlock.emergency {
         ways.push("emergency unlock".to_owned());
     }
-    let ways = if ways.is_empty() {
+    if ways.is_empty() {
         "no way out before the end".to_owned()
     } else {
         ways.join(", ")
-    };
-    if unlock.used_time_final {
-        format!("{ways} · a used-up daily time stays locked")
-    } else {
-        ways
     }
 }
 
@@ -191,6 +223,7 @@ fn set_method(profile: &mut Profile, method: Method, on: bool) {
 /// What differs between two states of a profile.
 struct Changed {
     name: bool,
+    kind: bool,
     groups: bool,
     blocking: bool,
     unlock: bool,
@@ -210,8 +243,12 @@ fn changed(before: &Profile, now: &Profile) -> Changed {
         .any(|(id, rule)| *rule != before.groups.get(id).cloned().unwrap_or_default());
     Changed {
         name: before.name != now.name || before.icon != now.icon,
+        kind: before.is_daily() != now.is_daily(),
         groups: !before.groups.keys().eq(now.groups.keys()),
-        blocking: rules || hours(before) != hours(now) || before.message != now.message,
+        blocking: rules
+            || hours(before) != hours(now)
+            || counted(before) != counted(now)
+            || before.message != now.message,
         unlock: before.unlock != now.unlock,
     }
 }
@@ -231,8 +268,6 @@ impl<B: Backend> Screens<B> {
         profile.unlock.gate.wait_minutes = 5;
         profile.unlock.minutes = 15;
         self.edit_profile(profile, true, 0, window, cx);
-        // Typing replaces the name given by default.
-        focus_all(&self.fields.name, window, cx);
     }
 
     /// A field for a daily time, holding `minutes`.
@@ -284,6 +319,12 @@ impl<B: Backend> Screens<B> {
             }
         }
         self.profile = Some(ProfileForm {
+            daily: profile.is_daily(),
+            daily_days: if profile.is_daily() {
+                counted(&profile)
+            } else {
+                [true; 7]
+            },
             days: profile.weekly.iter().map(days_of).collect(),
             before: profile.clone(),
             profile,
@@ -307,8 +348,34 @@ impl<B: Backend> Screens<B> {
         let message = Self::typed(&self.fields.message, cx);
         profile.message = (!message.is_empty()).then_some(message);
         profile.weekly = Vec::new();
+        profile.daily_days = Vec::new();
+        if form.daily {
+            profile.dated = Vec::new();
+            profile.daily_days = EVERY_DAY
+                .iter()
+                .zip(form.daily_days)
+                .filter_map(|(&day, on)| on.then_some(day))
+                .collect();
+            if profile.daily_days.is_empty() {
+                return Err("Choose at least one day".into());
+            }
+            for ((group, app), field) in &form.typed {
+                if let Some(rule) = profile.groups.get_mut(group) {
+                    let minutes = parse_daily_minutes(&Self::typed(field, cx)).map_err(said)?;
+                    set_time(rule, app, Some(minutes));
+                }
+            }
+            if !profile.groups.values().all(Rule::is_timed) {
+                return Err("Give each group a daily time".into());
+            }
+            return Ok(profile);
+        }
+        for rule in profile.groups.values_mut() {
+            rule.daily_minutes = None;
+            rule.app_minutes.clear();
+        }
         for (on, (from, to)) in form.days.iter().zip(&self.fields.times) {
-            let days: Vec<Weekday> = DAYS
+            let days: Vec<Weekday> = EVERY_DAY
                 .iter()
                 .zip(on)
                 .filter_map(|(&day, &on)| on.then_some(day))
@@ -322,12 +389,6 @@ impl<B: Backend> Screens<B> {
             }
             profile.weekly.push(Weekly { days, from, to });
         }
-        for ((group, app), field) in &form.typed {
-            if let Some(rule) = profile.groups.get_mut(group) {
-                let minutes = parse_daily_minutes(&Self::typed(field, cx)).map_err(said)?;
-                set_time(rule, app, Some(minutes));
-            }
-        }
         Ok(profile)
     }
 
@@ -337,24 +398,63 @@ impl<B: Backend> Screens<B> {
         };
         self.filled(cx).map_or(true, |now| {
             let c = changed(&form.before, &now);
-            c.name || c.groups || c.blocking || c.unlock
+            c.name || c.kind || c.groups || c.blocking || c.unlock
         })
     }
 
     pub(super) fn profile_why_not(&self, step: usize, cx: &Ui) -> Option<String> {
         let form = self.profile.as_ref()?;
         match step {
-            0 => Self::typed(&self.fields.name, cx)
+            NAMED => Self::typed(&self.fields.name, cx)
                 .is_empty()
                 .then(|| "Give the profile a name".into()),
-            1 => form
+            2 => form
                 .profile
                 .groups
                 .is_empty()
                 .then(|| "Choose at least one group".into()),
-            2 => self.filled(cx).err(),
+            3 => self.filled(cx).err(),
             _ => None,
         }
+    }
+
+    fn set_type(&mut self, daily: bool, cx: &mut Context<Self>) {
+        if let Some(form) = &mut self.profile {
+            form.daily = daily;
+            if daily {
+                time_each(&mut form.profile);
+            }
+        }
+        self.error = None;
+        cx.notify();
+    }
+
+    /// Schedule or Daily time.
+    fn type_step(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let Some(form) = &self.profile else {
+            return Vec::new();
+        };
+        let locked = !form.at.new && self.locked(&form.profile.id);
+        TYPES
+            .into_iter()
+            .enumerate()
+            .map(|(index, (name, about, mark))| {
+                let daily = index == 1;
+                let words = div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(div().child(name))
+                    .child(note(about, cx));
+                BaseTile::new(("type", index), name, form.daily == daily)
+                    .row()
+                    // A lock keeps the type it began with.
+                    .disabled(locked && form.daily != daily)
+                    .child(icon(mark, 28.))
+                    .child(words)
+                    .on_click(cx.listener(move |this, _, _, cx| this.set_type(daily, cx)))
+                    .into_any_element()
+            })
+            .collect()
     }
 
     pub(super) fn save_profile(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -423,7 +523,12 @@ impl<B: Backend> Screens<B> {
             })
             .collect();
         let mut parts = self.profile_name_part(cx);
-        if self.profile.as_ref().is_some_and(|form| !form.at.new) {
+        // The starting points are hours: a Daily time profile has none.
+        if self
+            .profile
+            .as_ref()
+            .is_some_and(|form| !form.at.new || form.daily)
+        {
             return parts;
         }
         parts.push(note("Or start from one of these:", cx).into_any_element());
@@ -473,6 +578,9 @@ impl<B: Backend> Screens<B> {
                 if let Some(form) = &mut this.profile {
                     if form.profile.groups.remove(&id).is_none() {
                         form.profile.groups.insert(id, Rule::default());
+                        if form.daily {
+                            time_each(&mut form.profile);
+                        }
                     } else {
                         form.typed.retain(|timing, _| timing.0 != id);
                         form.advanced.remove(&id);
@@ -628,7 +736,7 @@ impl<B: Backend> Screens<B> {
                 was,
                 cx,
             );
-            let advanced = form.advanced.contains(&group.id);
+            let advanced = form.daily && form.advanced.contains(&group.id);
             let id = group.id.clone();
             let switch = BaseSwitch::new(
                 ("advanced", index),
@@ -646,15 +754,17 @@ impl<B: Backend> Screens<B> {
                 cx.notify();
             }));
             let mut row = ComplexRuleRow::new(group.name.clone(), group.icon.clone())
-                .apps(self.faces([&group.id]))
-                .switch("Advanced", switch);
+                .apps(self.faces([&group.id]));
             // A phone cannot fold an app away.
             if !self.model.phone {
                 row = row.control("An open app", open);
             }
-            row = row
-                .control("Warn first", warning)
-                .control("Daily time, all its apps", daily);
+            row = row.control("Warn first", warning);
+            if form.daily {
+                row = row
+                    .switch("Advanced", switch)
+                    .control("Daily time, all its apps", daily);
+            }
             if advanced {
                 let apps = self.model.apps.iter().filter_map(|item| {
                     let held = |a: &&App| a.platform == self.platform() && a.id == item.id;
@@ -704,6 +814,31 @@ impl<B: Backend> Screens<B> {
         };
         let locked = self.locked(&form.profile.id);
         let mut parts: Vec<AnyElement> = Vec::new();
+        if form.daily {
+            let kept = if locked {
+                counted(&form.before)
+            } else {
+                [false; 7]
+            };
+            let days = ComplexIntervalEditor::new("counted", form.daily_days, "", "")
+                .kept(kept)
+                .days_only()
+                .bare()
+                .on_day(cx.listener(|this, day: &usize, _, cx| {
+                    if let Some(on) = this
+                        .profile
+                        .as_mut()
+                        .and_then(|f| f.daily_days.get_mut(*day))
+                    {
+                        *on = !*on;
+                    }
+                    this.error = None;
+                    cx.notify();
+                }));
+            parts.push(subheading("Days the time is counted").into_any_element());
+            parts.push(days.into_any_element());
+            return parts;
+        }
         for (index, ((days, (from, to)), id)) in form
             .days
             .iter()
@@ -839,6 +974,14 @@ impl<B: Backend> Screens<B> {
         if locked {
             parts.push(note("Frozen while it is locked.", cx).into_any_element());
         }
+        if form.daily {
+            let only = "These only end a \"Lock now\". A used-up time stays locked until \
+                        midnight: only the emergency unlock opens it.";
+            let only = div()
+                .debug_selector(|| "used-up-note".into())
+                .child(note(only, cx));
+            parts.push(only.into_any_element());
+        }
         parts.extend([switch(
             "by-waiting",
             "Unlock by waiting, then confirming",
@@ -888,22 +1031,21 @@ impl<B: Backend> Screens<B> {
                 |p, v| p.unlock.minutes = v,
                 cx,
             ));
-            let confirm =
-                BaseSegmented::new("confirm", ["Within 5 minutes", "Until the lock ends"])
-                    .chosen(usize::from(unlock.gate.confirm == Confirm::UntilLockEnds))
-                    .disabled(locked)
-                    .on_pick(cx.listener(|this, index: &usize, _, cx| {
-                        if let Some(form) = &mut this.profile {
-                            form.profile.unlock.gate.confirm = if *index == 0 {
-                                Confirm::WithinFiveMinutes
-                            } else {
-                                Confirm::UntilLockEnds
-                            };
-                        }
-                        this.error = None;
-                        cx.notify();
-                    }));
-            parts.push(subheading("Confirm").into_any_element());
+            let confirm = BaseSegmented::new("confirm", ["5 minutes", "Until the lock ends"])
+                .chosen(usize::from(unlock.gate.confirm == Confirm::UntilLockEnds))
+                .disabled(locked)
+                .on_pick(cx.listener(|this, index: &usize, _, cx| {
+                    if let Some(form) = &mut this.profile {
+                        form.profile.unlock.gate.confirm = if *index == 0 {
+                            Confirm::WithinFiveMinutes
+                        } else {
+                            Confirm::UntilLockEnds
+                        };
+                    }
+                    this.error = None;
+                    cx.notify();
+                }));
+            parts.push(subheading("After the wait, you can confirm for").into_any_element());
             parts.push(confirm.into_any_element());
         }
         if self.model.phone {
@@ -947,13 +1089,6 @@ impl<B: Backend> Screens<B> {
             |p, on| p.unlock.emergency = on,
             cx,
         ));
-        parts.push(switch(
-            "final",
-            "A used-up daily time stays locked",
-            unlock.used_time_final,
-            |p, on| p.unlock.used_time_final = on,
-            cx,
-        ));
         parts
     }
 
@@ -968,6 +1103,8 @@ impl<B: Backend> Screens<B> {
         };
         let changed = changed(&form.before, &profile);
         let name = vec![Self::review_name(&profile.icon, profile.name.clone(), cx)];
+        let kind = TYPES[usize::from(profile.is_daily())];
+        let kind = vec![format!("{}: {}", kind.0, kind.1).into_any_element()];
 
         let mut groups = Vec::new();
         let mut rules = vec![when(&profile).into_any_element()];
@@ -1027,16 +1164,20 @@ impl<B: Backend> Screens<B> {
             ));
         }
 
+        // The name first, then each part, each with the step that edits it.
         [
             (
                 "Name and icon",
+                NAMED,
                 "edit-name",
                 "changed-name",
                 changed.name,
                 name,
             ),
+            ("Type", 0, "edit-type", "changed-type", changed.kind, kind),
             (
                 "Groups",
+                2,
                 "edit-groups",
                 "changed-groups",
                 changed.groups,
@@ -1044,6 +1185,7 @@ impl<B: Backend> Screens<B> {
             ),
             (
                 "Blocking",
+                3,
                 "edit-blocking",
                 "changed-blocking",
                 changed.blocking,
@@ -1051,6 +1193,7 @@ impl<B: Backend> Screens<B> {
             ),
             (
                 "Unlock",
+                4,
                 "edit-unlock",
                 "changed-unlock",
                 changed.unlock,
@@ -1058,8 +1201,7 @@ impl<B: Backend> Screens<B> {
             ),
         ]
         .into_iter()
-        .enumerate()
-        .map(|(step, (title, edit, tag, differs, parts))| {
+        .map(|(title, step, edit, tag, differs, parts)| {
             self.review_part(title, edit, step, differs.then_some(tag), parts, cx)
         })
         .collect()
@@ -1077,16 +1219,22 @@ impl<B: Backend> Screens<B> {
         let locked = (!form.at.new && self.locked(&form.profile.id))
             .then(|| note("It is locked: it can only be made stricter.", cx));
         let parts = match form.at.step {
-            0 => self.name_step(cx),
-            1 => self.groups_step(cx),
-            2 => {
+            0 => self.type_step(cx),
+            NAMED => self.name_step(cx),
+            2 => self.groups_step(cx),
+            3 => {
                 let mut parts = self.blocking_step(cx);
-                parts.push(subheading("How each group locks").into_any_element());
+                let heading = if form.daily {
+                    "How much each group may be used"
+                } else {
+                    "How each group locks"
+                };
+                parts.push(subheading(heading).into_any_element());
                 parts.extend(self.rule_rows(cx));
                 parts.extend(self.message_part());
                 parts
             }
-            3 => self.unlock_step(cx),
+            4 => self.unlock_step(cx),
             _ => self.profile_review(cx),
         };
         let body = div()
@@ -1108,6 +1256,7 @@ impl<B: Backend> Screens<B> {
         let locked = lock.is_some();
         let status = match lock {
             Some(lock) => format!("until {}", lock.until),
+            None if profile.is_daily() => "Daily time".to_owned(),
             None => self
                 .model
                 .next
@@ -1145,8 +1294,13 @@ impl<B: Backend> Screens<B> {
                 });
                 cx.notify();
             }));
-        let days =
-            std::array::from_fn(|day| profile.weekly.iter().any(|w| w.days.contains(&DAYS[day])));
+        let days = std::array::from_fn(|day| {
+            profile.daily_days.contains(&EVERY_DAY[day])
+                || profile
+                    .weekly
+                    .iter()
+                    .any(|w| w.days.contains(&EVERY_DAY[day]))
+        });
         let minutes = |t: NaiveTime| (t.hour() * 60 + t.minute()) as u16;
         let hours = profile
             .weekly

@@ -51,14 +51,19 @@ fn has_free_hour(locked: &[bool]) -> bool {
 /// Whether `new` locks at least all that `old` locks, with the same way out.
 fn stricter(old: &Profile, new: &Profile) -> bool {
     let covered = week(&new.weekly);
-    old.groups.iter().all(|(group, was)| {
-        new.groups
-            .get(group)
-            .is_some_and(|is| rule_stricter(was, is))
-    }) && week(&old.weekly)
-        .iter()
-        .zip(covered)
-        .all(|(&was, is)| !was || is)
+    // The type stays, and a Daily time profile keeps its days.
+    let same_type = old.is_daily() == new.is_daily()
+        && old.daily_days.iter().all(|d| new.daily_days.contains(d));
+    same_type
+        && old.groups.iter().all(|(group, was)| {
+            new.groups
+                .get(group)
+                .is_some_and(|is| rule_stricter(was, is))
+        })
+        && week(&old.weekly)
+            .iter()
+            .zip(covered)
+            .all(|(&was, is)| !was || is)
         && old
             .dated
             .iter()
@@ -193,17 +198,21 @@ impl Core {
     fn raises_a_locked_time(&self, id: &str, new: Option<&Profile>) -> bool {
         self.profiles()
             .filter(|p| p.id != id && self.profile_locked(&p.id))
-            .flat_map(|p| self.data.times(p))
-            .any(|(timed, ..)| {
-                let after = self
-                    .profiles()
-                    .filter(|p| p.id != id)
-                    .chain(new)
-                    .flat_map(|p| self.data.times(p))
-                    .filter(|(t, ..)| *t == timed)
-                    .map(|(.., minutes)| minutes)
-                    .min();
-                after > self.data.daily_limit(timed)
+            .any(|locked| {
+                self.data.times(locked).any(|(timed, ..)| {
+                    locked.daily_days.iter().any(|&day| {
+                        let after = self
+                            .profiles()
+                            .filter(|p| p.id != id)
+                            .chain(new)
+                            .filter(|p| p.daily_days.contains(&day))
+                            .flat_map(|p| self.data.times(p))
+                            .filter(|(t, ..)| *t == timed)
+                            .map(|(.., minutes)| minutes)
+                            .min();
+                        after > self.data.daily_limit(timed, day)
+                    })
+                })
             })
     }
 
@@ -304,6 +313,16 @@ impl Core {
         }
         if self.raises_a_locked_time(&profile.id, Some(&profile)) {
             return Err(Refusal::Locked);
+        }
+        // After the lock: "no looser while locked" says more than what the type lacks.
+        if !profile.is_daily() {
+            if profile.groups.values().any(Rule::is_timed) {
+                return Err(Refusal::DailyTimeInSchedule);
+            }
+        } else if !profile.weekly.is_empty() || !profile.dated.is_empty() {
+            return Err(Refusal::HoursInDailyProfile);
+        } else if !profile.groups.values().all(Rule::is_timed) {
+            return Err(Refusal::GroupWithoutDailyTime);
         }
         let warnings = if profile
             .unlock

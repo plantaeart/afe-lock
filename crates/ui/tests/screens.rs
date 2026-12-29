@@ -135,7 +135,7 @@ fn test_t_gui_023_an_existing_profile_opens_with_every_step() {
     assert_eq!(ui.at(), (Section::Profiles, Some(0)));
     ui.go(Section::Profiles);
     ui.click("edit-profile-0");
-    for (step, at) in [("step-3", 3), ("step-1", 1), ("step-4", 4)] {
+    for (step, at) in [("step-4", 4), ("step-2", 2), ("step-5", 5)] {
         ui.click(step);
         assert_eq!(ui.at(), (Section::Profiles, Some(at)));
     }
@@ -176,30 +176,30 @@ fn test_t_gui_029_a_saved_focus_starts_with_its_choices() {
 #[test]
 fn test_t_gui_038_advanced_gives_one_app_its_own_time() {
     let mut ui = Ui::open(Section::Profiles);
-    let sleep = |ui: &mut Ui| {
+    let video = |ui: &mut Ui| {
         let profiles = ui.model().profiles;
-        let sleep = profiles.into_iter().find(|p| p.id == "sleep").unwrap();
-        sleep.groups["games"].clone()
+        let limits = profiles.into_iter().find(|p| p.id == "limits").unwrap();
+        limits.groups["video"].clone()
     };
-    assert!(sleep(&mut ui).app_minutes.is_empty());
+    assert!(video(&mut ui).app_minutes.is_empty());
 
-    ui.click("edit-profile-1");
-    ui.click("step-2");
-    ui.click("advanced-0");
+    ui.click("edit-profile-2");
+    ui.click("step-3");
+    ui.click("advanced-1");
     // The third choice of the first app: 30 minutes.
-    ui.click("app-time-0-0-2");
+    ui.click("app-time-1-0-2");
     ui.click("save");
-    let rule = sleep(&mut ui);
+    let rule = video(&mut ui);
     assert_eq!(rule.app_minutes.values().collect::<Vec<_>>(), [&30]);
-    assert_eq!(rule.daily_minutes, None);
+    assert_eq!(rule.daily_minutes, Some(30), "the group's time stays");
 
     // A time of one's own, typed.
-    ui.click("edit-profile-1");
-    ui.click("step-2");
-    ui.click("app-time-0-0-5");
+    ui.click("edit-profile-2");
+    ui.click("step-3");
+    ui.click("app-time-1-0-5");
     ui.typed("2h45");
     ui.click("save");
-    let rule = sleep(&mut ui);
+    let rule = video(&mut ui);
     assert_eq!(rule.app_minutes.values().collect::<Vec<_>>(), [&165]);
 }
 
@@ -209,7 +209,7 @@ fn test_t_gui_043_the_title_and_the_actions_stay_while_a_page_scrolls() {
     ui.go(Section::Profiles);
     ui.click("edit-profile-0");
     // The blocking step is longer than the window.
-    ui.click("step-2");
+    ui.click("step-3");
     let title = ui.cx.debug_bounds("page-title").unwrap();
     let actions = ui.cx.debug_bounds("action-box").unwrap();
     let end = ui.cx.debug_bounds("page-end").unwrap();
@@ -232,7 +232,7 @@ fn test_t_gui_045_a_new_item_only_offers_the_steps_reached() {
     let mut ui = Ui::open(Section::Profiles);
     ui.click("new-profile");
     ui.click("next");
-    ui.click("step-3");
+    ui.click("step-4");
     assert_eq!(ui.at(), (Section::Profiles, Some(1)));
     ui.click("step-0");
     assert_eq!(ui.at(), (Section::Profiles, Some(0)));
@@ -242,7 +242,7 @@ fn test_t_gui_045_a_new_item_only_offers_the_steps_reached() {
 fn test_t_gui_046_a_profile_card_on_home_opens_its_review() {
     let mut ui = Ui::open(Section::Home);
     ui.click("open-quick-1");
-    assert_eq!(ui.at(), (Section::Profiles, Some(4)));
+    assert_eq!(ui.at(), (Section::Profiles, Some(5)));
     assert!(ui.model().locks.is_empty());
 }
 
@@ -250,7 +250,7 @@ fn test_t_gui_046_a_profile_card_on_home_opens_its_review() {
 fn test_t_gui_047_a_card_opens_on_the_review_and_edit_on_the_first_step() {
     let mut ui = Ui::open(Section::Profiles);
     ui.click("open-profile-0");
-    assert_eq!(ui.at(), (Section::Profiles, Some(4)));
+    assert_eq!(ui.at(), (Section::Profiles, Some(5)));
     ui.click("way-back");
     assert_eq!(ui.at(), (Section::Profiles, None));
     ui.click("edit-profile-0");
@@ -262,10 +262,10 @@ fn test_t_gui_048_the_review_tags_only_what_changed() {
     let mut ui = Ui::open(Section::Profiles);
     ui.click("open-profile-0");
     assert!(!ui.shows("changed-blocking"));
-    ui.click("step-2");
+    ui.click("step-3");
     // Saturday too.
     ui.click("when-0-5");
-    ui.click("step-4");
+    ui.click("step-5");
     assert!(ui.shows("changed-blocking"));
     for other in ["changed-name", "changed-groups", "changed-unlock"] {
         assert!(!ui.shows(other), "{other}");
@@ -392,7 +392,7 @@ fn test_t_gui_061_a_phone_shows_the_block_screen_and_no_fold_choice() {
     assert!(ui.model().blocked.is_none());
     ui.go(Section::Profiles);
     ui.click("open-profile-0");
-    ui.click("step-2");
+    ui.click("step-3");
     assert!(ui.shows("rule-warning-0-0"), "the Blocking step");
     assert!(!ui.shows("rule-open-0-0"), "no fold on a phone");
 }
@@ -474,8 +474,8 @@ fn test_t_gui_064_a_phones_guide_names_the_step_with_no_section_bar() {
 fn test_t_gui_065_the_field_typed_in_stays_above_the_keyboard() {
     let mut ui = Ui::phone();
     ui.go(Section::Profiles);
-    ui.click("open-profile-0");
-    ui.click("step-2");
+    ui.click("open-profile-2");
+    ui.click("step-3");
     ui.click("rule-daily-0-5");
     ui.click("Daily time");
     // The keyboard comes: Android leaves the app what is above it.
@@ -505,8 +505,8 @@ fn test_t_gui_066_a_phones_controls_are_big_enough_to_touch() {
     ui.go(Section::Profiles);
     tall(&mut ui, &["new-profile", "card-lock-0", "more-profile-0"]);
     ui.click("open-profile-0");
-    ui.click("step-2");
-    tall(&mut ui, &["step-2", "rule-warning-0-0"]);
+    ui.click("step-3");
+    tall(&mut ui, &["step-3", "rule-warning-0-0"]);
     ui.go(Section::Settings);
     tall(&mut ui, &["mode-0", "export"]);
 }
@@ -550,7 +550,7 @@ fn test_t_gui_067_a_phone_card_has_no_edit_and_keeps_delete_in_a_menu() {
     }
     ui.go(Section::Profiles);
     ui.click("open-profile-0");
-    assert_eq!(ui.at(), (Section::Profiles, Some(4)));
+    assert_eq!(ui.at(), (Section::Profiles, Some(5)));
 }
 
 #[test]
@@ -569,7 +569,7 @@ fn test_t_gui_069_nothing_runs_past_a_narrow_phone() {
     assert!(more.top() - card.top() < px(30.), "⋮ is under the name");
     ui.go(Section::Profiles);
     ui.click("open-profile-0");
-    ui.click("step-3");
+    ui.click("step-4");
     let label = bounds(&mut ui, "urgent-label");
     assert!(
         label.right() <= px(360.),
@@ -604,7 +604,7 @@ fn test_t_gui_071_a_phones_grids_are_centred() {
     };
     ui.go(Section::Profiles);
     ui.click("open-profile-0");
-    ui.click("step-1");
+    ui.click("step-2");
     centred(&mut ui, "profile-groups-0", "profile-groups-2");
     ui.go(Section::Groups);
     ui.click("open-group-0");
@@ -632,7 +632,7 @@ fn test_t_gui_072_a_title_stands_over_the_names_of_the_parts() {
     let title = height(&mut ui, "title:Unlock objects");
     ui.go(Section::Profiles);
     ui.click("open-profile-0");
-    ui.click("step-3");
+    ui.click("step-4");
     let part = height(&mut ui, "part:Wait");
     assert!(title > part, "title {title:?}, part {part:?}");
 }
@@ -689,6 +689,7 @@ fn test_t_gui_075_a_group_tile_shows_its_first_apps() {
     ui.go(Section::Profiles);
     ui.click("new-profile");
     ui.click("next");
+    ui.click("next");
     for shown in [
         "tile-app-Space Game",
         "tile-app-Music",
@@ -698,6 +699,39 @@ fn test_t_gui_075_a_group_tile_shows_its_first_apps() {
         assert!(ui.shows(shown), "{shown}");
     }
     assert!(!ui.shows("tile-app-Shop"), "the fourth is only counted");
+}
+
+#[test]
+fn test_t_gui_076_a_daily_time_profile_asks_for_days_and_times() {
+    let mut ui = Ui::open(Section::Profiles);
+    ui.click("new-profile");
+    ui.click("type-1");
+    ui.click("next");
+    assert!(!ui.shows("start-0"), "the starting points are hours");
+    ui.click("next");
+    ui.click("profile-groups-0");
+    ui.click("next");
+    assert!(!ui.shows("add-time"), "no hours");
+    assert!(ui.shows("rule-daily-0-0"));
+    ui.click("next");
+    assert!(ui.shows("used-up-note"));
+    ui.click("next");
+    ui.click("create");
+    let made = ui.model().profiles.pop().unwrap();
+    assert_eq!(made.daily_days.len(), 7);
+    assert!(made.weekly.is_empty());
+    let times: Vec<_> = made.groups.values().map(|r| r.daily_minutes).collect();
+    assert_eq!(times, [Some(60)]);
+}
+
+#[test]
+fn test_t_gui_078_a_locked_profile_keeps_its_type() {
+    let mut ui = Ui::with(Fake::new(Scenario::Locked, Look::default()));
+    ui.go(Section::Profiles);
+    ui.click("edit-profile-0");
+    ui.click("type-1");
+    ui.click("step-3");
+    assert!(ui.shows("add-time"), "still hours");
 }
 
 #[test]

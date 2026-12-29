@@ -118,6 +118,11 @@ impl Sim {
             ..Group::default()
         }));
         self.ok(Request::SaveProfile(Profile {
+            daily_days: if rule.is_timed() {
+                afe_lock_core::EVERY_DAY.to_vec()
+            } else {
+                Vec::new()
+            },
             id: "p".into(),
             name: "Work".into(),
             message: Some("Back to work".into()),

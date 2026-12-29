@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{DateTime, NaiveDate, NaiveDateTime};
+use chrono::{DateTime, Datelike as _, NaiveDate, NaiveDateTime, Weekday};
 use serde::{Deserialize, Serialize};
 
 use crate::locks::{SESSION_WARNING, strictest};
@@ -67,11 +67,11 @@ impl Data {
             })
     }
 
-    /// The lowest of the daily times any profile sets on it.
-    pub fn daily_limit(&self, timed: Timed) -> Option<u32> {
+    /// The lowest of the daily times set on it by the profiles that count that day.
+    pub fn daily_limit(&self, timed: Timed, day: Weekday) -> Option<u32> {
         self.profiles
             .values()
-            .filter(|p| !p.deleted)
+            .filter(|p| !p.deleted && p.value.daily_days.contains(&day))
             .flat_map(|p| self.times(&p.value))
             .filter(|(t, ..)| *t == timed)
             .map(|(.., minutes)| minutes)
@@ -541,7 +541,8 @@ impl Core {
     }
 
     fn left(&self, timed: Timed) -> Option<u64> {
-        let limit = u64::from(self.data.daily_limit(timed)?) * 60;
+        let today = self.moment(0).local.weekday();
+        let limit = u64::from(self.data.daily_limit(timed, today)?) * 60;
         Some(limit.saturating_sub(self.used(&timed.key(), self.moment(0))))
     }
 

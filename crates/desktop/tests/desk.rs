@@ -57,6 +57,7 @@ impl Sim {
             })
             .unwrap();
         desk.save_profile(Profile {
+            daily_days: daily_minutes.map_or_else(Vec::new, |_| afe_lock_core::EVERY_DAY.to_vec()),
             id: "p".into(),
             name: "p".into(),
             groups: BTreeMap::from([(

@@ -147,6 +147,7 @@ impl Core {
             });
         }
         let today = at.local.date();
+        let weekday = today.weekday();
         let midnight = self.utc_of(
             today
                 .succ_opt()
@@ -154,8 +155,9 @@ impl Core {
                 .and_time(Default::default()),
         );
         let opened = self.live.opened_time.get(&profile.id);
-        for (timed, rule, _) in self.data.times(profile) {
-            let Some(limit) = self.data.daily_limit(timed) else {
+        let timed_today = profile.daily_days.contains(&weekday);
+        for (timed, rule, _) in self.data.times(profile).filter(|_| timed_today) {
+            let Some(limit) = self.data.daily_limit(timed, weekday) else {
                 continue;
             };
             // For the warning: the app in front goes on using today's time.
@@ -231,9 +233,8 @@ impl Core {
         for profile in self.profiles() {
             let pause = self.live.pause.get(&profile.id).filter(|p| at.run < p.end);
             for hold in self.holds(profile, at) {
-                let kept = pause.is_none_or(|p| {
-                    hold.timed.is_some() && profile.unlock.used_time_final && !p.emergency
-                });
+                // Only the emergency unlock opens a used-up time.
+                let kept = pause.is_none_or(|p| hold.timed.is_some() && !p.emergency);
                 let handling = match hold.timed {
                     Some(Timed::Group(group)) => {
                         self.handling(profile.groups.get_key_value(group).into_iter(), app)
@@ -248,7 +249,8 @@ impl Core {
                         on_open,
                         warning,
                         message: profile.message.as_deref(),
-                        way_out: profile.unlock.emergency || self.way_out(&profile.unlock.gate),
+                        way_out: profile.unlock.emergency
+                            || hold.timed.is_none() && self.way_out(&profile.unlock.gate),
                     });
                 }
             }

@@ -21,12 +21,11 @@ fn p() -> Target {
 }
 
 /// Group `fun` with 1 minute a day, already used, in profile `p`.
-fn used_up(used_time_final: bool, emergency: bool) -> Sim {
+fn used_up(emergency: bool) -> Sim {
     let mut s = Sim::at(&monday("08:00"));
     s.group("fun", &["game"]);
     let mut profile = profile("p", &["fun"]);
     daily(&mut profile, "fun", 1);
-    profile.unlock.used_time_final = used_time_final;
     profile.unlock.emergency = emergency;
     s.core.save_profile(profile).unwrap();
     s.open("game");
@@ -137,32 +136,28 @@ fn test_t_unit_020_until_next_period_depends_on_the_lock() {
     let mut s = Sim::at(&monday("09:30"));
     s.group("fun", &["game"]);
     let mut profile = profile("p", &["fun"]);
-    daily(&mut profile, "fun", 1);
     profile.weekly = vec![
         weekly(&[Mon], "09:00", "12:00"),
         weekly(&[Mon], "14:00", "15:00"),
     ];
     s.core.save_profile(profile).unwrap();
-    s.open("game");
-    s.minutes(1);
-    s.screen = Screen::default();
     s.core.lock_now("p", 60, false).unwrap();
     s.unlock("p", Until::NextPeriod);
 
     assert!(!s.blocked("game"));
     s.minutes(4 * 60);
-    assert!(!s.blocked("game"), "used-up time stays open until midnight");
+    assert!(!s.blocked("game"), "open between the two intervals");
     s.minutes(30);
     assert!(s.blocked("game"), "the next interval locks again");
 }
 
 #[test]
-fn test_t_unit_021_final_used_time_survives_an_unlock() {
-    let mut s = used_up(true, false);
+fn test_t_unit_021_used_up_time_survives_an_unlock() {
+    let mut s = used_up(false);
     s.group("chat", &["talk"]);
     let mut profile = profile("p", &["fun", "chat"]);
     daily(&mut profile, "fun", 1);
-    profile.unlock.used_time_final = true;
+    daily(&mut profile, "chat", 60);
     s.core.delete_profile("p").unwrap_err();
     s.core.save_profile(profile).unwrap();
     s.core.lock_now("p", 60, false).unwrap();
@@ -195,8 +190,8 @@ fn test_t_unit_022_emergency_waits_an_hour_once_a_week() {
 }
 
 #[test]
-fn test_t_unit_023_emergency_opens_final_used_time() {
-    let mut s = used_up(true, true);
+fn test_t_unit_023_emergency_opens_used_up_time() {
+    let mut s = used_up(true);
     s.core.request(&p(), true).unwrap();
     s.minutes(60);
     s.core.confirm(&p(), Until::NextPeriod).unwrap();
@@ -225,48 +220,65 @@ fn test_t_unit_024_no_method_and_no_emergency_means_waiting() {
 
 #[test]
 fn test_t_unit_044_a_shared_used_group_needs_every_profile() {
-    let mut s = used_up(false, false);
-    s.profile("q", &["fun"]);
-    s.limit("q", "fun", 1);
-    s.unlock("p", Until::NextPeriod);
-    assert!(s.blocked("game"));
-    s.unlock("q", Until::NextPeriod);
-    assert!(!s.blocked("game"));
-
-    let mut s = used_up(false, false);
+    let mut s = used_up(true);
     let mut other = profile("q", &["fun"]);
-    other.unlock.used_time_final = true;
+    other.unlock.emergency = true;
     daily(&mut other, "fun", 1);
     s.core.save_profile(other).unwrap();
+    emergency(&mut s, "p");
+    assert!(s.blocked("game"));
+    emergency(&mut s, "q");
+    assert!(!s.blocked("game"));
+}
+
+#[test]
+fn test_t_unit_095_used_up_time_alone_has_only_the_emergency_way_out() {
+    let mut s = used_up(false);
+    assert_eq!(s.core.request(&p(), false), Err(Refusal::UsedUp));
+    assert!(!s.core.block("game").unwrap().unlockable);
+    assert!(s.core.status("p").unwrap().used_up_only);
+
+    let s = used_up(true);
+    assert!(s.core.block("game").unwrap().unlockable);
+
+    // A lock now over it can still be waited out: the used-up time stays.
+    let mut s = used_up(false);
+    s.core.lock_now("p", 60, false).unwrap();
+    assert!(!s.core.status("p").unwrap().used_up_only);
+    assert!(s.core.block("game").unwrap().unlockable);
     s.unlock("p", Until::NextPeriod);
-    s.unlock("q", Until::NextPeriod);
     assert!(s.blocked("game"));
 }
 
 #[test]
 fn test_t_unit_087_an_apps_used_up_time_follows_the_same_unlock_rules() {
-    for used_time_final in [false, true] {
-        let mut s = Sim::at(&monday("08:00"));
-        s.group("fun", &["game"]);
-        let mut p = profile("p", &["fun"]);
-        app_daily(&mut p, "fun", "game", 1);
-        p.unlock.used_time_final = used_time_final;
-        s.core.save_profile(p).unwrap();
-        s.open("game");
-        s.minutes(1);
-        assert!(s.blocked("game"));
-        s.unlock("p", Until::NextPeriod);
-        assert_eq!(s.blocked("game"), used_time_final);
-    }
+    let mut s = Sim::at(&monday("08:00"));
+    s.group("fun", &["game"]);
+    let mut p = profile("p", &["fun"]);
+    app_daily(&mut p, "fun", "game", 1);
+    p.unlock.emergency = true;
+    s.core.save_profile(p).unwrap();
+    s.open("game");
+    s.minutes(1);
+    assert!(s.blocked("game"));
+    emergency(&mut s, "p");
+    assert!(!s.blocked("game"));
 }
 
-/// A profile with an interval, a group with a daily time, Medium, locked by lock now.
+/// Asks for the emergency unlock, waits its hour and confirms.
+fn emergency(s: &mut Sim, profile: &str) {
+    let target = Target::Profile(profile.into());
+    s.core.request(&target, true).unwrap();
+    s.minutes(60);
+    s.core.confirm(&target, Until::NextPeriod).unwrap();
+}
+
+/// A Schedule profile with an interval, Medium, locked by lock now.
 fn rich() -> (Sim, Profile) {
     let mut s = Sim::at(&monday("08:00"));
     s.group("fun", &["game"]);
     s.group("chat", &["talk"]);
     let mut profile = profile("p", &["fun"]);
-    daily(&mut profile, "fun", 30);
     profile.weekly = vec![weekly(&[Mon], "09:00", "12:00")];
     s.core.save_profile(profile.clone()).unwrap();
     s.core.lock_now("p", 60, false).unwrap();
@@ -285,6 +297,28 @@ fn test_t_unit_025_stricter_changes_apply_while_locked() {
     assert_eq!(s.core.save_group(group("fun", &["game", "video"])), Ok(()));
     assert!(s.blocked("video"));
     assert_eq!(s.core.lock_now("p", 90, false), Ok(()));
+}
+
+#[test]
+fn test_t_unit_094_a_locked_daily_profile_keeps_its_type_and_days() {
+    let mut s = Sim::at(&monday("08:00"));
+    s.group("fun", &["game"]);
+    let mut held = profile("p", &["fun"]);
+    held.daily_days = vec![Mon];
+    daily(&mut held, "fun", 30);
+    s.core.save_profile(held.clone()).unwrap();
+    s.core.lock_now("p", 60, false).unwrap();
+
+    let mut fewer = held.clone();
+    fewer.daily_days = vec![chrono::Weekday::Tue];
+    assert_eq!(s.core.save_profile(fewer), Err(Refusal::Locked));
+    let mut scheduled = held.clone();
+    scheduled.daily_days.clear();
+    scheduled.groups = rules(&["fun"]);
+    assert_eq!(s.core.save_profile(scheduled), Err(Refusal::Locked));
+
+    held.daily_days.push(chrono::Weekday::Tue);
+    assert!(s.core.save_profile(held).is_ok());
 }
 
 #[test]

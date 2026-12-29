@@ -157,12 +157,21 @@ pub fn rules(groups: &[&str]) -> BTreeMap<String, Rule> {
         .collect()
 }
 
+/// Makes it a Daily time profile, of every day unless it has its days already.
+fn timed(profile: &mut Profile) {
+    if profile.daily_days.is_empty() {
+        profile.daily_days = EVERY_DAY.to_vec();
+    }
+}
+
 pub fn daily(profile: &mut Profile, group: &str, minutes: u32) {
+    timed(profile);
     profile.groups.get_mut(group).unwrap().daily_minutes = Some(minutes);
 }
 
 /// A daily time of its own for a desktop app of a group.
 pub fn app_daily(profile: &mut Profile, group: &str, id: &str, minutes: u32) {
+    timed(profile);
     let rule = profile.groups.get_mut(group).unwrap();
     rule.app_minutes.insert(app(id), minutes);
 }
@@ -184,7 +193,6 @@ pub fn profile(id: &str, groups: &[&str]) -> Profile {
             gate: gate(&[Method::Wait], 1),
             minutes: 15,
             emergency: false,
-            used_time_final: false,
         },
         ..Profile::default()
     }

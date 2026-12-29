@@ -21,6 +21,8 @@ tests:
   - T-UNIT-043
   - T-UNIT-064
   - T-UNIT-081
+  - T-UNIT-093
+  - T-UNIT-096
 ---
 
 ## Intent
@@ -29,7 +31,7 @@ The user sorts distracting apps once, then reuses that sorting to lock them.
 
 ## Rules
 
-- R1 When a profile is saved, the system shall keep its name, its icon, its unlock settings and, for each group it uses, how that group locks: close or fold, warning, daily time and any daily time of its own for an app of the group.
+- R1 When a profile is saved, the system shall keep its name, its icon, its type (Schedule, or Daily time with its days), its unlock settings and, for each group it uses, how that group locks: close or fold, warning, daily time and any daily time of its own for an app of the group.
 - R2 When a group is saved, the system shall keep its name, its icon (one of 20) and its apps (desktop, phone or both).
 - R3 If a profile has no group, or a group has no app, the system shall refuse to save it.
 - R4 When an app is in several groups or profiles, the system shall block it while any one of them locks it.
@@ -38,6 +40,8 @@ The user sorts distracting apps once, then reuses that sorting to lock them.
 - R7 When a group is saved without any profile, the system shall keep it and block nothing because of it.
 - R8 If a group used by a profile is deleted, the system shall refuse.
 - R9 When a profile has a message, the system shall give it with every block that profile causes.
+- R10 If a Daily time profile has a group with no daily time, or an interval, or a Schedule profile has a daily time, the system shall refuse to save it.
+- R11 When a profile saved before the two types is read, the system shall make it a Daily time profile of every day if it has daily times and no interval, else a Schedule profile without daily times.
 
 ## Invariants
 
@@ -54,6 +58,8 @@ The user sorts distracting apps once, then reuses that sorting to lock them.
 - A7 (R8) Given a group used by a profile, when it is deleted, then it is refused and the profile is unchanged. [T-UNIT-043]
 - A8 (R9) Given a profile with a message, when one of its apps is blocked, then the message comes with the block; without a message none does. [T-UNIT-064]
 - A9 (R2) Given a group with an icon outside the 20, when saved, then it is refused; one of them is kept. [T-UNIT-081]
+- A10 (R10) Given a Daily time profile with a group without a time or with an interval, or a Schedule profile with a daily time, when saved, then it is refused. [T-UNIT-093]
+- A11 (R11) Given old profiles with daily times only and with both, when read, then the first is Daily time every day and the second Schedule without daily times. [T-UNIT-096]
 
 ## Decisions
 

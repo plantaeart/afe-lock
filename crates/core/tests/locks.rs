@@ -5,7 +5,7 @@
 mod common;
 
 use afe_lock_core::*;
-use chrono::Weekday::Mon;
+use chrono::{Weekday, Weekday::Mon};
 use common::*;
 
 /// One game in group `fun`, in profile `p`.
@@ -34,6 +34,7 @@ fn test_t_unit_001_saved_profile_reads_back() {
     p.message = Some("read a book".into());
     p.strength = Strength::Hard;
     p.icon = "moon".into();
+    daily(&mut p, "b", 60);
     p.groups.insert(
         "a".into(),
         Rule {
@@ -240,9 +241,10 @@ fn test_t_unit_010_used_up_group_blocks_until_midnight() {
     let mut s = Sim::at(&monday("08:00"));
     s.group("fun", &["game"]);
     s.group("chat", &["talk"]);
-    s.profile("p", &["fun", "chat"]);
-    s.limit("p", "fun", 1);
-    s.limit("p", "chat", 60);
+    let mut p = profile("p", &["fun", "chat"]);
+    daily(&mut p, "fun", 1);
+    daily(&mut p, "chat", 60);
+    s.core.save_profile(p).unwrap();
     s.open("game");
     s.minutes(1);
 
@@ -253,6 +255,91 @@ fn test_t_unit_010_used_up_group_blocks_until_midnight() {
     s.screen = Screen::default();
     s.minutes(16 * 60);
     assert!(!s.blocked("game"));
+}
+
+#[test]
+fn test_t_unit_092_a_daily_time_limits_only_its_days() {
+    let mut s = Sim::at(&monday("08:00"));
+    s.group("fun", &["game"]);
+    let mut weekend = profile("weekend", &["fun"]);
+    weekend.daily_days = vec![Weekday::Sat, Weekday::Sun];
+    daily(&mut weekend, "fun", 30);
+    s.core.save_profile(weekend).unwrap();
+    let mut always = profile("always", &["fun"]);
+    daily(&mut always, "fun", 60);
+    s.core.save_profile(always).unwrap();
+
+    s.open("game");
+    s.minutes(59);
+    assert!(
+        !s.blocked("game"),
+        "Monday: the weekend's 30 minutes do not count"
+    );
+    s.minutes(1);
+    assert!(s.blocked("game"));
+
+    s.restart("2027-01-09 08:00");
+    s.open("game");
+    s.minutes(29);
+    assert!(!s.blocked("game"));
+    s.minutes(1);
+    assert!(s.blocked("game"), "Saturday: 30 minutes");
+}
+
+#[test]
+fn test_t_unit_093_each_type_refuses_the_others_settings() {
+    let mut s = Sim::at(&monday("08:00"));
+    s.group("fun", &["game"]);
+    s.group("chat", &["talk"]);
+    let mut timed = profile("p", &["fun", "chat"]);
+    daily(&mut timed, "fun", 30);
+    assert_eq!(
+        s.core.save_profile(timed.clone()),
+        Err(Refusal::GroupWithoutDailyTime)
+    );
+    daily(&mut timed, "chat", 30);
+    timed.weekly = vec![weekly(&[Weekday::Mon], "09:00", "12:00")];
+    assert_eq!(
+        s.core.save_profile(timed),
+        Err(Refusal::HoursInDailyProfile)
+    );
+
+    let mut scheduled = profile("q", &["fun"]);
+    scheduled.groups.get_mut("fun").unwrap().daily_minutes = Some(30);
+    assert_eq!(
+        s.core.save_profile(scheduled),
+        Err(Refusal::DailyTimeInSchedule)
+    );
+}
+
+#[test]
+fn test_t_unit_096_profiles_saved_before_the_two_types_get_one() {
+    let mut s = Sim::at(&monday("08:00"));
+    s.group("fun", &["game"]);
+    for id in ["times", "both"] {
+        let mut p = profile(id, &["fun"]);
+        daily(&mut p, "fun", 30);
+        s.core.save_profile(p).unwrap();
+    }
+    // As an earlier version wrote them: no days, and hours beside a daily time.
+    let mut backup: serde_json::Value = serde_json::from_str(&s.core.export()).unwrap();
+    let profiles = &mut backup["data"]["profiles"];
+    for id in ["times", "both"] {
+        let value = profiles[id]["value"].as_object_mut().unwrap();
+        value.remove("daily_days");
+        profiles[id]["changed"] = serde_json::json!(i64::MAX);
+    }
+    profiles["both"]["value"]["weekly"] =
+        serde_json::json!([{"days": ["Mon"], "from": "09:00:00", "to": "12:00:00"}]);
+
+    let mut other = Sim::at(&monday("08:00"));
+    other.core.import(&backup.to_string()).unwrap();
+    let read = |id: &str| other.core.profile(id).unwrap().value.clone();
+    assert_eq!(read("times").daily_days.len(), 7);
+    assert_eq!(read("times").groups["fun"].daily_minutes, Some(30));
+    assert!(read("both").daily_days.is_empty());
+    assert_eq!(read("both").groups["fun"].daily_minutes, None);
+    assert_eq!(read("both").weekly.len(), 1);
 }
 
 #[test]
@@ -453,12 +540,17 @@ fn test_t_unit_084_another_profile_cannot_loosen_a_locked_daily_time() {
     let mut s = Sim::at(&monday("08:00"));
     s.group("fun", &["game"]);
     for (id, minutes) in [("a", 2), ("b", 1)] {
-        s.profile(id, &["fun"]);
-        s.limit(id, "fun", minutes);
+        let mut p = profile(id, &["fun"]);
+        p.unlock.emergency = true;
+        daily(&mut p, "fun", minutes);
+        s.core.save_profile(p).unwrap();
     }
     s.open("game");
     s.minutes(1);
-    s.unlock("b", Until::NextPeriod);
+    let b = Target::Profile("b".into());
+    s.core.request(&b, true).unwrap();
+    s.minutes(60);
+    s.core.confirm(&b, Until::NextPeriod).unwrap();
     assert!(s.blocked("game"), "a still holds it, at the lowest time");
 
     let mut looser = s.core.profile("b").unwrap().value.clone();

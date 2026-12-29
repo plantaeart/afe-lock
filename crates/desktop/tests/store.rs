@@ -71,6 +71,7 @@ fn set_up(core: &mut Core) {
     let mut profile = Profile {
         id: "work".into(),
         name: "Work".into(),
+        daily_days: afe_lock_core::EVERY_DAY.to_vec(),
         groups: BTreeMap::from([("games".into(), rule)]),
         ..Profile::default()
     };

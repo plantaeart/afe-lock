@@ -23,6 +23,7 @@ tests:
   - T-UNIT-080
   - T-UNIT-084
   - T-UNIT-088
+  - T-UNIT-094
 ---
 
 ## Intent
@@ -31,8 +32,8 @@ A lock is worth nothing if the profile behind it can be weakened while it runs.
 
 ## Rules
 
-- R1 While a profile is locked, the system shall accept added apps, groups and intervals, a longer interval or lock now, a change from Medium to Hard, for a group or an app in it a lower or new daily time, and for a group fold to close and a shorter warning.
-- R2 While a profile is locked, the system shall refuse removed apps, groups or intervals, a shorter lock, Hard to Medium, deletion, for a group or an app in it a higher or removed daily time, and for a group close to fold and a longer warning.
+- R1 While a profile is locked, the system shall accept added apps, groups and intervals, a longer interval or lock now, a change from Medium to Hard, for a group or an app in it a lower or new daily time, added days of a Daily time profile, and for a group fold to close and a shorter warning.
+- R2 While a profile is locked, the system shall refuse removed apps, groups or intervals, a shorter lock, Hard to Medium, deletion, for a group or an app in it a higher or removed daily time, removed days, a change of type, and for a group close to fold and a longer warning.
 - R3 While a profile is locked, the system shall refuse any change to its unlock settings.
 - R4 While any profile is locked, or a focus session that needs a method to stop is running, the system shall refuse to register, replace or remove a printed code, barcode or NFC tag.
 - R5 While a profile is unlocked for some minutes, the system shall treat it as locked for changes.
@@ -52,6 +53,7 @@ A lock is worth nothing if the profile behind it can be weakened while it runs.
 - A9 (R1, R2) Given a locked profile, when a group in it goes from close to fold, gets a longer warning or more daily time, it is refused; the other way is saved. [T-UNIT-080]
 - A10 (R2) Given a group two profiles give a daily time, one locked, when the other raises or drops its lower time, it is refused. [T-UNIT-084]
 - A11 (R1, R2) Given a locked profile, when an app of it gets a daily time or a lower one it is saved, and a higher or removed one is refused. [T-UNIT-088]
+- A12 (R1, R2) Given a locked Daily time profile, when a day is added it is saved; a removed day or a change of type is refused. [T-UNIT-094]
 
 ## Decisions
 

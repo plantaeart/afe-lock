@@ -14,6 +14,8 @@ pub struct Status {
     pub locked_until: Option<i64>,
     /// Since when it has been locked without a break, as far as this device saw.
     pub locked_since: Option<i64>,
+    /// Only used-up daily times hold it: no unlock method applies, the emergency one does.
+    pub used_up_only: bool,
     /// When the emergency unlock can be used again; `None` when it can now.
     pub emergency_back: Option<i64>,
     /// It is unlocked for now.
@@ -82,7 +84,8 @@ impl Core {
                 Some(app) => self.app_time_left(app),
                 None => self.time_left(&group),
             };
-            let (Some(left), Some(limit)) = (left, self.data.daily_limit(timed)) else {
+            let today = self.moment(0).local.weekday();
+            let (Some(left), Some(limit)) = (left, self.data.daily_limit(timed, today)) else {
                 continue;
             };
             found.push(DailyTime {
@@ -116,7 +119,9 @@ impl Core {
             .filter(|r| !r.deleted)?
             .value;
         let now = self.moment(0);
-        let locked_until = self.holds(profile, now).iter().map(|h| h.until).max();
+        let holds = self.holds(profile, now);
+        let used_up_only = !holds.is_empty() && holds.iter().all(|h| h.timed.is_some());
+        let locked_until = holds.iter().map(|h| h.until).max();
         let open = match self.live.pause.get(&profile.id) {
             Some(pause) if locked_until.is_some() && now.run < pause.end => Some(Opened::Until(
                 now.utc.saturating_add_unsigned(pause.end - now.run),
@@ -139,6 +144,7 @@ impl Core {
                 .map(|used| used + EMERGENCY_EVERY_SECONDS)
                 .filter(|&back| back > now.utc),
             locked_until,
+            used_up_only,
             open,
             next_start: self.next_start(profile, now),
         })
