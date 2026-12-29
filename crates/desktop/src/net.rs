@@ -88,15 +88,15 @@ async fn run<H: Host>(
     reach: Reach,
     mut stopped: oneshot::Receiver<()>,
 ) -> Result<(), String> {
-    let secret = loop {
-        match key(&*host) {
-            Some(secret) => break secret,
-            // No service yet.
-            None => tokio::select! {
-                _ = &mut stopped => return Ok(()),
-                () = sleep(LOOK) => {}
-            },
+    // Nothing is opened until there is someone to reach.
+    while host.with(|service| service.wants_network()) != Some(true) {
+        tokio::select! {
+            _ = &mut stopped => return Ok(()),
+            () = sleep(LOOK) => {}
         }
+    }
+    let Some(secret) = key(&*host) else {
+        return Ok(());
     };
     let builder = match reach {
         Reach::Internet => Endpoint::builder(presets::N0),

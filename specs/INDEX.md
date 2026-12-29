@@ -16,12 +16,12 @@ The rules are in `specs/spec-template.yaml`; the method is the `afe-spec` skill.
 | SAFE | 0 | 0 | 2 | 0 | 0 | 2 |
 | DESK | 0 | 1 | 4 | 0 | 0 | 5 |
 | AND | 0 | 5 | 0 | 0 | 0 | 5 |
-| SYNC | 0 | 2 | 0 | 0 | 0 | 2 |
+| SYNC | 0 | 1 | 1 | 0 | 0 | 2 |
 | HARD | 0 | 0 | 0 | 0 | 0 | 0 |
 | UI | 0 | 3 | 2 | 0 | 0 | 5 |
 | OPS | 0 | 0 | 0 | 0 | 0 | 0 |
 
-Test codes in test names: UNIT 98, GUI 84, AND 0, DESK 49.
+Test codes in test names: UNIT 98, GUI 84, AND 0, DESK 50.
 
 ## CORE
 
@@ -76,7 +76,7 @@ Pairing and sharing between devices.
 
 | Code | Title | Status | Summary |
 | --- | --- | --- | --- |
-| `S-SYNC-001` | Pairing devices | approved, critical | A phone scans a QR code shown by a computer; the two then know each other by key, with no account. |
+| `S-SYNC-001` | Pairing devices | implemented, critical | A phone scans a QR code shown by a computer; the two then know each other by key, with no account. |
 | `S-SYNC-002` | Sharing setup and locks | approved, critical | Paired devices share profiles, groups, time used and locks, and never loosen a lock by doing so. |
 
 ## UI

@@ -266,3 +266,4 @@
 | `T-DESK-047` | `crates/desktop/tests/share.rs` | `S-SYNC-001` |
 | `T-DESK-048` | `crates/desktop/tests/share.rs` | `S-SYNC-001` |
 | `T-DESK-049` | `crates/desktop/tests/share.rs` | `S-SYNC-002` |
+| `T-DESK-050` | `crates/desktop/tests/share.rs` | `S-SYNC-001` |

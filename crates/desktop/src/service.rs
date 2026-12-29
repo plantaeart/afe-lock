@@ -372,7 +372,8 @@ impl<S: System> Service<S> {
             }
             Request::Pair => {
                 self.show_code()?;
-                None
+                // The first time, the network is started for it.
+                self.code().map_or(said("Making the code..."), |_| None)
             }
             Request::CancelPair => {
                 self.hide_code();

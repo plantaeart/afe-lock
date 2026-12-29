@@ -100,7 +100,7 @@ impl Device {
     }
 
     /// The phone's time, as the app will count it.
-    fn now(&self) -> Tick {
+    pub fn now(&self) -> Tick {
         let uptime = self.shell("cat /proc/uptime");
         let seconds = uptime.split('.').next().unwrap().parse().unwrap();
         Tick {

@@ -5,10 +5,15 @@
 
 mod common;
 
+use std::fs;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
 use std::thread::sleep;
 use std::time::Duration;
 
-use afe_lock_core::Rule;
+use afe_lock_android::{Phone, Seen, look};
+use afe_lock_core::{App, Group, Platform, Profile, Rule};
+use afe_lock_desktop::{Node, Reach, Request, Response, Service, State, new_id};
 use common::{APP, VIRTUAL};
 
 /// Apps of the virtual phone's image: one to lock, one that stays free.
@@ -166,6 +171,98 @@ fn t_and_030_a_countdown_grows_rather_than_cut_the_name() {
     assert!(came, "no countdown");
     let [_, top, _, bottom] = shown.unwrap();
     assert!(bottom - top > 60 * 510 / 160, "{top} to {bottom}");
+}
+
+/// Stands for the computer: the same service, reached over the network.
+fn computer(folder: &Path) -> Arc<Mutex<Service<Phone>>> {
+    let mut system = Phone::new(Vec::new(), [].into());
+    system.model = "Test computer".into();
+    let mut service = Service::open(folder, system, VIRTUAL.now());
+    let seen = Seen {
+        front: None,
+        screen_off: false,
+        seeing: true,
+    };
+    look(&mut service, seen, VIRTUAL.now());
+    Arc::new(Mutex::new(service))
+}
+
+fn ask(service: &Mutex<Service<Phone>>, request: Request) -> Option<State> {
+    match service.lock().unwrap().handle(request).unwrap() {
+        Response::State(state) => Some(*state),
+        Response::Done(_) => None,
+    }
+}
+
+#[test]
+#[ignore = "needs the virtual phone and the internet: `just android-e2e`"]
+fn t_and_031_a_lock_made_on_a_paired_computer_holds_on_the_phone() {
+    VIRTUAL.shell("input keyevent KEYCODE_HOME");
+    VIRTUAL.switch_service(false);
+    VIRTUAL.reinstall();
+    VIRTUAL.shell(&format!("pm clear {APP}"));
+    let folder = std::env::temp_dir().join(format!("afe-lock-computer-{}", new_id()));
+    let computer = computer(&folder);
+    let _node = Node::start(computer.clone(), Reach::Internet).unwrap();
+    let state = || ask(&computer, Request::State).unwrap();
+    VIRTUAL.within(30, "the computer has no address", || {
+        let asked = computer.lock().unwrap().handle(Request::Pair);
+        asked.is_ok() && state().code.is_some()
+    });
+    // What the camera would read, left where only the app can find it.
+    let code = state().code.unwrap().replace('\'', "");
+    VIRTUAL.shell(&format!(
+        "run-as {APP} sh -c 'mkdir -p files/data && echo '\\''{code}'\\'' > files/data/join'"
+    ));
+    VIRTUAL.switch_service(true);
+    VIRTUAL.open(APP);
+    VIRTUAL.within(60, "not paired", || state().devices.len() == 1);
+
+    ask(
+        &computer,
+        Request::SaveGroup(Group {
+            id: "fun".into(),
+            name: "Fun".into(),
+            apps: [App {
+                platform: Platform::Phone,
+                id: LOCKED.into(),
+            }]
+            .into(),
+            ..Group::default()
+        }),
+    );
+    let rule = Rule {
+        warning_minutes: 0,
+        ..Rule::default()
+    };
+    ask(
+        &computer,
+        Request::SaveProfile(Profile {
+            id: "p".into(),
+            name: "Work".into(),
+            groups: [("fun".to_owned(), rule)].into(),
+            ..Profile::default()
+        }),
+    );
+    ask(
+        &computer,
+        Request::LockNow {
+            profile: "p".into(),
+            minutes: 10,
+        },
+    );
+    VIRTUAL.shell("input keyevent KEYCODE_HOME");
+    // Told within a few seconds, then the app is left.
+    VIRTUAL.within(40, "the phone did not take the lock", || {
+        VIRTUAL.open(LOCKED);
+        VIRTUAL.reaches(3, || VIRTUAL.front().contains(APP))
+    });
+    let others = state().others;
+    assert!(
+        others.iter().any(|app| app.id == LOCKED),
+        "its apps are listed"
+    );
+    let _ = fs::remove_dir_all(&folder);
 }
 
 #[test]

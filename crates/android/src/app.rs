@@ -48,7 +48,7 @@ impl Host for Here {
 
 fn reach(screen_on: bool) {
     let mut node = locked(&NODE);
-    if !screen_on {
+    if !screen_on || Here.with(|service| service.wants_network()) != Some(true) {
         *node = None;
     } else if node.is_none() {
         *node = Node::start(Arc::new(Here), Reach::Internet)
@@ -516,7 +516,8 @@ fn back(screens: Entity<Screens<Pocket>>, window: AnyWindowHandle, app: tauri::A
 pub fn run() {
     android_logger::init_once(
         android_logger::Config::default()
-            .with_max_level(log::LevelFilter::Info)
+            // Above this, the network library writes several lines a second.
+            .with_max_level(log::LevelFilter::Warn)
             .with_tag("afe-lock"),
     );
     let kotlin = tauri::plugin::Builder::<tauri::Wry, ()>::new("lock")

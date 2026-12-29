@@ -48,6 +48,8 @@ nix develop --command just phone-shots   # every screen on made-up data, dark an
 | Lock with a warning while Calculator is in front | countdown above it, touches go through, then it is left | | |
 | Daily time of 1 minute | counts only while the app is in front and the screen is on | | |
 | Phone, home screen, Settings, keyboard and afe-lock in the locked group | none is ever left | | |
+| Settings, "Pair with a computer", scan the code on the computer | each lists the other in Settings | | |
+| Paired: "Lock now" on the computer, then open Calculator on the phone | left within 10 seconds; unlocking on either opens both | | |
 | Unlock by waiting | wait, confirm, the app opens and locks again after the minutes | | |
 | Emergency unlock | offered to confirm 1 hour after asking; refused again within 7 days | | |
 | Register a barcode | the camera opens upright and reads a product | | |

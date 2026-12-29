@@ -256,6 +256,20 @@ fn test_t_desk_049_changes_reach_the_other_and_nothing_is_sent_twice() {
     assert!(!laptop.service.answer("phone-key", asked).carries());
 }
 
+#[test]
+fn test_t_desk_050_the_network_is_used_only_to_pair_or_share() {
+    let (mut laptop, mut phone) = (Device::new("laptop-key"), Device::new("phone-key"));
+    assert!(!laptop.service.wants_network() && !phone.service.wants_network());
+    let code = laptop.code();
+    assert!(laptop.service.wants_network());
+    laptop.ok(Request::CancelPair);
+    assert!(!laptop.service.wants_network());
+    phone.ok(Request::Join(code));
+    assert!(phone.service.wants_network());
+    let (laptop, phone) = paired();
+    assert!(laptop.service.wants_network() && phone.service.wants_network());
+}
+
 /// Waits for what the network does in its own time.
 fn within(seconds: u64, what: &str, mut done: impl FnMut() -> bool) {
     for _ in 0..seconds * 10 {
@@ -305,7 +319,7 @@ fn test_t_desk_048_two_devices_find_each_other_over_the_network() {
         .unwrap();
     within(10, "no code", || {
         let _ = laptop.lock().unwrap().handle(Request::Pair);
-        state(&laptop).code.is_some() && phone.lock().unwrap().secret_key().is_some()
+        state(&laptop).code.is_some()
     });
     let code = state(&laptop).code.unwrap();
     phone.lock().unwrap().handle(Request::Join(code)).unwrap();

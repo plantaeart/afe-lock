@@ -152,11 +152,19 @@ impl<S: System> Service<S> {
         self.pairing.address = Some(address);
     }
 
-    /// The code on show, as the QR holds it.
+    /// Whether there is anyone to reach: a device paired, or one being paired.
+    pub fn wants_network(&self) -> bool {
+        !self.shelf.peers.is_empty()
+            || self.pairing.code.is_some()
+            || self.pairing.joining.is_some()
+    }
+
+    /// The code on show, as the QR holds it; `None` until the network says where this
+    /// device is.
     pub(crate) fn code(&self) -> Option<String> {
         let (secret, _) = self.pairing.code.as_ref()?;
         let code = Code {
-            id: self.shelf.id.clone(),
+            id: Some(self.shelf.id.clone()).filter(|id| !id.is_empty())?,
             addr: self.pairing.address.clone()?,
             secret: secret.clone(),
         };
@@ -164,9 +172,6 @@ impl<S: System> Service<S> {
     }
 
     pub(crate) fn show_code(&mut self) -> Result<(), String> {
-        if self.shelf.id.is_empty() || self.pairing.address.is_none() {
-            return Err("Pairing is not ready yet: try again in a moment".into());
-        }
         let secret = secret().ok_or("No code could be made")?;
         self.pairing.code = Some((secret, self.mono() + CODE_SECONDS));
         self.pairing.trouble = None;

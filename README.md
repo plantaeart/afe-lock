@@ -10,7 +10,7 @@ Block distracting apps for a chosen period, on Linux, Windows and Android. Simpl
 
 - Profiles of apps: locked on a weekly schedule or once a daily time is used up, with "lock now".
 - Unlock by waiting for the end, after a delay, or with a printed code. Unlock everything until the next period, or only for a few minutes.
-- Desktop and phone paired by scanning a QR code, then synced directly and encrypted.
+- Desktop and phone paired by scanning a QR code, then synced directly and encrypted (built, not yet proven on a real phone).
 - Two strengths: Medium (survives a reboot) and Hard (also resists stop and uninstall).
 - AFE color palettes, light and dark.
 - Built in Rust with [GPUI](https://gpui.rs). Android releases through [Obtainium](https://github.com/ImranR98/Obtainium).
@@ -27,6 +27,12 @@ nix develop --command just uninstall   # remove both; what you set up is kept
 ```
 
 Then open afe-lock from the app menu. The service keeps locking with the window closed.
+
+## Pair a phone
+
+On the computer, open Settings and click "Pair a phone". On the phone, open Settings, tap "Pair with a computer" and scan the code. The two then share profiles, groups, time used and locks.
+
+There is no account and no server holds your data. The connection is encrypted end to end; to find each other, the devices use the public lookup and relay servers of [iroh](https://www.iroh.computer), only while paired or pairing.
 
 The Windows build is written but **has never run on a Windows computer**: [docs/windows-checklist.md](docs/windows-checklist.md) says how to try it.
 
