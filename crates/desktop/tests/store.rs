@@ -204,6 +204,37 @@ fn test_t_desk_022_a_failed_save_is_reported_and_tried_again() {
     assert!(folder.open(4).1.group("later").is_some());
 }
 
+#[test]
+fn test_t_desk_042_with_nothing_new_it_is_written_once_a_minute() {
+    let folder = Folder::new();
+    let (mut store, mut core, _) = folder.open(0);
+    set_up(&mut core);
+    core.lock_now("work", 30, false).unwrap();
+    store.keep(&core, at(0)).unwrap();
+    let database = folder.file(Store::FILE);
+    let idle = Screen {
+        open: [].into(),
+        front: [].into(),
+        locked: false,
+    };
+    let mut writes = 0;
+    for second in 1..=180 {
+        // Taken away each time: it is back only if it was written.
+        let aside = folder.file("aside");
+        fs::rename(&database, &aside).unwrap();
+        core.tick(at(second), &idle);
+        store.tick(&core, at(second)).unwrap();
+        if database.exists() {
+            writes += 1;
+        } else {
+            fs::rename(&aside, &database).unwrap();
+        }
+    }
+
+    assert!((3..=4).contains(&writes), "written {writes} times");
+    assert!(locked(&folder.open(181).1));
+}
+
 /// Makes the next saves fail halfway, after the items and before the running state.
 fn cut_short(database: &Path) {
     rusqlite::Connection::open(database)

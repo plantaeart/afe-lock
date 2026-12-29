@@ -43,6 +43,24 @@ fn left() {
 
 #[test]
 #[ignore = "needs the virtual phone: `just android-e2e`"]
+fn t_and_022_nothing_is_looked_at_while_the_screen_is_off() {
+    let written = || VIRTUAL.shell(&format!("run-as {APP} stat -c %Y files/data/afe-lock.db"));
+    set_up();
+    left();
+    VIRTUAL.shell("input keyevent KEYCODE_HOME");
+    VIRTUAL.shell("input keyevent KEYCODE_SLEEP");
+    sleep(Duration::from_secs(5));
+    let before = written();
+    // Looking would write the time seen once a minute.
+    sleep(Duration::from_secs(75));
+    let after = written();
+    VIRTUAL.shell("input keyevent KEYCODE_WAKEUP && wm dismiss-keyguard");
+    assert_eq!(after, before, "written with the screen off");
+    left();
+}
+
+#[test]
+#[ignore = "needs the virtual phone: `just android-e2e`"]
 fn t_and_010_a_lock_holds_after_a_restart_without_opening_the_app() {
     set_up();
     VIRTUAL.open(FREE);

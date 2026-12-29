@@ -20,6 +20,7 @@ tests:
   - T-DESK-022
   - T-DESK-023
   - T-DESK-032
+  - T-DESK-042
 risk: critical
 ---
 
@@ -37,6 +38,7 @@ A lock must not end because the computer or the program restarted.
 - R6 If neither can be read, the system shall start with nothing set up, keep both files and say so.
 - R7 If saving fails, the system shall keep blocking, say so and try again.
 - R8 The system shall give each new group, profile and Focus an id that no saved one has, so that one made after a restart never replaces another.
+- R9 While there is nothing new to keep, the system shall write at most once a minute, only to keep the time it last saw.
 
 ## Invariants
 
@@ -52,6 +54,7 @@ A lock must not end because the computer or the program restarted.
 - A6 (R7) Given a folder that cannot be written, when a lock is running, then it holds and the failure is reported; once writable it is saved. [T-DESK-022]
 - A7 (I1) Given a save that is interrupted, when read again, then the data is as before that save. [T-DESK-023]
 - A8 (R8) Given a saved group, when the program is started again and another is added, then both are there. [T-DESK-032]
+- A9 (R9) Given a running lock and nothing counted, when three minutes pass, then the data is written about once a minute. [T-DESK-042]
 
 ## Decisions
 

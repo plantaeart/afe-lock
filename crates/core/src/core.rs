@@ -138,7 +138,7 @@ pub(crate) struct Live {
 /// Time as the core believes it: the wall clock only counts when the network sets it
 /// or after a restart, and never backwards.
 /// shortcut: a clock set by hand after boot is followed at the next restart only.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
 pub(crate) struct Clock {
     boot: u64,
     mono: u64,
@@ -213,6 +213,16 @@ impl Core {
 
     /// Everything, for the platform to write to disk: each item on its own, and the rest.
     pub fn save(&self) -> Saved {
+        self.saved(self.clock)
+    }
+
+    /// [`Core::save`] with the clock left at zero: it differs only when there is something new
+    /// to keep, however much time has passed.
+    pub fn content(&self) -> Saved {
+        self.saved(Clock::default())
+    }
+
+    fn saved(&self, clock: Clock) -> Saved {
         #[derive(Serialize)]
         struct Borrowed<'a> {
             live: &'a Live,
@@ -225,7 +235,7 @@ impl Core {
             // Maps with string keys and plain values: serializing cannot fail.
             state: serde_json::to_string(&Borrowed {
                 live: &self.live,
-                clock: self.clock,
+                clock,
                 usage: &self.data.usage,
                 emergency: &self.data.emergency,
             })

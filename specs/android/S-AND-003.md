@@ -34,7 +34,7 @@ A blocker that stops when its screen closes blocks nothing.
 - A1 (R1) Given a running lock, when the phone is restarted and the app not opened, then the locked app is still left. [T-AND-010]
 - A2 (R2) Given groups, a profile and a running lock, when the process is killed, then all are back. [T-AND-011]
 - A3 (R3) Given a first start, then the list of what is needed is shown, and it is reachable again from Settings. [T-AND-012]
-- A4 (R4) Given a running lock and the screen off for a minute, then nothing is looked at; with the screen on, the locked app is left again. [T-AND-022 (planned)]
+- A4 (R4) Given a running lock and the screen off for a minute, then nothing is looked at; with the screen on, the locked app is left again. [T-AND-022]
 
 ## Decisions
 

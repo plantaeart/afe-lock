@@ -36,6 +36,10 @@ pub struct Store {
     pub settings: BTreeMap<String, String>,
     /// The uptime at the last save.
     saved_at: u64,
+    /// The uptime when the disk was last seen to have all there is to keep.
+    checked_at: u64,
+    /// [`Core::content`] as last saved.
+    written: Option<Saved>,
     /// The copy does not have the last change yet.
     copy_due: bool,
 }
@@ -139,6 +143,9 @@ impl Store {
     pub const COPY: &str = "afe-lock.copy.db";
     /// Seconds between two saves of the time being counted.
     const EVERY: u64 = 10;
+    /// With nothing new, the seconds between two saves of the time last seen, which is taken
+    /// as now if the clock reads earlier after a restart.
+    const ALIVE: u64 = 60;
 
     /// Restores what `folder` holds: the database, else its copy, else nothing.
     pub fn open(folder: &Path, config: Config, tick: Tick) -> (Store, Core, Option<Trouble>) {
@@ -148,6 +155,8 @@ impl Store {
             folder: folder.to_owned(),
             settings: BTreeMap::new(),
             saved_at: tick.mono,
+            checked_at: tick.mono,
+            written: None,
             copy_due: false,
         };
         let mut damaged = Vec::new();
@@ -178,15 +187,25 @@ impl Store {
         self.save(core, tick)
     }
 
-    /// Once a second: saves at least every 10 seconds, and again after a failure.
+    /// Once a second: saves what is new within 10 seconds, else once a minute, and again
+    /// after a failure.
     pub fn tick(&mut self, core: &Core, tick: Tick) -> Result<(), StoreError> {
         // The uptime starts over when the computer restarts.
-        let since = tick.mono.checked_sub(self.saved_at);
-        if self.copy_due || since.is_none_or(|seconds| seconds >= Store::EVERY) {
-            self.save(core, tick)
-        } else {
-            Ok(())
+        let recent = |at: u64, within| {
+            tick.mono
+                .checked_sub(at)
+                .is_some_and(|since| since < within)
+        };
+        if !self.copy_due {
+            if recent(self.checked_at, Store::EVERY) {
+                return Ok(());
+            }
+            if recent(self.saved_at, Store::ALIVE) && self.written == Some(core.content()) {
+                self.checked_at = tick.mono;
+                return Ok(());
+            }
         }
+        self.save(core, tick)
     }
 
     fn save(&mut self, core: &Core, tick: Tick) -> Result<(), StoreError> {
@@ -201,6 +220,8 @@ impl Store {
             self.copy_due = false;
         }
         self.saved_at = tick.mono;
+        self.checked_at = tick.mono;
+        self.written = Some(core.content());
         Ok(())
     }
 }

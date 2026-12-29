@@ -72,7 +72,7 @@ android target="x86_64":
 
 # On the running virtual phone (`just phone`): a lock is kept, also after a restart
 android-e2e: android
-    cargo test --locked -p afe-lock-android --test emulator -- --ignored --nocapture
+    cargo test --locked -p afe-lock-android --test emulator -- --ignored --nocapture --test-threads=1
 
 # The same checks on any phone: blocking, staying on, cost. Report in target/phone-check/
 phone-check:

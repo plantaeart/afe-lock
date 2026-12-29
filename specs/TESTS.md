@@ -223,3 +223,4 @@
 | `T-DESK-039` | `crates/desktop/tests/install_windows.rs` | `S-DESK-005` |
 | `T-DESK-040` | `crates/desktop/tests/install_windows.rs` | `S-DESK-005` |
 | `T-DESK-041` | `crates/desktop/tests/windows_live.rs` | `S-DESK-005` |
+| `T-DESK-042` | `crates/desktop/tests/store.rs` | `S-DESK-003` |

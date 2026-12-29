@@ -38,11 +38,26 @@ object Watch {
   /** The accessibility service while the permission is on. */
   var service: BlockService? = null
 
+  /** Every second while the screen is on; once when it goes off, so that counting stops. */
   private val everySecond = object : Runnable {
     override fun run() {
       look()
-      handler.postDelayed(this, 1000)
+      if (awake()) handler.postDelayed(this, 1000)
     }
+  }
+
+  private val screen = object : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+      handler.removeCallbacks(everySecond)
+      everySecond.run()
+    }
+  }
+
+  private fun awake() = app.getSystemService(PowerManager::class.java).isInteractive
+
+  /** A window changed; with the screen off, nothing is looked at. */
+  fun changedWindows() {
+    if (awake()) look()
   }
 
   private val changed = object : BroadcastReceiver() {
@@ -61,6 +76,9 @@ object Watch {
       addDataScheme("package")
     }
     app.registerReceiver(changed, filter)
+    app.registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_ON).apply {
+      addAction(Intent.ACTION_SCREEN_OFF)
+    })
     everySecond.run()
   }
 
