@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use afe_lock_core::{Mode, Session};
 use afe_lock_ui::base;
-use afe_lock_ui::design::Look;
+use afe_lock_ui::design::{Look, PALETTES};
 use afe_lock_ui::screens::fake::{Fake, Scenario};
 use afe_lock_ui::screens::{Backend as _, Model, Notice, Screens, Section};
 use gpui_kit::{
@@ -49,6 +49,13 @@ impl Ui {
             screens: screens.unwrap(),
             cx,
         }
+    }
+
+    /// As on a phone: 360 wide, tall enough to show a whole page.
+    fn phone() -> Ui {
+        let ui = Ui::with(Fake::new(Scenario::Free, Look::default()).phone(&[]));
+        ui.cx.simulate_resize(size(px(360.), px(4000.)));
+        ui
     }
 
     fn open(section: Section) -> Ui {
@@ -329,6 +336,10 @@ fn test_t_gui_052_home_offers_a_new_profile_in_its_header() {
     let mut ui = Ui::open(Section::Home);
     ui.click("new-profile");
     assert_eq!(ui.at(), (Section::Profiles, Some(0)));
+    assert!(
+        !Ui::phone().shows("new-profile"),
+        "a phone has it on Profiles"
+    );
 }
 
 #[test]
@@ -364,7 +375,7 @@ fn test_t_gui_061_a_phone_shows_the_block_screen_and_no_fold_choice() {
     assert_eq!(ui.at().0, Section::Home);
     assert!(ui.model().blocked.is_none());
     ui.go(Section::Profiles);
-    ui.click("edit-profile-0");
+    ui.click("open-profile-0");
     ui.click("step-2");
     assert!(ui.shows("rule-warning-0-0"), "the Blocking step");
     assert!(!ui.shows("rule-open-0-0"), "no fold on a phone");
@@ -395,4 +406,100 @@ fn test_t_gui_062_a_phones_back_goes_back_and_asks_before_losing_changes() {
     assert!(back(&mut ui));
     assert_eq!(ui.at().0, Section::Home);
     assert!(!back(&mut ui), "on Home there is only the app to leave");
+}
+
+#[test]
+fn test_t_gui_066_a_phones_controls_are_big_enough_to_touch() {
+    let mut ui = Ui::phone();
+    let tall = |ui: &mut Ui, ids: &[&'static str]| {
+        ui.cx.run_until_parked();
+        for &id in ids {
+            let bounds = ui.cx.debug_bounds(id);
+            let bounds = bounds.unwrap_or_else(|| panic!("{id} is not on the screen"));
+            let high = bounds.size.height;
+            assert!(high >= px(44.), "{id} is {high:?} high");
+        }
+    };
+    tall(&mut ui, &["lock-now-0"]);
+    ui.go(Section::Profiles);
+    tall(&mut ui, &["new-profile", "card-lock-0", "more-profile-0"]);
+    ui.click("open-profile-0");
+    ui.click("step-2");
+    tall(&mut ui, &["step-2", "rule-warning-0-0"]);
+    ui.go(Section::Settings);
+    tall(&mut ui, &["mode-0", "export"]);
+}
+
+#[test]
+fn test_t_gui_067_a_phone_card_has_no_edit_and_keeps_delete_in_a_menu() {
+    let mut ui = Ui::phone();
+    let cards = [
+        (
+            Section::Groups,
+            "edit-group-0",
+            "more-group-0",
+            "delete-group-0",
+        ),
+        (
+            Section::Profiles,
+            "edit-profile-0",
+            "more-profile-0",
+            "delete-profile-0",
+        ),
+        (
+            Section::Focus,
+            "edit-focus-0",
+            "more-focus-0",
+            "delete-focus-0",
+        ),
+    ];
+    for (section, edit, more, delete) in cards {
+        ui.go(section);
+        assert!(!ui.shows(edit) && !ui.shows(delete), "{edit}, {delete}");
+        ui.click(more);
+        ui.click(delete);
+        assert!(ui.shows("question-0"), "{delete} asks first");
+        ui.click("question-0");
+        assert_eq!(
+            ui.at(),
+            (section, None),
+            "the card did not open under its menu"
+        );
+        assert!(!ui.shows(delete), "the menu has closed");
+    }
+    ui.go(Section::Profiles);
+    ui.click("open-profile-0");
+    assert_eq!(ui.at(), (Section::Profiles, Some(4)));
+}
+
+#[test]
+fn test_t_gui_068_a_phone_shows_all_the_colours_at_once() {
+    let mut ui = Ui::phone();
+    ui.go(Section::Settings);
+    let swatches: Vec<_> = PALETTES
+        .iter()
+        .map(|p| ui.cx.debug_bounds(p.key).unwrap())
+        .collect();
+    for (palette, swatch) in PALETTES.iter().zip(&swatches) {
+        let size = swatch.size;
+        assert!(
+            size.width >= px(44.) && size.height >= px(44.),
+            "{}: {size:?}",
+            palette.key
+        );
+        assert!(swatch.right() <= px(360.), "{} is cut", palette.key);
+    }
+    let top = swatches
+        .iter()
+        .map(|s| s.top())
+        .fold(px(4000.), |a, b| a.min(b));
+    let bottom = swatches
+        .iter()
+        .map(|s| s.bottom())
+        .fold(px(0.), |a, b| a.max(b));
+    assert!(
+        bottom - top <= px(300.),
+        "{:?} from first to last",
+        bottom - top
+    );
 }

@@ -494,6 +494,7 @@ impl<B: Backend> Screens<B> {
             .danger()
             .icon(IconName::Trash)
             .on_click(cx.listener(move |this, _, _, cx| {
+                this.menu = None;
                 this.question = Some(Question {
                     title: format!("Delete {name}?").into(),
                     text: "Its groups stay.".into(),
@@ -505,17 +506,21 @@ impl<B: Backend> Screens<B> {
             }));
         let (long, unit) = length(session.mode);
         let opened = session.clone();
-        ComplexFocusCard::new(session.name.clone(), session.icon.clone(), long, unit)
+        let card = ComplexFocusCard::new(session.name.clone(), session.icon.clone(), long, unit)
             .apps(self.faces(&session.groups))
-            .action(start)
-            .action(edit)
-            .action(delete)
-            .on_open(
-                ("open-focus", index),
-                cx.listener(move |this, _, window, cx| {
-                    this.edit_focus(opened.clone(), false, REVIEW, window, cx);
-                }),
-            )
+            .action(start);
+        // On a phone, a tap on the card edits it.
+        let card = if self.model.phone {
+            card.action(self.more("more-focus", index, delete, cx))
+        } else {
+            card.action(edit).action(delete)
+        };
+        card.on_open(
+            ("open-focus", index),
+            cx.listener(move |this, _, window, cx| {
+                this.edit_focus(opened.clone(), false, REVIEW, window, cx);
+            }),
+        )
     }
 
     pub(super) fn focus_page(&mut self, cx: &mut Context<Self>) -> Page {

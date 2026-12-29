@@ -88,7 +88,7 @@ fn t_and_014_a_profile_offers_an_object_only_once_registered() {
     ui.go(Section::Settings);
     ui.click("register-barcode");
     ui.go(Section::Profiles);
-    ui.click("edit-profile-0");
+    ui.click("open-profile-0");
     ui.click("step-3");
     assert!(ui.shows("unlock-barcode"));
     assert!(ui.shows("register-nfc-first"), "the tag is not registered");

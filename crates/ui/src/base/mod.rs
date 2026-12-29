@@ -12,7 +12,7 @@ mod tile;
 mod toggle;
 mod window;
 
-pub use button::{BaseButton, BaseIconButton, button_looks};
+pub use button::{BaseButton, BaseIconButton, BaseMenu, button_looks};
 pub use field::{BaseDropdown, BaseInput, TextState, focus_all, text_state};
 pub use icon::{BaseAppIcon, app_icon, icon_picture, icon_pixels};
 pub use motion::{BaseLift, appear};

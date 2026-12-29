@@ -74,11 +74,17 @@ class MainActivity : TauriActivity() {
     Core.call(JSONObject().put("op", "picture").put("name", name).toString())
   }
 
+  override fun onStop() {
+    super.onStop()
+    if (!isChangingConfigurations) Watch.away()
+  }
+
   override fun onResume() {
     super.onResume()
     // Added again each time, so that it comes before those the libraries add.
     back.remove()
     onBackPressedDispatcher.addCallback(this, back)
+    Bars.dress(this)
     Watch.permissions()
   }
 }

@@ -60,6 +60,7 @@ impl<B: Backend> Screens<B> {
             .map(|p| {
                 ComplexPaletteSwatch::new(p.key, p, dark)
                     .chosen(p.key == chosen)
+                    .compact(self.model.phone)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         let mut look = this.model.look;
                         look.palette = p.key;

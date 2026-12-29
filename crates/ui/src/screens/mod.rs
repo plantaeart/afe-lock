@@ -22,8 +22,8 @@ use gpui_kit::{
 };
 
 use crate::base::{
-    self, BaseButton, BaseDialog, BaseLift, BaseTile, BaseToast, TextState, app_icon, appear, hex,
-    icon_tile, tokens,
+    self, BaseButton, BaseDialog, BaseLift, BaseMenu, BaseTile, BaseToast, TextState, app_icon,
+    appear, hex, icon_tile, tokens,
 };
 use crate::complex::{
     AppFace, ComplexActions, ComplexBlockScreen, ComplexBottomBar, ComplexCard, ComplexEmptyState,
@@ -134,6 +134,8 @@ pub struct Screens<B: Backend> {
     profile: Option<profiles::ProfileForm>,
     focus: Option<focus::FocusForm>,
     question: Option<Question>,
+    /// On a phone, the card whose "⋮" menu is open.
+    menu: Option<(&'static str, usize)>,
     error: Option<SharedString>,
     toast: Option<SharedString>,
     toast_turns: u8,
@@ -163,9 +165,10 @@ impl<B: Backend> Screens<B> {
             Self::watch(field, cx);
         }
         let model = backend.model();
-        base::apply(model.look, false, dark_window(window), cx);
+        // A finger needs more room than a pointer.
+        base::apply(model.look, model.phone, dark_window(window), cx);
         cx.observe_window_appearance(window, |this: &mut Self, window, cx| {
-            base::apply(this.model.look, false, dark_window(window), cx);
+            base::apply(this.model.look, this.model.phone, dark_window(window), cx);
         })
         .detach();
         cx.spawn_in(window, async move |this, cx| {
@@ -188,6 +191,7 @@ impl<B: Backend> Screens<B> {
             profile: None,
             focus: None,
             question: None,
+            menu: None,
             error: None,
             toast: None,
             toast_turns: 0,
@@ -229,7 +233,7 @@ impl<B: Backend> Screens<B> {
         let look = self.model.look;
         self.model = self.backend.model();
         if look != self.model.look {
-            base::apply(self.model.look, false, dark_window(window), cx);
+            base::apply(self.model.look, self.model.phone, dark_window(window), cx);
         }
         cx.notify();
     }
@@ -256,8 +260,25 @@ impl<B: Backend> Screens<B> {
         self.focus = None;
         self.lock = None;
         self.question = None;
+        self.menu = None;
         self.error = None;
         cx.notify();
+    }
+
+    /// The "⋮" of a phone's card, holding what is not worth a button.
+    fn more(
+        &self,
+        kind: &'static str,
+        index: usize,
+        action: BaseButton,
+        cx: &mut Context<Self>,
+    ) -> BaseMenu {
+        let open = self.menu == Some((kind, index));
+        let toggle = cx.listener(move |this, open: &bool, _, cx| {
+            this.menu = open.then_some((kind, index));
+            cx.notify();
+        });
+        BaseMenu::new((kind, index), open, toggle).item(action)
     }
 
     /// Asks the backend; a refusal stays on screen next to what was asked.

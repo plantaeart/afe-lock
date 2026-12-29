@@ -455,6 +455,7 @@ pub struct ComplexPaletteSwatch {
     palette: &'static Palette,
     dark: bool,
     chosen: bool,
+    compact: bool,
     preview: Option<State>,
     on_click: Option<Click>,
 }
@@ -466,6 +467,7 @@ impl ComplexPaletteSwatch {
             palette,
             dark,
             chosen: false,
+            compact: false,
             preview: None,
             on_click: None,
         }
@@ -473,6 +475,12 @@ impl ComplexPaletteSwatch {
 
     pub fn chosen(mut self, chosen: bool) -> Self {
         self.chosen = chosen;
+        self
+    }
+
+    /// Its colours only, for a narrow screen: the name is still read aloud.
+    pub fn compact(mut self, compact: bool) -> Self {
+        self.compact = compact;
         self
     }
 
@@ -517,37 +525,43 @@ impl RenderOnce for ComplexPaletteSwatch {
             .flex()
             .flex_col()
             .gap_2()
-            .p_2()
-            .w(px(132.))
             .rounded(px(10.))
             .border_2()
-            .border_color(edge)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .h(px(44.))
-                    .px_2()
-                    .rounded(px(10.))
-                    .border_1()
-                    .border_color(hex(shown.border))
-                    .bg(hex(shown.background))
-                    .child(div().size(px(16.)).rounded_full().bg(hex(shown.accent)))
-                    .child(bar(46., shown.text))
-                    .child(bar(18., shown.muted)),
-            )
-            .child(
-                div()
-                    .flex()
-                    .justify_between()
-                    .text_sm()
-                    .child(self.palette.name)
-                    .children(
-                        self.chosen
-                            .then(|| icon(gpui_kit::assets::IconName::Check, 14.)),
-                    ),
-            );
+            .border_color(edge);
+        let check = || {
+            self.chosen
+                .then(|| icon(gpui_kit::assets::IconName::Check, 14.))
+        };
+        let colours = div()
+            .flex()
+            .items_center()
+            .h(px(44.))
+            .rounded(px(10.))
+            .border_1()
+            .border_color(hex(shown.border))
+            .bg(hex(shown.background))
+            .child(div().size(px(16.)).rounded_full().bg(hex(shown.accent)));
+        let swatch = if self.compact {
+            let colours = colours
+                .justify_center()
+                .gap_1()
+                .text_color(hex(shown.text))
+                .children(check());
+            swatch.p(px(2.)).w(px(56.)).child(colours)
+        } else {
+            let colours = colours
+                .gap_2()
+                .px_2()
+                .child(bar(46., shown.text))
+                .child(bar(18., shown.muted));
+            let name = div()
+                .flex()
+                .justify_between()
+                .text_sm()
+                .child(self.palette.name)
+                .children(check());
+            swatch.p_2().w(px(132.)).child(colours).child(name)
+        };
         match self.on_click {
             Some(handler) => swatch
                 .tab_index(0)

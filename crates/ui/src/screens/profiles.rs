@@ -1128,6 +1128,7 @@ impl<B: Backend> Screens<B> {
             .icon(IconName::Trash)
             .disabled(locked)
             .on_click(cx.listener(move |this, _, _, cx| {
+                this.menu = None;
                 this.question = Some(Question {
                     title: format!("Delete {name}?").into(),
                     text: "Its groups stay.".into(),
@@ -1147,25 +1148,30 @@ impl<B: Backend> Screens<B> {
             .collect();
         let (desktop, phone) = self.devices(profile.groups.keys());
         let opened = profile.clone();
-        ComplexProfileCard::new(profile.name.clone(), profile.icon.clone(), status, locked)
-            .devices(desktop, phone)
-            .week(ComplexWeek::new(
-                days,
-                hours,
-                glyph(&profile.icon).1,
-                when(profile),
-            ))
-            .groups(self.chips(profile.groups.keys()))
-            .apps(self.faces(profile.groups.keys()))
-            .action(edit)
-            .action(go)
-            .action(delete)
-            .on_open(
-                ("open-profile", index),
-                cx.listener(move |this, _, window, cx| {
-                    this.edit_profile(opened.clone(), false, REVIEW, window, cx);
-                }),
-            )
+        let card =
+            ComplexProfileCard::new(profile.name.clone(), profile.icon.clone(), status, locked)
+                .devices(desktop, phone)
+                .week(ComplexWeek::new(
+                    days,
+                    hours,
+                    glyph(&profile.icon).1,
+                    when(profile),
+                ))
+                .groups(self.chips(profile.groups.keys()))
+                .apps(self.faces(profile.groups.keys()));
+        // On a phone, a tap on the card edits it.
+        let card = if self.model.phone {
+            card.action(go)
+                .action(self.more("more-profile", index, delete, cx))
+        } else {
+            card.action(edit).action(go).action(delete)
+        };
+        card.on_open(
+            ("open-profile", index),
+            cx.listener(move |this, _, window, cx| {
+                this.edit_profile(opened.clone(), false, REVIEW, window, cx);
+            }),
+        )
     }
 
     fn profile_list(&mut self, cx: &mut Context<Self>) -> Page {

@@ -40,20 +40,27 @@ fn clock(seconds: u64) -> String {
 impl<B: Backend> Screens<B> {
     pub(super) fn home(&mut self, cx: &mut Context<Self>) -> Page {
         let calm = self.model.locks.iter().all(|l| l.paused) && self.model.running.is_none();
-        let new = BaseButton::new("new-profile", "New profile")
-            .primary()
-            .icon(IconName::Plus)
-            .on_click(cx.listener(|this, _, window, cx| this.new_profile_from_home(window, cx)));
+        // A phone's Profiles page has the button.
+        let new = (!self.model.phone).then(|| {
+            BaseButton::new("new-profile", "New profile")
+                .primary()
+                .icon(IconName::Plus)
+                .on_click(cx.listener(|this, _, window, cx| this.new_profile_from_home(window, cx)))
+        });
         let header = if calm {
             let action = div()
                 .flex()
                 .items_center()
                 .gap_3()
                 .child(face(Face::Happy, 48.))
-                .child(new);
+                .children(new);
             Self::header("Home", "Nothing is locked.").action(action)
         } else {
-            Self::header("Home", "What is locked now.").action(new)
+            let header = Self::header("Home", "What is locked now.");
+            match new {
+                Some(new) => header.action(new),
+                None => header,
+            }
         };
         let mut page = div().flex().flex_col().gap_6();
 

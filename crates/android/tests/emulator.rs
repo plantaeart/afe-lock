@@ -41,6 +41,34 @@ fn left() {
     });
 }
 
+/// Whether the section bar is at the foot of the screen: the block screen has none.
+fn sections() -> bool {
+    // Raw: a header, then four bytes a pixel.
+    let raw = VIRTUAL.bytes("screencap");
+    let word = |at: usize| u32::from_le_bytes(raw[at..at + 4].try_into().unwrap()) as usize;
+    let (width, height) = (word(0), word(4));
+    let pixels = &raw[raw.len() - width * height * 4..];
+    // The row of the bar's icons.
+    let row = &pixels[height * 925 / 1000 * width * 4..][..width * 4];
+    row.chunks(4).any(|pixel| pixel != &row[..4])
+}
+
+#[test]
+#[ignore = "needs the virtual phone: `just android-e2e`"]
+fn t_and_024_a_block_screen_left_with_home_does_not_come_back() {
+    set_up();
+    VIRTUAL.shell(&format!(
+        "pm grant {APP} android.permission.POST_NOTIFICATIONS"
+    ));
+    left();
+    sleep(Duration::from_secs(3));
+    assert!(!sections(), "the block screen");
+    VIRTUAL.shell("input keyevent KEYCODE_HOME");
+    sleep(Duration::from_secs(3));
+    VIRTUAL.open(APP);
+    VIRTUAL.within(10, "the app's own screens did not show", sections);
+}
+
 #[test]
 #[ignore = "needs the virtual phone: `just android-e2e`"]
 fn t_and_022_nothing_is_looked_at_while_the_screen_is_off() {

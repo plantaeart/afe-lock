@@ -164,6 +164,7 @@ impl<B: Backend> Screens<B> {
                     .danger()
                     .icon(IconName::Trash)
                     .on_click(cx.listener(move |this, _, _, cx| {
+                        this.menu = None;
                         this.question = Some(Question {
                             title: format!("Delete {name}?").into(),
                             text: "Its apps stay on your computer.".into(),
@@ -186,16 +187,20 @@ impl<B: Backend> Screens<B> {
                     format!("In {}", users.join(", "))
                 };
                 let opened = group.clone();
-                ComplexGroupRow::new(group.name.clone(), group.icon.clone(), about)
-                    .apps(self.faces([&group.id]))
-                    .action(edit)
-                    .action(delete)
-                    .on_open(
-                        ("open-group", index),
-                        cx.listener(move |this, _, window, cx| {
-                            this.edit_group(opened.clone(), false, false, REVIEW, window, cx);
-                        }),
-                    )
+                let row = ComplexGroupRow::new(group.name.clone(), group.icon.clone(), about)
+                    .apps(self.faces([&group.id]));
+                // On a phone, a tap on the card edits it.
+                let row = if self.model.phone {
+                    row.action(self.more("more-group", index, delete, cx))
+                } else {
+                    row.action(edit).action(delete)
+                };
+                row.on_open(
+                    ("open-group", index),
+                    cx.listener(move |this, _, window, cx| {
+                        this.edit_group(opened.clone(), false, false, REVIEW, window, cx);
+                    }),
+                )
             })
             .collect();
         let body = div()

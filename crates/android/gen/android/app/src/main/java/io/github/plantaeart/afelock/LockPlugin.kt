@@ -9,7 +9,10 @@ import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.result.ActivityResult
+import android.graphics.Color
+import android.view.View
 import androidx.appcompat.app.AlertDialog
+import androidx.core.view.WindowCompat
 import app.tauri.PermissionState
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
@@ -31,6 +34,24 @@ class Told {
   var content: String? = null
   var text: String? = null
   var nfc: Boolean = false
+  var color: Int = 0
+  var dark: Boolean = false
+}
+
+/** The colour of the system bars, kept for the screen Android makes next. */
+object Bars {
+  var color: Int? = null
+  var dark = false
+
+  fun dress(activity: Activity) {
+    val color = color ?: return
+    // The bars are clear: what is behind them, around the screens, shows.
+    activity.findViewById<View>(android.R.id.content).setBackgroundColor(color)
+    WindowCompat.getInsetsController(activity.window, activity.window.decorView).run {
+      isAppearanceLightStatusBars = !dark
+      isAppearanceLightNavigationBars = !dark
+    }
+  }
 }
 
 /** What the screens ask of Android. */
@@ -55,6 +76,16 @@ class LockPlugin(private val first: Activity) : Plugin(first) {
         activity.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
       }
     }
+    invoke.resolve()
+  }
+
+  /** The system bars take the screens' colour, and icons that show on it. */
+  @Command
+  fun bars(invoke: Invoke) {
+    val told = invoke.parseArgs(Told::class.java)
+    Bars.color = Color.rgb(Color.red(told.color), Color.green(told.color), Color.blue(told.color))
+    Bars.dark = told.dark
+    activity.runOnUiThread { Bars.dress(activity) }
     invoke.resolve()
   }
 

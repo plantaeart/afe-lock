@@ -55,6 +55,11 @@ object Watch {
 
   private fun awake() = app.getSystemService(PowerManager::class.java).isInteractive
 
+  /** The screens have been left: a block screen is not shown again, unless it is on its way. */
+  fun away() {
+    if (leaving == null) Core.call(JSONObject().put("op", "away").toString())
+  }
+
   /** A window changed; with the screen off, nothing is looked at. */
   fun changedWindows() {
     if (awake()) look()

@@ -17,7 +17,7 @@ use afe_lock_ui::screens::fake::{Fake, PAGES, Scenario};
 use afe_lock_ui::screens::{Action, Backend, Model, Notice, Permission, Screens, said};
 use gpui_kit::assets::AllAssets;
 use gpui_kit::{
-    AnyView, AnyWindowHandle, AppContext as _, Context, Entity, IntoElement, Render, Window,
+    AnyView, AnyWindowHandle, App, AppContext as _, Context, Entity, IntoElement, Render, Window,
 };
 use jni::JNIEnv;
 use jni::objects::{JObject, JString};
@@ -93,6 +93,8 @@ enum Call {
         seen: Seen,
         clock: Clock,
     },
+    /// The user has left the app's screens.
+    Away,
     /// The permissions not given, by name.
     Missing {
         permissions: Vec<String>,
@@ -158,6 +160,10 @@ fn answer(call: Call) -> Value {
         }
         Call::Picture { name } => {
             *locked(&PICTURE) = name;
+            Value::Null
+        }
+        Call::Away => {
+            locked(&SCREEN).blocked = None;
             Value::Null
         }
         Call::Missing { permissions } => {
@@ -380,6 +386,13 @@ impl Backend for Pocket {
     }
 }
 
+/// Android's bars take the screens' colour, with icons that show on it.
+fn dress_bars(app: &tauri::AppHandle, cx: &App) {
+    let tokens = base::tokens(cx);
+    let payload = json!({ "color": tokens.c.background, "dark": tokens.dark });
+    native(app, "bars", payload, |_| Value::Null);
+}
+
 /// Android's back goes back in the screens first, then to where the user came from.
 fn back(screens: Entity<Screens<Pocket>>, window: AnyWindowHandle, app: tauri::AppHandle) {
     set_back_enabled(true);
@@ -421,6 +434,10 @@ pub fn run() {
                     app: handle.clone(),
                 };
                 let screens = cx.new(|cx| Screens::new(backend, window, cx));
+                let bars = handle.clone();
+                dress_bars(&bars, cx);
+                cx.observe_global::<base::Tokens>(move |cx| dress_bars(&bars, cx))
+                    .detach();
                 back(screens.clone(), window.window_handle(), handle);
                 let stage = cx.new(|cx| Stage::new(screens.into(), window, cx));
                 base::root(stage, window, cx)

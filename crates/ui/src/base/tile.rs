@@ -8,6 +8,7 @@ use super::motion::{mix, turning};
 use super::overlay::BaseTooltip;
 use super::theme::{Paint, Paints, greyed, hex, live, paint, tokens};
 use crate::catalogue::State;
+use crate::design::control_height;
 
 /// Something to pick by clicking it whole: an app, an icon, a group. The chosen one is
 /// tinted and outlined.
@@ -128,6 +129,7 @@ impl RenderOnce for BaseTile {
             .flex()
             .flex_none()
             .items_center()
+            .min_h(px(control_height(tokens(cx).touch)))
             .p_1()
             .rounded(px(12.));
         let element = if self.row {

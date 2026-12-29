@@ -1,9 +1,11 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::{
-    App, ClickEvent, ElementId, FontWeight, Hsla, InteractiveElement as _, IntoElement,
+    AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla, InteractiveElement as _, IntoElement,
     ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Window, div, px,
+    Styled as _, Window, anchored, deferred, div, point, px,
 };
+
+use std::rc::Rc;
 
 use super::motion::BaseLift;
 use super::overlay::BaseTooltip;
@@ -241,6 +243,84 @@ impl RenderOnce for BaseButton {
     }
 }
 
+type Toggle = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
+
+/// "⋮": the actions of a thing that are not worth a button each. A tap anywhere else closes it.
+#[derive(IntoElement)]
+pub struct BaseMenu {
+    id: ElementId,
+    open: bool,
+    items: Vec<AnyElement>,
+    on_toggle: Toggle,
+}
+
+impl BaseMenu {
+    pub fn new(
+        id: impl Into<ElementId>,
+        open: bool,
+        on_toggle: impl Fn(&bool, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        BaseMenu {
+            id: id.into(),
+            open,
+            items: Vec::new(),
+            on_toggle: Rc::new(on_toggle),
+        }
+    }
+
+    pub fn item(mut self, item: impl IntoElement) -> Self {
+        self.items.push(item.into_any_element());
+        self
+    }
+}
+
+impl RenderOnce for BaseMenu {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let c = tokens(cx).c;
+        let (open, toggle) = (self.open, self.on_toggle);
+        let trigger = toggle.clone();
+        let button = BaseIconButton::new(self.id, IconName::Ellipsis, "More actions")
+            .on(open)
+            .on_click(move |_, window, cx| trigger(&!open, window, cx));
+        // Under the list and over the rest of the window, so that nothing else is touched.
+        let away = open.then(|| {
+            let size = window.viewport_size();
+            let away = div()
+                .id("menu-away")
+                .w(size.width)
+                .h(size.height)
+                .occlude()
+                .on_click(move |_, window, cx| {
+                    cx.stop_propagation();
+                    toggle(&false, window, cx);
+                });
+            deferred(anchored().position(point(px(0.), px(0.))).child(away)).with_priority(1)
+        });
+        let list = open.then(|| {
+            let list = div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .mt_1()
+                .p_1()
+                .rounded(px(10.))
+                .border_1()
+                .border_color(hex(c.border))
+                .bg(hex(c.surface))
+                .shadow_lg()
+                .occlude()
+                .children(self.items);
+            deferred(anchored().snap_to_window().child(list)).with_priority(2)
+        });
+        div()
+            .flex()
+            .flex_col()
+            .children(away)
+            .child(button)
+            .children(list)
+    }
+}
+
 /// A button with only an icon: its name is read out and shown when pointed at.
 #[derive(IntoElement)]
 pub struct BaseIconButton {
@@ -322,10 +402,14 @@ impl RenderOnce for BaseIconButton {
         let element = if live(self.preview, self.disabled) {
             let name = self.name;
             let element = element.tooltip(move |_, cx| BaseTooltip::view(name.clone(), cx));
-            match self.on_click {
-                Some(handler) => element.on_click(handler),
-                None => element,
-            }
+            let handler = self.on_click;
+            // A click on a button never reaches the card under it.
+            element.on_click(move |event, window, cx| {
+                cx.stop_propagation();
+                if let Some(handler) = &handler {
+                    handler(event, window, cx);
+                }
+            })
         } else {
             element
         };
