@@ -14,6 +14,7 @@ tests:
   - T-AND-010
   - T-AND-011
   - T-AND-012
+  - T-AND-022
 risk: critical
 ---
 

@@ -18,7 +18,7 @@ The rules are in `specs/spec-template.yaml`; the method is the `afe-spec` skill.
 | AND | 3 | 2 | 0 | 0 | 0 | 5 |
 | SYNC | 0 | 0 | 0 | 0 | 0 | 0 |
 | HARD | 0 | 0 | 0 | 0 | 0 | 0 |
-| UI | 2 | 0 | 3 | 0 | 0 | 5 |
+| UI | 2 | 1 | 2 | 0 | 0 | 5 |
 | OPS | 0 | 0 | 0 | 0 | 0 | 0 |
 
 Test codes in test names: UNIT 84, GUI 62, AND 0, DESK 41.
@@ -80,4 +80,4 @@ Screens, palettes, messages, accessibility.
 | `S-UI-002` | Look, components and gallery | implemented | AFE's themes and colours, base and complex components, and a gallery showing every one in every state. |
 | `S-UI-003` | Home, lock now and unlocking | draft, high | Home shows what is locked and today's time, locks a profile in one press and unlocks by waiting. |
 | `S-UI-004` | Groups and profiles | draft, high | Groups of apps with an icon, made in three steps, and profiles that say how each group locks. |
-| `S-UI-005` | Focus and settings | implemented, normal | Start and follow focus sessions; choose the colours; export and import a backup. |
+| `S-UI-005` | Focus and settings | approved, normal | Start and follow focus sessions; choose the colours; export and import a backup. |

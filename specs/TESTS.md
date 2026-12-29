@@ -154,6 +154,8 @@
 | `T-GUI-064` | (planned) | `S-UI-004` |
 | `T-GUI-065` | (planned) | `S-UI-004` |
 | `T-GUI-066` | (planned) | `S-UI-004` |
+| `T-GUI-067` | (planned) | `S-UI-004` |
+| `T-GUI-068` | (planned) | `S-UI-005` |
 | `T-AND-001` | (planned) | `S-AND-001` |
 | `T-AND-002` | (planned) | `S-AND-001` |
 | `T-AND-003` | (planned) | `S-AND-001` |
@@ -176,6 +178,10 @@
 | `T-AND-020` | (planned) | `S-AND-005` |
 | `T-AND-021` | (planned) | `S-AND-005` |
 | `T-AND-022` | (planned) | `S-AND-003` |
+| `T-AND-023` | (planned) | `S-AND-002` |
+| `T-AND-024` | (planned) | `S-AND-002` |
+| `T-AND-025` | (planned) | `S-AND-005` |
+| `T-AND-026` | (planned) | `S-AND-005` |
 | `T-DESK-001` | `crates/desktop/tests/desk.rs` | `S-DESK-001` |
 | `T-DESK-002` | `crates/desktop/tests/desk.rs` | `S-DESK-001` |
 | `T-DESK-003` | `crates/desktop/tests/desk.rs` | `S-DESK-001` |
