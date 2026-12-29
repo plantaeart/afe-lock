@@ -92,7 +92,7 @@ phone-shots *args:
         arm64-v8a) just android aarch64 ;;
         *) just android x86_64 ;;
     esac
-    bash "${SHOTS_ANDROID:-.agents/skills/afe-screenshots/scripts/android.sh}" {{args}}
+    bash scripts/phone-shots.sh {{args}}
 
 # The spec tool: check, index, show, context, status, next-test...
 spec *args:
