@@ -2,7 +2,7 @@
 code: S-AND-003
 title: "Staying on, on Android"
 type: AND
-status: draft
+status: approved
 summary: Locks go on with the app closed and after a restart; the data is kept; nothing is watched while the screen is off.
 refs:
   - docs/plan.md

@@ -2,7 +2,7 @@
 code: S-AND-002
 title: "Blocking on Android"
 type: AND
-status: draft
+status: approved
 summary: How a locked app is left, the block screen and warning, and what is never touched.
 refs:
   - docs/plan.md
