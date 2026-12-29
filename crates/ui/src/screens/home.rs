@@ -15,8 +15,8 @@ use crate::base::{
     BaseButton, BaseDialog, BaseInput, BaseProgressRing, BaseSegmented, focus_all, note,
 };
 use crate::complex::{
-    ComplexCard, ComplexEmptyState, ComplexLockHero, ComplexQuickCard, ComplexSection,
-    ComplexStatCard,
+    ComplexCard, ComplexEmptyState, ComplexLockHero, ComplexQuickCard, ComplexRingPanel,
+    ComplexSection, ComplexStatCard,
 };
 use crate::design::{Hue, glyph, time_words};
 use crate::face::{Face, face};
@@ -47,7 +47,8 @@ impl<B: Backend> Screens<B> {
                 .icon(IconName::Plus)
                 .on_click(cx.listener(|this, _, window, cx| this.new_profile_from_home(window, cx)))
         });
-        let header = if calm {
+        // A phone's ring of an unlocked profile says it already.
+        let header = if calm && !(self.model.phone && !self.model.open.is_empty()) {
             let action = div()
                 .flex()
                 .items_center()
@@ -56,7 +57,13 @@ impl<B: Backend> Screens<B> {
                 .children(new);
             Self::header("Home", "Nothing is locked.").action(action)
         } else {
-            let header = Self::header("Home", "What is locked now.");
+            // A phone's ring says it: the room goes to what follows.
+            let about = if self.model.phone {
+                ""
+            } else {
+                "What is locked now."
+            };
+            let header = Self::header("Home", about);
             match new {
                 Some(new) => header.action(new),
                 None => header,
@@ -107,27 +114,74 @@ impl<B: Backend> Screens<B> {
 
         let locks = self.model.locks.clone();
         for (index, lock) in locks.iter().filter(|l| !l.paused).enumerate() {
-            let hero = self.hero(index, lock, cx);
-            page = page.child(div().id(("lock", index)).child(hero));
+            let panel = if self.model.phone {
+                self.ring(index, lock, cx).into_any_element()
+            } else {
+                self.hero(index, lock, cx).into_any_element()
+            };
+            page = page.child(div().id(("lock", index)).child(panel));
         }
-        for (index, open) in self.model.open.iter().enumerate() {
+        for (index, open) in self.model.open.clone().iter().enumerate() {
             page = page.child(self.unlocked(index, open, cx));
         }
         let body = page.children(self.today(cx)).child(self.lock_now_cards(cx));
         Page::new(header, body)
     }
 
-    /// Says that a profile is unlocked, and until when.
-    fn unlocked(&self, index: usize, open: &Unlocked, cx: &mut Context<Self>) -> ComplexCard {
-        let until = match &open.until {
-            Some(hour) => format!("until {hour}"),
-            None => "until the next lock".to_owned(),
+    /// An unlocked profile, in the panel a lock has: until when, and locking it again.
+    fn unlocked(&self, index: usize, open: &Unlocked, cx: &mut Context<Self>) -> AnyElement {
+        let about = match &open.until {
+            Some(hour) => format!("Locks again at {hour}"),
+            None => "Locks again at the next lock".to_owned(),
         };
-        let text = format!("{} is unlocked {until}.", open.name);
-        let card = ComplexCard::new(("open", index)).child(text);
-        match self.model.profiles.iter().find(|p| p.id == open.profile) {
-            Some(profile) => card.on_click(Self::open_profile(profile.clone(), cx)),
-            None => card,
+        let profile = self.model.profiles.iter().find(|p| p.id == open.profile);
+        let apps = profile.map_or_else(Vec::new, |p| self.faces(p.groups.keys()));
+        let id = open.profile.clone();
+        let again = BaseButton::new(("relock", index), "Lock now")
+            .secondary()
+            .icon(IconName::Lock)
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.ask_lock(id.clone(), window, cx);
+            }));
+        let opened = profile.map(|profile| Self::open_profile(profile.clone(), cx));
+        if self.model.phone {
+            let mut panel = ComplexRingPanel::new(format!("{} is open", open.name), about)
+                .unlocked()
+                .apps(apps)
+                .way(again);
+            if let Some((left, part)) = open.left {
+                panel = panel.left(part, clock(left));
+            }
+            match opened {
+                Some(opened) => panel.on_open(("open", index), opened).into_any_element(),
+                None => panel.into_any_element(),
+            }
+        } else {
+            let hero = ComplexLockHero::new(open.name.clone(), about)
+                .unlocked()
+                .apps(apps)
+                .way(again);
+            match opened {
+                Some(opened) => hero.on_open(("open", index), opened).into_any_element(),
+                None => hero.into_any_element(),
+            }
+        }
+    }
+
+    /// A phone's panel of a lock.
+    fn ring(&self, index: usize, lock: &Lock, cx: &mut Context<Self>) -> ComplexRingPanel {
+        let way = self.way_out(index, Target::Profile(lock.profile.clone()), &lock.way, cx);
+        let left = lock.left.strip_suffix(" left").unwrap_or(&lock.left);
+        let panel = ComplexRingPanel::new(lock.name.clone(), format!("Free at {}", lock.until))
+            .left(lock.part, left.to_owned())
+            .apps(lock.apps.clone())
+            .way(way);
+        match self.model.profiles.iter().find(|p| p.id == lock.profile) {
+            Some(profile) => panel.on_open(
+                ("open-lock", index),
+                Self::open_profile(profile.clone(), cx),
+            ),
+            None => panel,
         }
     }
 
@@ -235,6 +289,12 @@ impl<B: Backend> Screens<B> {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let row = div().flex().flex_wrap().items_center().gap_2();
+        // Under a phone's ring, in the middle like it.
+        let row = if self.model.phone {
+            row.justify_center()
+        } else {
+            row
+        };
         let ask = |emergency| Action::Ask {
             target: target.clone(),
             emergency,

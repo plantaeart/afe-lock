@@ -379,6 +379,7 @@ impl Fake {
             profile: id.to_owned(),
             name: profile.name.clone(),
             until: back.map(|at| at.format("%H:%M").to_string()),
+            left: back.map(|_| (u64::from(profile.unlock.minutes) * 60, 1.)),
         });
         self.model.locks.retain(|l| l.profile != id);
         self.hold();

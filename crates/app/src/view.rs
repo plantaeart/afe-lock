@@ -218,7 +218,15 @@ pub fn view(state: State) -> Model {
     for seen in &state.profiles {
         let (profile, status) = (&seen.profile, &seen.status);
         if let Some(opened) = status.open {
+            let left = match opened {
+                Opened::Until(at) => {
+                    let left = u64::try_from(at - state.now).unwrap_or(0);
+                    Some((left, part(left, u64::from(profile.unlock.minutes) * 60)))
+                }
+                Opened::UntilNextLock => None,
+            };
             open.push(Unlocked {
+                left,
                 profile: profile.id.clone(),
                 name: profile.name.clone(),
                 until: match opened {

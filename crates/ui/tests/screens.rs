@@ -356,6 +356,22 @@ fn test_t_gui_053_home_says_a_profile_is_unlocked_and_until_when() {
     assert_eq!(model.open[0].profile, "work");
     assert!(model.open[0].until.is_some());
     assert!(ui.shows("open-0"));
+    ui.click("relock-0");
+    assert!(ui.shows("lock-1"), "Lock now asks for how long");
+}
+
+#[test]
+fn test_t_gui_063_a_phones_home_shows_the_time_as_a_ring_over_the_daily_times() {
+    let mut ui = Ui::phone();
+    ui.click("lock-now-0");
+    ui.click("lock-1");
+    ui.cx.simulate_resize(size(px(360.), px(800.)));
+    ui.cx.run_until_parked();
+    let ring = ui.cx.debug_bounds("home-ring").unwrap();
+    let daily = ui.cx.debug_bounds("open-today-0").unwrap();
+    assert!(ring.bottom() < daily.top(), "the lock comes first");
+    // Above the section bar, without scrolling.
+    assert!(daily.top() < px(700.), "the daily time is at {daily:?}");
 }
 
 #[test]

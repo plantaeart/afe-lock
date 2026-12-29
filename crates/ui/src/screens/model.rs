@@ -66,6 +66,8 @@ pub struct Unlocked {
     pub name: String,
     /// The hour it locks again; `None` at the next lock.
     pub until: Option<String>,
+    /// Until that hour: the seconds left, and what they are of the whole wait, from 1 to 0.
+    pub left: Option<(u64, f32)>,
 }
 
 /// Why something is refused, as a sentence on screen.

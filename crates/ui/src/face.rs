@@ -37,6 +37,7 @@ faces! {
     Happy => "mascot/happy.svg",
     Laughing => "mascot/laughing.svg",
     Love => "mascot/love.svg",
+    Open => "mascot/open.svg",
     Party => "mascot/party.svg",
     Proud => "mascot/proud.svg",
     Red => "mascot/red.svg",

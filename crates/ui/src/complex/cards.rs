@@ -191,6 +191,7 @@ macro_rules! opens {
 }
 
 opens!(ComplexLockHero);
+opens!(ComplexRingPanel);
 opens!(ComplexStatCard);
 opens!(ComplexQuickCard);
 opens!(ComplexGroupRow);
@@ -298,6 +299,7 @@ pub struct ComplexLockHero {
     desktop: bool,
     phone: bool,
     way: Option<AnyElement>,
+    unlocked: bool,
     open: Open,
 }
 
@@ -305,6 +307,7 @@ impl ComplexLockHero {
     pub fn new(name: impl Into<SharedString>, about: impl Into<SharedString>) -> Self {
         ComplexLockHero {
             open: None,
+            unlocked: false,
             name: name.into(),
             about: about.into(),
             part: 1.,
@@ -335,24 +338,33 @@ impl ComplexLockHero {
         self.way = Some(way.into_any_element());
         self
     }
+
+    /// Unlocked for now: green, with the padlock open and nothing running out.
+    pub fn unlocked(mut self) -> Self {
+        self.unlocked = true;
+        self
+    }
 }
 
 impl RenderOnce for ComplexLockHero {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let c = tokens(cx).c;
-        let accent = hex(c.accent);
         let surface = hex(c.surface);
+        let (accent, tint, word, mark, guard) = if self.unlocked {
+            let green = hue(Hue::Green, cx);
+            let tint = green.opacity(0.14);
+            (green, tint, "Unlocked", IconName::LockOpen, Face::Open)
+        } else {
+            let tint = hex(c.accent_soft);
+            (hex(c.accent), tint, "Locked", IconName::Lock, Face::Roar)
+        };
         let text = div()
             .flex()
             .flex_col()
             .flex_1()
             .gap_2()
             .min_w(px(260.))
-            .child(
-                div()
-                    .flex()
-                    .child(pill("Locked".into(), accent, Some(IconName::Lock))),
-            )
+            .child(div().flex().child(pill(word.into(), accent, Some(mark))))
             .child(
                 div()
                     .text_size(px(30.))
@@ -368,7 +380,7 @@ impl RenderOnce for ComplexLockHero {
                     .child(note(self.about, cx))
                     .child(devices(self.desktop, self.phone, &self.name, cx)),
             )
-            .child(
+            .children((!self.unlocked).then(|| {
                 div()
                     .w_full()
                     .h(px(8.))
@@ -380,9 +392,9 @@ impl RenderOnce for ComplexLockHero {
                             .rounded_full()
                             .bg(accent)
                             .w(relative(self.part.clamp(0., 1.))),
-                    ),
-            )
-            .child(stack("hero-app", self.apps, 34., 8, true, cx))
+                    )
+            }))
+            .child(stack("hero-app", self.apps, 34., 8, !self.unlocked, cx))
             .children(self.way);
         let card = div()
             .flex()
@@ -397,12 +409,110 @@ impl RenderOnce for ComplexLockHero {
             .border_color(accent.opacity(0.35))
             .bg(linear_gradient(
                 120.,
-                linear_color_stop(hex(c.accent_soft), 0.),
+                linear_color_stop(tint, 0.),
                 linear_color_stop(surface, 0.7),
             ))
-            .child(face(Face::Roar, 116.))
+            .child(face(guard, 116.))
             .child(text);
         openable(card, self.open, cx)
+    }
+}
+
+/// A phone's panel of a locked or unlocked profile: the time left as a ring around the guard,
+/// then the name, the apps and the way out.
+#[derive(IntoElement)]
+pub struct ComplexRingPanel {
+    name: SharedString,
+    about: SharedString,
+    unlocked: bool,
+    /// What is left, from 1 down to 0, and in words.
+    part: f32,
+    time: Option<SharedString>,
+    apps: Vec<AppFace>,
+    way: Option<AnyElement>,
+    open: Open,
+}
+
+impl ComplexRingPanel {
+    pub fn new(name: impl Into<SharedString>, about: impl Into<SharedString>) -> Self {
+        ComplexRingPanel {
+            name: name.into(),
+            about: about.into(),
+            unlocked: false,
+            part: 1.,
+            time: None,
+            apps: Vec::new(),
+            way: None,
+            open: None,
+        }
+    }
+
+    /// Green, with the padlock open.
+    pub fn unlocked(mut self) -> Self {
+        self.unlocked = true;
+        self
+    }
+
+    pub fn left(mut self, part: f32, time: impl Into<SharedString>) -> Self {
+        (self.part, self.time) = (part, Some(time.into()));
+        self
+    }
+
+    pub fn apps(mut self, apps: Vec<AppFace>) -> Self {
+        self.apps = apps;
+        self
+    }
+
+    pub fn way(mut self, way: impl IntoElement) -> Self {
+        self.way = Some(way.into_any_element());
+        self
+    }
+}
+
+impl RenderOnce for ComplexRingPanel {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let (guard, colour) = if self.unlocked {
+            (Face::Open, hue(Hue::Green, cx))
+        } else {
+            (Face::Red, hex(tokens(cx).c.accent))
+        };
+        let inside = div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap_1()
+            .child(face(guard, 96.))
+            .children(
+                self.time
+                    .clone()
+                    .map(|time| div().font_weight(FontWeight::BOLD).child(time)),
+            );
+        let said = self.time.unwrap_or_else(|| self.about.clone());
+        let ring = BaseProgressRing::new("home-time", self.part, said)
+            .color(colour)
+            .sized(196.)
+            .around(inside);
+        let panel = div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .w_full()
+            .gap_2()
+            .text_center()
+            .child(div().debug_selector(|| "home-ring".into()).child(ring))
+            .child(
+                div()
+                    .text_xl()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(self.name),
+            )
+            .child(note(self.about, cx))
+            .child(stack("panel-app", self.apps, 28., 8, !self.unlocked, cx))
+            .children(
+                self.way
+                    .map(|way| div().flex().justify_center().w_full().child(way)),
+            );
+        openable(panel, self.open, cx)
     }
 }
 
