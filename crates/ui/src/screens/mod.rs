@@ -489,10 +489,6 @@ impl<B: Backend> Screens<B> {
                 "Let it keep running",
                 "With no battery limit, your phone does not stop afe-lock while a lock runs.",
             ),
-            Permission::Notifications => (
-                "Let it notify you",
-                "So that afe-lock can tell you about your locks.",
-            ),
         }
     }
 

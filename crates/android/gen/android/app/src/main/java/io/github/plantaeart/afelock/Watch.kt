@@ -7,7 +7,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Build
@@ -153,12 +152,6 @@ object Watch {
     }
     val power = app.getSystemService(PowerManager::class.java)
     if (!power.isIgnoringBatteryOptimizations(app.packageName)) missing.put("battery")
-    if (Build.VERSION.SDK_INT >= 33 &&
-      app.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
-      PackageManager.PERMISSION_GRANTED
-    ) {
-      missing.put("notifications")
-    }
     Core.call(JSONObject().put("op", "missing").put("permissions", missing).toString())
   }
 

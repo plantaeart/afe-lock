@@ -105,10 +105,9 @@ enum Call {
     },
 }
 
-const PERMISSIONS: [(Permission, &str); 3] = [
+const PERMISSIONS: [(Permission, &str); 2] = [
     (Permission::Accessibility, "accessibility"),
     (Permission::Battery, "battery"),
-    (Permission::Notifications, "notifications"),
 ];
 
 fn answer(call: Call) -> Value {

@@ -203,9 +203,6 @@ fn a_phone_blocks_keeps_blocking_and_stays_cheap() {
     home();
     PHONE.switch_service(false);
     PHONE.reinstall();
-    PHONE.try_shell(&format!(
-        "pm grant {APP} android.permission.POST_NOTIFICATIONS"
-    ));
     PHONE.try_shell(&format!("dumpsys deviceidle whitelist +{APP}"));
     shell("svc power stayon usb");
     let rule = Rule {

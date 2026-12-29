@@ -57,9 +57,6 @@ fn sections() -> bool {
 #[ignore = "needs the virtual phone: `just android-e2e`"]
 fn t_and_024_a_block_screen_left_with_home_does_not_come_back() {
     set_up();
-    VIRTUAL.shell(&format!(
-        "pm grant {APP} android.permission.POST_NOTIFICATIONS"
-    ));
     left();
     sleep(Duration::from_secs(3));
     assert!(!sections(), "the block screen");

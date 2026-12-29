@@ -5,7 +5,6 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.nfc.NfcAdapter
-import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.result.ActivityResult
@@ -72,9 +71,6 @@ class LockPlugin(private val first: Activity) : Plugin(first) {
           Uri.parse("package:" + activity.packageName)
         )
       )
-      "notifications" -> if (Build.VERSION.SDK_INT >= 33) {
-        activity.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
-      }
     }
     invoke.resolve()
   }

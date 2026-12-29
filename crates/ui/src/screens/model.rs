@@ -112,7 +112,6 @@ pub enum Permission {
     Accessibility,
     /// To keep running while a lock does.
     Battery,
-    Notifications,
 }
 
 /// A locked app a phone has just left, for its block screen (S-AND-002).
