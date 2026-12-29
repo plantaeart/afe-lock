@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::locks::{SESSION_WARNING, strictest};
 use crate::model::*;
 use crate::saved::{Saved, stored};
+use crate::share::Deed;
 
 /// Seconds between the close request and forcing it.
 const FORCE_AFTER: u64 = 10;
@@ -130,6 +131,11 @@ pub(crate) struct Live {
     /// Per locked profile, the run second it was first seen locked.
     #[serde(default)]
     pub since: BTreeMap<Id, u64>,
+    /// What was done to locks, here and on paired devices, and how many here.
+    #[serde(default)]
+    pub deeds: Vec<Deed>,
+    #[serde(default)]
+    pub count: u64,
     /// Per locked open app, the run second at which it is closed or folded.
     grace: BTreeMap<String, u64>,
     warned: BTreeSet<String>,
@@ -183,7 +189,8 @@ impl Core {
                 boot: tick.boot,
                 mono: tick.mono,
                 utc: tick.utc,
-                run: 0,
+                // Room behind, for what a paired device did before this one was set up.
+                run: 1 << 32,
                 offset: tick.offset,
             },
         }
@@ -322,7 +329,7 @@ impl Core {
     }
 
     /// Drops what has ended and records the intervals that have begun.
-    fn settle(&mut self) {
+    pub(crate) fn settle(&mut self) {
         let now = self.moment(0);
         let run = now.run;
         self.live.lock_now.retain(|_, end| *end > run);

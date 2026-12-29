@@ -55,6 +55,13 @@ impl Sim {
         }
     }
 
+    /// The same, on a phone.
+    pub fn phone(local: &str) -> Self {
+        let mut sim = Sim::at(local);
+        sim.core = Core::new(config(Platform::Phone), sim.clock);
+        sim
+    }
+
     pub fn tick(&mut self) -> Vec<Order> {
         self.core.tick(self.clock, &self.screen)
     }

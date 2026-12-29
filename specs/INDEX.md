@@ -16,12 +16,12 @@ The rules are in `specs/spec-template.yaml`; the method is the `afe-spec` skill.
 | SAFE | 0 | 0 | 2 | 0 | 0 | 2 |
 | DESK | 0 | 1 | 4 | 0 | 0 | 5 |
 | AND | 0 | 5 | 0 | 0 | 0 | 5 |
-| SYNC | 0 | 0 | 0 | 0 | 0 | 0 |
+| SYNC | 0 | 2 | 0 | 0 | 0 | 2 |
 | HARD | 0 | 0 | 0 | 0 | 0 | 0 |
 | UI | 0 | 3 | 2 | 0 | 0 | 5 |
 | OPS | 0 | 0 | 0 | 0 | 0 | 0 |
 
-Test codes in test names: UNIT 89, GUI 81, AND 0, DESK 42.
+Test codes in test names: UNIT 98, GUI 81, AND 0, DESK 42.
 
 ## CORE
 
@@ -69,6 +69,15 @@ Blocking on Android.
 | `S-AND-003` | Staying on, on Android | approved, critical | Locks go on with the app closed and after a restart; the data is kept; nothing is watched while the screen is off. |
 | `S-AND-004` | Unlocking with a barcode or an NFC tag on Android | approved, high | How the phone registers a product barcode and an NFC tag, and unlocks with them. |
 | `S-AND-005` | What the phone needs to work | approved, critical | One screen showing what afe-lock needs, what is on or off, and how to turn it on for each phone brand. |
+
+## SYNC
+
+Pairing and sharing between devices.
+
+| Code | Title | Status | Summary |
+| --- | --- | --- | --- |
+| `S-SYNC-001` | Pairing devices | approved, critical | A phone scans a QR code shown by a computer; the two then know each other by key, with no account. |
+| `S-SYNC-002` | Sharing setup and locks | approved, critical | Paired devices share profiles, groups, time used and locks, and never loosen a lock by doing so. |
 
 ## UI
 

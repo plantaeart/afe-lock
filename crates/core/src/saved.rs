@@ -1,12 +1,12 @@
 //! The items as the platform keeps them, one table per kind (S-DESK-003).
 
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 
 use crate::core::Data;
 use crate::model::{Profile, Record};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Kind {
     Profile,
     Group,
@@ -19,7 +19,7 @@ impl Kind {
 }
 
 /// One item, with what replication needs.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Stored {
     pub kind: Kind,
     pub id: String,

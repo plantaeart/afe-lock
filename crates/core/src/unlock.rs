@@ -115,6 +115,7 @@ impl Core {
             self.data.emergency.insert(id.clone(), self.clock.utc);
         }
         self.open_lock(target, until, pending.emergency);
+        self.opened(target, until, pending.emergency);
         Ok(())
     }
 
@@ -156,10 +157,11 @@ impl Core {
     ) -> Result<(), Refusal> {
         self.check_key(target, method, code)?;
         self.open_lock(target, until, false);
+        self.opened(target, until, false);
         Ok(())
     }
 
-    fn open_lock(&mut self, target: &Target, until: Until, emergency: bool) {
+    pub(crate) fn open_lock(&mut self, target: &Target, until: Until, emergency: bool) {
         let id = match target {
             Target::Session(id) => {
                 self.live.running.remove(id);

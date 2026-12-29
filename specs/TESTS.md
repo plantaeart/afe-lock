@@ -93,6 +93,15 @@
 | `T-UNIT-094` | `crates/core/tests/unlock.rs` | `S-CORE-004` |
 | `T-UNIT-095` | `crates/core/tests/unlock.rs` | `S-CORE-003` |
 | `T-UNIT-096` | `crates/core/tests/locks.rs` | `S-CORE-001` |
+| `T-UNIT-097` | `crates/core/tests/share.rs` | `S-SYNC-002` |
+| `T-UNIT-098` | `crates/core/tests/share.rs` | `S-SYNC-002` |
+| `T-UNIT-099` | `crates/core/tests/share.rs` | `S-SYNC-002` |
+| `T-UNIT-100` | `crates/core/tests/share.rs` | `S-SYNC-002` |
+| `T-UNIT-101` | `crates/core/tests/share.rs` | `S-SYNC-002` |
+| `T-UNIT-102` | `crates/core/tests/share.rs` | `S-SYNC-002` |
+| `T-UNIT-103` | `crates/core/tests/share.rs` | `S-SYNC-002` |
+| `T-UNIT-104` | `crates/core/tests/share.rs` | `S-SYNC-002` |
+| `T-UNIT-105` | `crates/core/tests/share.rs` | `S-SYNC-002` |
 | `T-GUI-001` | `crates/ui/tests/design.rs` | `S-UI-002` |
 | `T-GUI-002` | `crates/ui/tests/design.rs` | `S-UI-002` |
 | `T-GUI-003` | `crates/ui/tests/design.rs` | `S-UI-002` |
@@ -174,6 +183,9 @@
 | `T-GUI-079` | `crates/app/tests/gui/main.rs` | `S-UI-004` |
 | `T-GUI-080` | `crates/ui/tests/screens.rs` | `S-UI-004` |
 | `T-GUI-081` | `crates/ui/tests/screens.rs` | `S-AND-003` |
+| `T-GUI-082` | (planned) | `S-SYNC-001` |
+| `T-GUI-083` | (planned) | `S-SYNC-002` |
+| `T-GUI-084` | (planned) | `S-SYNC-002` |
 | `T-AND-001` | (planned) | `S-AND-001` |
 | `T-AND-002` | (planned) | `S-AND-001` |
 | `T-AND-003` | (planned) | `S-AND-001` |
@@ -204,6 +216,7 @@
 | `T-AND-028` | (planned) | `S-AND-005` |
 | `T-AND-029` | (planned) | `S-AND-005` |
 | `T-AND-030` | (planned) | `S-AND-002` |
+| `T-AND-031` | (planned) | `S-SYNC-002` |
 | `T-DESK-001` | `crates/desktop/tests/desk.rs` | `S-DESK-001` |
 | `T-DESK-002` | `crates/desktop/tests/desk.rs` | `S-DESK-001` |
 | `T-DESK-003` | `crates/desktop/tests/desk.rs` | `S-DESK-001` |
@@ -246,3 +259,10 @@
 | `T-DESK-040` | `crates/desktop/tests/install_windows.rs` | `S-DESK-005` |
 | `T-DESK-041` | `crates/desktop/tests/windows_live.rs` | `S-DESK-005` |
 | `T-DESK-042` | `crates/desktop/tests/store.rs` | `S-DESK-003` |
+| `T-DESK-043` | (planned) | `S-SYNC-001` |
+| `T-DESK-044` | (planned) | `S-SYNC-001` |
+| `T-DESK-045` | (planned) | `S-SYNC-001` |
+| `T-DESK-046` | (planned) | `S-SYNC-001` |
+| `T-DESK-047` | (planned) | `S-SYNC-001` |
+| `T-DESK-048` | (planned) | `S-SYNC-001` |
+| `T-DESK-049` | (planned) | `S-SYNC-002` |

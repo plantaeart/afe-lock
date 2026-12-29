@@ -6,6 +6,7 @@ use chrono::Timelike;
 
 use crate::core::{Core, Data, Running, length};
 use crate::model::*;
+use crate::share::What;
 
 const DAY_MINUTES: usize = 24 * 60;
 const WEEK_MINUTES: usize = 7 * DAY_MINUTES;
@@ -49,7 +50,7 @@ fn has_free_hour(locked: &[bool]) -> bool {
 }
 
 /// Whether `new` locks at least all that `old` locks, with the same way out.
-fn stricter(old: &Profile, new: &Profile) -> bool {
+pub(crate) fn stricter(old: &Profile, new: &Profile) -> bool {
     let covered = week(&new.weekly);
     // The type stays, and a Daily time profile keeps its days.
     let same_type = old.is_daily() == new.is_daily()
@@ -160,9 +161,16 @@ fn check_session(mode: &Mode) -> Result<(), Refusal> {
 }
 
 impl Core {
-    fn record<T>(&self, value: T) -> Record<T> {
+    /// The change time of a record after `old`: later than it whatever the clock says, so
+    /// that paired devices take it as the newer one.
+    fn changed_after<T>(&self, old: Option<&Record<T>>) -> i64 {
+        let after = old.map_or(i64::MIN, |old| old.changed.saturating_add(1));
+        self.clock.utc.max(after)
+    }
+
+    fn record<T>(&self, value: T, old: Option<&Record<T>>) -> Record<T> {
         Record {
-            changed: self.clock.utc,
+            changed: self.changed_after(old),
             deleted: false,
             value,
         }
@@ -195,7 +203,7 @@ impl Core {
 
     /// Whether saving profile `id` as `new`, or deleting it, would raise a daily time that
     /// another locked profile counts on: the lowest of all applies.
-    fn raises_a_locked_time(&self, id: &str, new: Option<&Profile>) -> bool {
+    pub(crate) fn raises_a_locked_time(&self, id: &str, new: Option<&Profile>) -> bool {
         self.profiles()
             .filter(|p| p.id != id && self.profile_locked(&p.id))
             .any(|locked| {
@@ -248,7 +256,7 @@ impl Core {
             return Err(Refusal::Locked);
         }
         let id = group.id.clone();
-        let record = self.record(group);
+        let record = self.record(group, self.data.groups.get(&id));
         let previous = self.data.groups.insert(id.clone(), record);
         if let Err(refusal) = self.check_free_hour(&self.data) {
             match previous {
@@ -270,7 +278,7 @@ impl Core {
         if self.group_locked(id) {
             return Err(Refusal::Locked);
         }
-        let now = self.clock.utc;
+        let now = self.changed_after(self.data.groups.get(id));
         if let Some(record) = self.data.groups.get_mut(id) {
             record.changed = now;
             record.deleted = true;
@@ -336,7 +344,7 @@ impl Core {
             Vec::new()
         };
         let id = profile.id.clone();
-        let record = self.record(profile);
+        let record = self.record(profile, self.data.profiles.get(&id));
         let previous = self.data.profiles.insert(id.clone(), record);
         if let Err(refusal) = self.check_free_hour(&self.data) {
             match previous {
@@ -366,7 +374,7 @@ impl Core {
         if self.profile_locked(id) || self.raises_a_locked_time(id, None) {
             return Err(Refusal::Locked);
         }
-        let now = self.clock.utc;
+        let now = self.changed_after(self.data.profiles.get(id));
         if let Some(record) = self.data.profiles.get_mut(id) {
             record.changed = now;
             record.deleted = true;
@@ -387,7 +395,8 @@ impl Core {
         if self.anything_locked() {
             return Err(Refusal::Locked);
         }
-        let record = self.record(crate::unlock::fingerprint(code));
+        let fingerprint = crate::unlock::fingerprint(code);
+        let record = self.record(fingerprint, self.data.keys.get(&method));
         self.data.keys.insert(method, record);
         Ok(())
     }
@@ -396,7 +405,7 @@ impl Core {
         if self.anything_locked() {
             return Err(Refusal::Locked);
         }
-        let now = self.clock.utc;
+        let now = self.changed_after(self.data.keys.get(&method));
         let record = self.data.keys.get_mut(&method).ok_or(Refusal::Unknown)?;
         record.changed = now;
         record.deleted = true;
@@ -432,6 +441,10 @@ impl Core {
         self.live.lock_now.insert(profile.to_owned(), end);
         // Asked to lock: minutes it was unlocked for are over.
         self.live.pause.remove(profile);
+        self.did(What::LockNow {
+            profile: profile.to_owned(),
+            seconds,
+        });
         Ok(())
     }
 
@@ -439,13 +452,14 @@ impl Core {
         self.check_groups(session.groups.iter())?;
         check_session(&session.mode)?;
         check_icon(&session.icon)?;
-        let record = self.record(session);
+        let old = self.data.sessions.get(&session.id);
+        let record = self.record(session, old);
         self.data.sessions.insert(record.value.id.clone(), record);
         Ok(())
     }
 
     pub fn delete_session(&mut self, id: &str) -> Result<(), Refusal> {
-        let now = self.clock.utc;
+        let now = self.changed_after(self.data.sessions.get(id));
         let record = self.data.sessions.get_mut(id).filter(|r| !r.deleted);
         let record = record.ok_or(Refusal::Unknown)?;
         record.changed = now;
@@ -463,6 +477,7 @@ impl Core {
         if self.guarded_sessions().any(|s| s.id == session.id) {
             return Err(Refusal::Locked);
         }
+        let shared = (session.devices != Devices::This).then(|| session.clone());
         self.live.running.insert(
             session.id.clone(),
             Running {
@@ -471,6 +486,9 @@ impl Core {
                 started: self.clock.run,
             },
         );
+        if let Some(session) = shared {
+            self.did(What::Start { session });
+        }
         Ok(())
     }
 
@@ -483,6 +501,9 @@ impl Core {
             return Err(Refusal::MethodNotAllowed);
         }
         self.live.running.remove(id);
+        self.did(What::Stop {
+            session: id.to_owned(),
+        });
         Ok(())
     }
 }
