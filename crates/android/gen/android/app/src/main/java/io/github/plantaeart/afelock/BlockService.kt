@@ -54,6 +54,10 @@ class BlockService : AccessibilityService() {
       manager.addView(it, params)
       warning = it
     }
-    shown.show(countdown.getString("name"), countdown.getLong("seconds"))
+    shown.show(
+      countdown.getString("name"),
+      countdown.getLong("seconds"),
+      countdown.getString("face")
+    )
   }
 }

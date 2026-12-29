@@ -10,7 +10,7 @@ use gpui_kit::{
 
 use super::editor::Stepper;
 use super::{Action, Backend, Page, Question, Running, Screens, Then, Way};
-use crate::base::{BaseButton, BaseInput, BaseSegmented, focus_all, icon_tile, note};
+use crate::base::{BaseButton, BaseInput, BaseSegmented, focus_all, icon_tile, note, subheading};
 use crate::complex::{ComplexEmptyState, ComplexFocusCard, ComplexFocusTimer, ComplexIconPicker};
 
 pub(super) const STEPS: [&str; 5] = ["Name and icon", "Groups", "Time", "Rules", "Review"];
@@ -81,7 +81,7 @@ fn labelled(label: &'static str, control: BaseSegmented) -> AnyElement {
         .flex()
         .flex_col()
         .gap_2()
-        .child(label)
+        .child(subheading(label))
         .child(control)
         .into_any_element()
 }
@@ -202,6 +202,7 @@ impl<B: Backend> Screens<B> {
             &afe_lock_core::ICONS,
             form.session.icon.clone(),
         )
+        .phone(self.model.phone)
         .on_pick(cx.listener(|this, index: &usize, _, cx| {
             if let Some(&icon) = afe_lock_core::ICONS.get(*index) {
                 this.change_focus(|s| s.icon = icon.into(), cx);
@@ -209,7 +210,7 @@ impl<B: Backend> Screens<B> {
         }));
         vec![
             named.into_any_element(),
-            note("Icon", cx).into_any_element(),
+            subheading("Icon").into_any_element(),
             icons.into_any_element(),
         ]
     }

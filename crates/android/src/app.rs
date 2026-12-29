@@ -1,6 +1,7 @@
 //! The phone app: the screens in Tauri, the service in the same process, and the calls
 //! to and from Kotlin (S-AND-003 D1).
 
+use std::borrow::Cow;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -428,6 +429,15 @@ impl Backend for Pocket {
     }
 }
 
+/// The phone's Roboto is one variable font, drawn at its regular weight only: without a
+/// bold face of our own, nothing is bold.
+fn add_bold(cx: &App) {
+    let bold = Cow::Borrowed(include_bytes!("../fonts/Roboto-Bold.ttf").as_slice());
+    if let Err(error) = cx.text_system().add_fonts(vec![bold]) {
+        log::error!("no bold face: {error}");
+    }
+}
+
 /// Android's bars take the screens' colour, with icons that show on it.
 fn dress_bars(app: &tauri::AppHandle, cx: &App) {
     let tokens = base::tokens(cx);
@@ -464,9 +474,10 @@ pub fn run() {
     let result = tauri::Builder::default()
         .plugin(kotlin)
         .setup(|app| {
-            let config = GpuiConfig::new()
-                .assets(AllAssets)
-                .on_launch(gpui_kit::init);
+            let config = GpuiConfig::new().assets(AllAssets).on_launch(|cx| {
+                gpui_kit::init(cx);
+                add_bold(cx);
+            });
             tauri_plugin_gpui::init_with(app, config)?;
             let window = tauri::WindowBuilder::new(app, "main").build()?;
             let handle = app.handle().clone();

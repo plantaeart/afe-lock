@@ -9,7 +9,7 @@ use gpui_kit::{
 
 use super::editor::Stepper;
 use super::{Action, Backend, Page, Question, Screens, Section, Then};
-use crate::base::{BaseButton, BaseInput, focus_all, icon_tile, note};
+use crate::base::{BaseButton, BaseInput, focus_all, icon_tile, note, subheading};
 use crate::complex::{
     AppFace, AppView, ComplexAppPicker, ComplexEmptyState, ComplexGroupRow, ComplexIconPicker,
     PickApp,
@@ -223,18 +223,20 @@ impl<B: Backend> Screens<B> {
             .gap_3()
             .child(icon_tile(&form.group.icon, 56., cx))
             .child(BaseInput::new(&self.fields.name, "Group name"));
-        let icons = ComplexIconPicker::new("group-icon", &ICONS, form.group.icon.clone()).on_pick(
-            cx.listener(|this, index: &usize, _, cx| {
-                if let (Some(form), Some(&icon)) = (&mut this.group, ICONS.get(*index)) {
-                    form.group.icon = icon.into();
-                }
-                this.error = None;
-                cx.notify();
-            }),
-        );
+        let icons = ComplexIconPicker::new("group-icon", &ICONS, form.group.icon.clone());
+        let icons =
+            icons
+                .phone(self.model.phone)
+                .on_pick(cx.listener(|this, index: &usize, _, cx| {
+                    if let (Some(form), Some(&icon)) = (&mut this.group, ICONS.get(*index)) {
+                        form.group.icon = icon.into();
+                    }
+                    this.error = None;
+                    cx.notify();
+                }));
         vec![
             named.into_any_element(),
-            note("Icon", cx).into_any_element(),
+            subheading("Icon").into_any_element(),
             icons.into_any_element(),
         ]
     }
@@ -268,6 +270,7 @@ impl<B: Backend> Screens<B> {
         let platform = self.platform();
         let picker = ComplexAppPicker::new("group-apps", picks)
             .view(self.model.view)
+            .phone(self.model.phone)
             .count(group.apps.len())
             .bare()
             .on_view(cx.listener(|this, view: &AppView, window, cx| {

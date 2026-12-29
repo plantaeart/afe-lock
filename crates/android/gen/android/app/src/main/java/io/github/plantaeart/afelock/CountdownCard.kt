@@ -3,19 +3,16 @@ package io.github.plantaeart.afelock
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
-import android.view.View
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** The warning over the app in front: a padlock, the app's name, the time left and a close. */
+/** The warning over the app in front: the guard, the app's name, the time left and a close. */
 @SuppressLint("ViewConstructor", "SetTextI18n")
 class CountdownCard(context: Context, close: () -> Unit) : LinearLayout(context) {
   private val density = resources.displayMetrics.density
@@ -38,6 +35,8 @@ class CountdownCard(context: Context, close: () -> Unit) : LinearLayout(context)
   private val time = label(20f, text).apply {
     typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
   }
+  // The faces of assets/mascot/, drawn at 192 px: Android reads no SVG.
+  private val face = ImageView(context)
 
   init {
     orientation = HORIZONTAL
@@ -48,7 +47,7 @@ class CountdownCard(context: Context, close: () -> Unit) : LinearLayout(context)
       setStroke(dp(1), accent)
       cornerRadius = dp(16).toFloat()
     }
-    addView(Padlock(context), LayoutParams(dp(22), dp(22)))
+    addView(face, LayoutParams(dp(40), dp(40)))
     addView(name, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
     addView(time)
     val cross = label(18f, muted).apply {
@@ -65,30 +64,17 @@ class CountdownCard(context: Context, close: () -> Unit) : LinearLayout(context)
     setTextColor(color)
   }
 
-  fun show(app: String, seconds: Long) {
+  fun show(app: String, seconds: Long, expression: String) {
+    face.setImageResource(
+      when (expression) {
+        "red" -> R.drawable.face_red
+        "glare" -> R.drawable.face_glare
+        else -> R.drawable.face_suspicious
+      }
+    )
     val left = "%d:%02d".format(seconds / 60, seconds % 60)
     if (time.text.toString() != left) time.text = left
     val closing = "$app closes in"
     if (name.text.toString() != closing) name.text = closing
-  }
-
-  private inner class Padlock(context: Context) : View(context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = text
-      style = Paint.Style.STROKE
-    }
-    private val box = RectF()
-
-    override fun onDraw(canvas: Canvas) {
-      val unit = width / 24f
-      paint.strokeWidth = 2 * unit
-      box.set(4 * unit, 11 * unit, 20 * unit, 21 * unit)
-      canvas.drawRoundRect(box, 2 * unit, 2 * unit, paint)
-      // The shackle.
-      box.set(8 * unit, 3 * unit, 16 * unit, 11 * unit)
-      canvas.drawArc(box, 180f, 180f, false, paint)
-      canvas.drawLine(8 * unit, 7 * unit, 8 * unit, 11 * unit, paint)
-      canvas.drawLine(16 * unit, 7 * unit, 16 * unit, 11 * unit, paint)
-    }
   }
 }

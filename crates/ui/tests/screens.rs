@@ -586,6 +586,58 @@ fn test_t_gui_069_nothing_runs_past_a_narrow_phone() {
 }
 
 #[test]
+fn test_t_gui_071_a_phones_grids_are_centred() {
+    let mut ui = Ui::phone();
+    // The first and last of a full row: level, and as far from one edge as from the other.
+    let centred = |ui: &mut Ui, first: &'static str, last: &'static str| {
+        ui.cx.run_until_parked();
+        let [a, b] = [first, last].map(|id| {
+            let bounds = ui.cx.debug_bounds(id);
+            bounds.unwrap_or_else(|| panic!("{id} is not on the screen"))
+        });
+        assert_eq!(a.top(), b.top(), "{first} and {last} are not on a row");
+        let (left, right) = (a.left(), px(360.) - b.right());
+        assert!(
+            (left - right).abs() <= px(1.),
+            "{first}..{last}: {left:?} on the left, {right:?} on the right"
+        );
+    };
+    ui.go(Section::Profiles);
+    ui.click("open-profile-0");
+    ui.click("step-1");
+    centred(&mut ui, "profile-groups-0", "profile-groups-2");
+    ui.go(Section::Groups);
+    ui.click("open-group-0");
+    ui.click("step-0");
+    centred(&mut ui, "group-icon-0", "group-icon-5");
+    ui.click("step-1");
+    ui.click("group-apps-100001");
+    centred(&mut ui, "group-apps-0", "group-apps-2");
+    ui.click("group-apps-100002");
+    centred(&mut ui, "group-apps-0", "group-apps-4");
+}
+
+#[test]
+fn test_t_gui_072_a_title_stands_over_the_names_of_the_parts() {
+    let mut ui = Ui::phone();
+    let height = |ui: &mut Ui, id: &'static str| {
+        ui.cx.run_until_parked();
+        let bounds = ui.cx.debug_bounds(id);
+        bounds
+            .unwrap_or_else(|| panic!("{id} is not on the screen"))
+            .size
+            .height
+    };
+    ui.go(Section::Settings);
+    let title = height(&mut ui, "title:Unlock objects");
+    ui.go(Section::Profiles);
+    ui.click("open-profile-0");
+    ui.click("step-3");
+    let part = height(&mut ui, "part:Wait");
+    assert!(title > part, "title {title:?}, part {part:?}");
+}
+
+#[test]
 fn test_t_gui_068_a_phone_shows_all_the_colours_at_once() {
     let mut ui = Ui::phone();
     ui.go(Section::Settings);

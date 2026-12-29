@@ -18,7 +18,7 @@ use super::model::said;
 use super::{Action, Backend, INTERVALS, Page, Question, Screens, Then};
 use crate::base::{
     BaseButton, BaseInput, BaseSegmented, BaseSwitch, TextState, app_icon, appear, focus_all, hex,
-    icon_tile, note, text_state, tokens,
+    icon_tile, note, subheading, text_state, tokens,
 };
 use crate::complex::{
     ComplexEmptyState, ComplexIconPicker, ComplexIntervalEditor, ComplexProfileCard,
@@ -393,7 +393,7 @@ impl<B: Backend> Screens<B> {
             }));
         vec![
             named.into_any_element(),
-            note("Icon", cx).into_any_element(),
+            subheading("Icon").into_any_element(),
             icons.into_any_element(),
         ]
     }
@@ -772,7 +772,7 @@ impl<B: Backend> Screens<B> {
 
     fn message_part(&self) -> Vec<AnyElement> {
         vec![
-            "Message on the block screen".into_any_element(),
+            subheading("Message on the block screen").into_any_element(),
             BaseInput::new(&self.fields.message, "Block message").into_any_element(),
         ]
     }
@@ -872,7 +872,7 @@ impl<B: Backend> Screens<B> {
                     }))
                     .into_any_element()
             };
-            parts.push("Wait".into_any_element());
+            parts.push(subheading("Wait").into_any_element());
             parts.push(minutes(
                 "wait-minutes",
                 &WAITS,
@@ -880,7 +880,7 @@ impl<B: Backend> Screens<B> {
                 |p, v| p.unlock.gate.wait_minutes = v,
                 cx,
             ));
-            parts.push("Then stay unlocked for".into_any_element());
+            parts.push(subheading("Then stay unlocked for").into_any_element());
             parts.push(minutes(
                 "unlock-minutes",
                 &UNLOCKS,
@@ -903,7 +903,7 @@ impl<B: Backend> Screens<B> {
                         this.error = None;
                         cx.notify();
                     }));
-            parts.push("Confirm".into_any_element());
+            parts.push(subheading("Confirm").into_any_element());
             parts.push(confirm.into_any_element());
         }
         if self.model.phone {
@@ -1081,7 +1081,7 @@ impl<B: Backend> Screens<B> {
             1 => self.groups_step(cx),
             2 => {
                 let mut parts = self.blocking_step(cx);
-                parts.push(note("How each group locks", cx).into_any_element());
+                parts.push(subheading("How each group locks").into_any_element());
                 parts.extend(self.rule_rows(cx));
                 parts.extend(self.message_part());
                 parts

@@ -244,6 +244,31 @@ fn t_and_007_a_countdown_comes_before_the_app_is_left() {
 }
 
 #[test]
+fn t_and_027_the_face_in_the_countdown_grows_angrier() {
+    let mut sim = Sim::new();
+    sim.set_up(&[GAME], Rule::default());
+    sim.front(GAME);
+    sim.lock();
+    let shown: Vec<(u64, &str)> = sim
+        .pass(59)
+        .iter()
+        .filter_map(|o| o.countdown.as_ref())
+        .map(|c| (c.seconds, c.face))
+        .collect();
+    let face = |left| {
+        shown
+            .iter()
+            .find(|(seconds, _)| *seconds == left)
+            .unwrap()
+            .1
+    };
+    assert_eq!(face(31), "suspicious");
+    assert_eq!(face(30), "glare");
+    assert_eq!(face(11), "glare");
+    assert_eq!(face(10), "red");
+}
+
+#[test]
 fn t_and_023_a_closed_countdown_stays_closed_until_the_last_minute() {
     let mut sim = Sim::new();
     let rule = Rule {

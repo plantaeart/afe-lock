@@ -302,6 +302,7 @@ type PickView = Rc<dyn Fn(&AppView, &mut Window, &mut App)>;
 #[derive(IntoElement)]
 pub struct ComplexAppPicker {
     bare: bool,
+    phone: bool,
     id: &'static str,
     apps: Vec<PickApp>,
     view: AppView,
@@ -321,6 +322,7 @@ impl ComplexAppPicker {
     pub fn new(id: &'static str, apps: impl IntoIterator<Item = PickApp>) -> Self {
         ComplexAppPicker {
             bare: false,
+            phone: false,
             id,
             apps: apps.into_iter().collect(),
             view: AppView::default(),
@@ -333,6 +335,12 @@ impl ComplexAppPicker {
 
     pub fn view(mut self, view: AppView) -> Self {
         self.view = view;
+        self
+    }
+
+    /// Centred grids, three apps to a row.
+    pub fn phone(mut self, phone: bool) -> Self {
+        self.phone = phone;
         self
     }
 
@@ -404,7 +412,7 @@ fn app_tile(
         AppView::Grid => {
             let name = div().w_full().truncate().text_center().text_xs();
             let tile = tile.child(app_icon(file, 44.)).child(name.child(app.name));
-            (tile, div().flex().flex_col().w(px(108.)))
+            (tile, div().flex().flex_col().w(px(108.)).max_w_full())
         }
         AppView::Icons => {
             let tile = tile.named_on_hover().child(app_icon(file, 40.));
@@ -462,12 +470,13 @@ impl RenderOnce for ComplexAppPicker {
                 })
                 .collect();
             let body = div().flex().w_full().gap_1();
-            let body = if view == AppView::List {
-                body.flex_col()
-            } else {
-                body.flex_wrap()
-            };
-            body.children(tiles).into_any_element()
+            match view {
+                AppView::List => body.flex_col().children(tiles),
+                AppView::Grid if self.phone => super::centred_grid(3, tiles),
+                AppView::Icons if self.phone => super::centred_grid(5, tiles),
+                AppView::Grid | AppView::Icons => body.flex_wrap().children(tiles),
+            }
+            .into_any_element()
         };
         let card = if self.bare {
             div().flex().flex_col().gap_2().w_full()

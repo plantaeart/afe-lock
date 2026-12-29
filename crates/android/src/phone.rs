@@ -28,7 +28,16 @@ pub struct Orders {
     /// What the block screen says about it.
     pub blocked: Option<Blocked>,
     /// The warning to draw over the app in front, unless the user closed it.
-    pub countdown: Option<Countdown>,
+    pub countdown: Option<Warned>,
+}
+
+/// The countdown as Android draws it.
+#[derive(Debug, Serialize)]
+pub struct Warned {
+    pub name: String,
+    pub seconds: u64,
+    /// The guard's, angrier as the time runs out.
+    pub face: &'static str,
 }
 
 #[derive(Default)]
@@ -190,6 +199,15 @@ pub fn look(service: &mut Service<Phone>, seen: Seen, tick: Tick) -> Orders {
             .countdowns
             .into_iter()
             .min_by_key(|countdown| countdown.seconds)
-            .filter(|_| report.show_warning),
+            .filter(|_| report.show_warning)
+            .map(|Countdown { name, seconds }| Warned {
+                face: match seconds {
+                    31.. => "suspicious",
+                    11.. => "glare",
+                    _ => "red",
+                },
+                name,
+                seconds,
+            }),
     }
 }

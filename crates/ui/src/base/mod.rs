@@ -18,7 +18,9 @@ pub use icon::{BaseAppIcon, app_icon, icon_picture, icon_pixels};
 pub use motion::{BaseLift, appear};
 pub use overlay::{BaseDialog, BaseToast, BaseTooltip};
 pub use progress::BaseProgressRing;
-pub use theme::{Paint, Paints, Tokens, apply, heading, hex, hue, icon, icon_tile, note, tokens};
+pub use theme::{
+    Paint, Paints, Tokens, apply, heading, hex, hue, icon, icon_tile, note, subheading, tokens,
+};
 pub use tile::BaseTile;
 pub use toggle::{BaseCheckbox, BaseSegmented, BaseSwitch};
 pub use window::BaseTitleBar;

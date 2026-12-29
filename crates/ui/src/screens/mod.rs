@@ -27,7 +27,7 @@ use crate::base::{
 };
 use crate::complex::{
     AppFace, ComplexActions, ComplexBottomBar, ComplexCard, ComplexEmptyState, ComplexPageHeader,
-    ComplexPhoneBlock, ComplexSideBar, ComplexSteps, GroupChip, NavItem,
+    ComplexPhoneBlock, ComplexSideBar, ComplexSteps, GroupChip, NavItem, centred_grid,
 };
 use crate::design::{Motion, Tier, Tone, tier};
 pub use checklist::steps;
@@ -439,7 +439,7 @@ impl<B: Backend> Screens<B> {
             .enumerate()
             .map(|(index, group)| {
                 let picked = group.id.clone();
-                div().flex().flex_col().w(px(108.)).child(
+                div().flex().flex_col().w(px(108.)).max_w_full().child(
                     BaseTile::new((id, index), group.name.clone(), chosen(&group.id))
                         .disabled(held(&group.id))
                         .child(icon_tile(&group.icon, 44., cx))
@@ -458,6 +458,9 @@ impl<B: Backend> Screens<B> {
                 )
             })
             .collect();
+        if self.model.phone {
+            return centred_grid(3, tiles);
+        }
         div().flex().flex_wrap().gap_2().children(tiles)
     }
 

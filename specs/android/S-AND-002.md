@@ -18,6 +18,7 @@ tests:
   - T-AND-009
   - T-AND-023
   - T-AND-024
+  - T-AND-027
   - T-GUI-061
   - T-GUI-070
 risk: critical
@@ -31,7 +32,7 @@ A lock acts on the locked app and nothing else, and never traps the user.
 
 - R1 When a blocked app comes to the front, the system shall go back, and go to the home screen only if the app is still in front a moment later.
 - R2 When the system has left a blocked app, it shall show the block screen with "Not now.", the app's name, the profile's message as quoted text, a ring with the time it is free, one main button "Back to work", and under it "Unlock" with the app's name when the lock has a way out.
-- R3 When a lock is about to start on the app in front, the system shall show above it a lock icon, the app's name, the time left as minutes and seconds and a close button, with the same width whatever the time; touches outside it go to the app.
+- R3 When a lock is about to start on the app in front, the system shall show above it the guard's face (suspicious, then glare from 30 seconds left, then red from 10), the app's name, the time left as minutes and seconds and a close button, with the same width whatever the time; touches outside it go to the app.
 - R6 When the user closes the countdown, the system shall keep it closed as S-DESK-002 R9 does.
 - R7 When the user leaves the block screen by any way, the system shall not show it again until a blocked app is opened.
 - R4 The system shall treat a group set to fold as set to close, and shall not offer fold on a phone.
@@ -51,6 +52,7 @@ A lock acts on the locked app and nothing else, and never traps the user.
 - A6 (R6) Given a closed countdown of 5 minutes, then it stays closed and comes back for the last minute. [T-AND-023]
 - A7 (R7) Given the block screen left with Home, when the app is opened again, then its own screens show. [T-AND-024]
 - A8 (R2) Given a phone's block screen, then a ring with the free time stands between the message and "Back to work" at the foot; with no time, there is no ring. [T-GUI-070]
+- A9 (R3) Given a countdown of a minute, then its face is suspicious, glare from 30 seconds left and red from 10. [T-AND-027]
 
 ## Decisions
 

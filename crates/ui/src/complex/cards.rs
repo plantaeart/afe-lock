@@ -12,7 +12,8 @@ use gpui_kit::{
 };
 
 use crate::base::{
-    BaseProgressRing, BaseTile, BaseTooltip, app_icon, hex, hue, icon, icon_tile, note, tokens,
+    BaseProgressRing, BaseTile, BaseTooltip, app_icon, hex, hue, icon, icon_tile, note, subheading,
+    tokens,
 };
 use crate::design::{Hue, glyph};
 use crate::face::{Face, face};
@@ -923,7 +924,7 @@ impl RenderOnce for ComplexRuleRow {
                 .flex()
                 .flex_col()
                 .gap_1()
-                .child(note(label, cx).text_xs())
+                .child(subheading(label))
                 .child(control)
         });
         card(cx)
@@ -1013,6 +1014,7 @@ type Pick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// The 20 icons a group or a profile can have, ten to a line, fewer when narrow.
 #[derive(IntoElement)]
 pub struct ComplexIconPicker {
+    phone: bool,
     id: &'static str,
     icons: &'static [&'static str],
     chosen: SharedString,
@@ -1026,6 +1028,7 @@ impl ComplexIconPicker {
         chosen: impl Into<SharedString>,
     ) -> Self {
         ComplexIconPicker {
+            phone: false,
             id,
             icons,
             chosen: chosen.into(),
@@ -1036,6 +1039,12 @@ impl ComplexIconPicker {
     /// The position of the picked icon among those given.
     pub fn on_pick(mut self, handler: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_pick = Some(Rc::new(handler));
+        self
+    }
+
+    /// A centred grid, six to a row.
+    pub fn phone(mut self, phone: bool) -> Self {
+        self.phone = phone;
         self
     }
 }
@@ -1053,6 +1062,9 @@ impl RenderOnce for ComplexIconPicker {
                 None => tile,
             }
         });
+        if self.phone {
+            return super::centred_grid(6, tiles);
+        }
         // Each tile is 34 plus its edge and padding: ten of them and the gaps between.
         div()
             .flex()
