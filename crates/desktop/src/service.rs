@@ -8,6 +8,7 @@ use afe_lock_core::*;
 use serde::{Deserialize, Serialize};
 
 use crate::desk::{Blocked, Desk, DeskError, Report, System};
+use crate::peers::{Device, Pairing, PeerApp, Shelf};
 use crate::store::{Store, Trouble};
 
 /// What the service answers once a profile is saved.
@@ -51,6 +52,12 @@ pub enum Request {
         code: String,
     },
     RemoveKey(Method),
+    /// Shows a code for a phone to pair with.
+    Pair,
+    CancelPair,
+    /// Pairs with the computer whose code this is.
+    Join(String),
+    Unpair(String),
     /// An object was read to unlock: [`Request::Confirm`] then says until when.
     ReadKey {
         target: Target,
@@ -96,6 +103,16 @@ pub struct SeenSession {
     pub wait: Option<Wait>,
 }
 
+/// An app of a paired device.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct OtherApp {
+    pub platform: Platform,
+    /// The name of its device.
+    pub device: String,
+    pub id: String,
+    pub name: String,
+}
+
 /// Everything a window draws. Times are UTC seconds.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct State {
@@ -116,6 +133,11 @@ pub struct State {
     pub keys: BTreeSet<Method>,
     /// What the user has to know, as sentences.
     pub problems: Vec<String>,
+    /// The paired devices, and the apps each has.
+    pub devices: Vec<Device>,
+    pub others: Vec<OtherApp>,
+    /// The code on show for a phone to scan.
+    pub code: Option<String>,
 }
 
 pub struct Service<S: System> {
@@ -123,6 +145,8 @@ pub struct Service<S: System> {
     store: Store,
     /// The time of the last look.
     last: Tick,
+    pub(crate) shelf: Shelf,
+    pub(crate) pairing: Pairing,
     /// What could not be read at start.
     damaged: Option<String>,
     unsaved: Option<String>,
@@ -158,8 +182,12 @@ impl<S: System> Service<S> {
                 files(&kept)
             ),
         });
+        // Unreadable pairing data: the devices are paired again.
+        let shelf = serde_json::from_str(&store.sync).unwrap_or_default();
         Service {
             desk: Desk::new(core, system),
+            shelf,
+            pairing: Pairing::default(),
             store,
             last: tick,
             damaged,
@@ -171,6 +199,42 @@ impl<S: System> Service<S> {
 
     pub fn system_mut(&mut self) -> &mut S {
         self.desk.system_mut()
+    }
+
+    pub(crate) fn core(&self) -> &Core {
+        self.desk.core()
+    }
+
+    pub(crate) fn core_mut(&mut self) -> &mut Core {
+        self.desk.core_mut()
+    }
+
+    pub(crate) fn mono(&self) -> u64 {
+        self.last.mono
+    }
+
+    pub(crate) fn platform(&self) -> Platform {
+        self.desk.system().config().platform
+    }
+
+    pub(crate) fn system_name(&self) -> String {
+        self.desk.system().name()
+    }
+
+    /// The apps a paired device can put in its groups.
+    pub(crate) fn shared_apps(&self) -> Vec<PeerApp> {
+        let apps = self.desk.listed().map(|(entry, _)| PeerApp {
+            id: entry.id,
+            name: entry.name,
+        });
+        apps.collect()
+    }
+
+    pub(crate) fn keep_shelf(&mut self) {
+        // Plain data with string keys: serializing cannot fail.
+        self.store.sync = serde_json::to_string(&self.shelf).unwrap_or_default();
+        let saved = self.store.keep(self.desk.core(), self.last);
+        self.remember(saved);
     }
 
     /// What the block screen says about this app; `None` while no lock holds it.
@@ -189,6 +253,7 @@ impl<S: System> Service<S> {
     /// Once a second: looks, acts and saves.
     pub fn tick(&mut self, tick: Tick) -> Report {
         self.last = tick;
+        self.age_pairing();
         let report = self.desk.tick(tick);
         self.extension_off = report.extension_off;
         let saved = self.store.tick(self.desk.core(), tick);
@@ -305,6 +370,23 @@ impl<S: System> Service<S> {
                 self.desk.core_mut().remove_key(method).map_err(core)?;
                 None
             }
+            Request::Pair => {
+                self.show_code()?;
+                None
+            }
+            Request::CancelPair => {
+                self.hide_code();
+                None
+            }
+            Request::Join(code) => {
+                self.join(&code)?;
+                said("Pairing...")
+            }
+            Request::Unpair(id) => {
+                self.unpair(&id);
+                // Saved there, with the pairing data.
+                return Ok(Response::Done(None));
+            }
             Request::ReadKey {
                 target,
                 method,
@@ -393,7 +475,21 @@ impl<S: System> Service<S> {
                 .chain(&self.unsaved)
                 .cloned()
                 .chain(extension_off)
+                .chain(self.pairing.trouble.clone())
                 .collect(),
+            devices: self.devices(),
+            others: self
+                .peers()
+                .flat_map(|peer| {
+                    peer.apps.iter().map(|app| OtherApp {
+                        platform: peer.device.platform,
+                        device: peer.device.name.clone(),
+                        id: app.id.clone(),
+                        name: app.name.clone(),
+                    })
+                })
+                .collect(),
+            code: self.code(),
         }
     }
 }

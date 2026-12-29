@@ -38,6 +38,10 @@ pub trait System {
     fn activate(&mut self, window: u32);
     /// Asks a process to end, or with `force` ends it.
     fn end(&mut self, pid: u32, force: bool);
+    /// What paired devices call this one.
+    fn name(&self) -> String {
+        "Computer".into()
+    }
     /// What the core is told about this device.
     fn config(&self) -> Config {
         config("desktop")

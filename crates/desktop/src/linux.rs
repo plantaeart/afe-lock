@@ -262,6 +262,16 @@ impl System for Linux {
         found
     }
 
+    fn name(&self) -> String {
+        let host = std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default();
+        let host = host.trim();
+        if host.is_empty() {
+            "Computer".into()
+        } else {
+            host.into()
+        }
+    }
+
     fn processes(&mut self) -> Vec<Process> {
         fs::read_dir("/proc")
             .into_iter()

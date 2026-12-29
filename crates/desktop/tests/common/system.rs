@@ -14,6 +14,8 @@ pub struct Fake {
     pub processes: Vec<Process>,
     pub extension_off: bool,
     pub locked: bool,
+    /// Stands for a phone.
+    pub phone: bool,
     pub closed: Vec<u32>,
     pub minimised: Vec<u32>,
     pub cornered: Vec<u32>,
@@ -42,6 +44,17 @@ impl System for Fake {
     }
     fn own_pid(&self) -> u32 {
         OWN
+    }
+    fn name(&self) -> String {
+        if self.phone { "Phone" } else { "Laptop" }.into()
+    }
+    fn config(&self) -> afe_lock_core::Config {
+        let mut config = afe_lock_desktop::config("desktop");
+        if self.phone {
+            config.device = "phone".into();
+            config.platform = afe_lock_core::Platform::Phone;
+        }
+        config
     }
     fn close(&mut self, window: u32) {
         self.closed.push(window);

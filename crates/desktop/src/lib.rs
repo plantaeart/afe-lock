@@ -11,6 +11,8 @@ pub mod install_linux;
 pub mod install_windows;
 #[cfg(target_os = "linux")]
 mod linux;
+mod net;
+mod peers;
 mod pipe;
 mod service;
 mod store;
@@ -30,10 +32,12 @@ pub use linux::{Linux, reduced_motion};
 pub fn now() -> afe_lock_core::Tick {
     Linux::now()
 }
+pub use net::{Host, Node, Reach};
+pub use peers::{Call, Device, Message, PeerApp};
 pub use pipe::{PipeClient, pipe_name, serve_pipe};
 pub use service::{
-    Answer, Link, PROFILE_SAVED, Request, Response, SeenApp, SeenProfile, SeenSession, Service,
-    State,
+    Answer, Link, OtherApp, PROFILE_SAVED, Request, Response, SeenApp, SeenProfile, SeenSession,
+    Service, State,
 };
 pub use store::{Store, StoreError, Trouble, new_id};
 pub use supervise::{ALREADY_RUNNING, keep_running};

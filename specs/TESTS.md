@@ -259,10 +259,10 @@
 | `T-DESK-040` | `crates/desktop/tests/install_windows.rs` | `S-DESK-005` |
 | `T-DESK-041` | `crates/desktop/tests/windows_live.rs` | `S-DESK-005` |
 | `T-DESK-042` | `crates/desktop/tests/store.rs` | `S-DESK-003` |
-| `T-DESK-043` | (planned) | `S-SYNC-001` |
-| `T-DESK-044` | (planned) | `S-SYNC-001` |
-| `T-DESK-045` | (planned) | `S-SYNC-001` |
-| `T-DESK-046` | (planned) | `S-SYNC-001` |
-| `T-DESK-047` | (planned) | `S-SYNC-001` |
-| `T-DESK-048` | (planned) | `S-SYNC-001` |
-| `T-DESK-049` | (planned) | `S-SYNC-002` |
+| `T-DESK-043` | `crates/desktop/tests/share.rs` | `S-SYNC-001` |
+| `T-DESK-044` | `crates/desktop/tests/share.rs` | `S-SYNC-001` |
+| `T-DESK-045` | `crates/desktop/tests/share.rs` | `S-SYNC-001` |
+| `T-DESK-046` | `crates/desktop/tests/share.rs` | `S-SYNC-001` |
+| `T-DESK-047` | `crates/desktop/tests/share.rs` | `S-SYNC-001` |
+| `T-DESK-048` | `crates/desktop/tests/share.rs` | `S-SYNC-001` |
+| `T-DESK-049` | `crates/desktop/tests/share.rs` | `S-SYNC-002` |

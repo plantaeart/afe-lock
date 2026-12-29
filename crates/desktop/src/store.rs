@@ -34,6 +34,8 @@ pub struct Store {
     folder: PathBuf,
     /// Choices of the window that are kept but that the core has no use for.
     pub settings: BTreeMap<String, String>,
+    /// The pairing data, kept beside the settings and shown to nobody.
+    pub sync: String,
     /// The uptime at the last save.
     saved_at: u64,
     /// The uptime when the disk was last seen to have all there is to keep.
@@ -91,6 +93,7 @@ fn write(
     path: &Path,
     saved: &Saved,
     settings: &BTreeMap<String, String>,
+    sync: &str,
 ) -> Result<(), StoreError> {
     let mut db = Connection::open(path)?;
     db.busy_timeout(Duration::from_secs(2))?;
@@ -118,6 +121,12 @@ fn write(
     change.execute("INSERT INTO state VALUES (?1)", [&saved.state])?;
     for (name, value) in settings {
         change.execute("INSERT INTO settings VALUES (?1, ?2)", [name, value])?;
+    }
+    if !sync.is_empty() {
+        change.execute(
+            "INSERT OR REPLACE INTO settings VALUES (?1, ?2)",
+            ["sync", sync],
+        )?;
     }
     change.commit()?;
     Ok(())
@@ -154,6 +163,7 @@ impl Store {
         let mut store = Store {
             folder: folder.to_owned(),
             settings: BTreeMap::new(),
+            sync: String::new(),
             saved_at: tick.mono,
             checked_at: tick.mono,
             written: None,
@@ -169,7 +179,8 @@ impl Store {
                 Ok((Core::load(config.clone(), &saved, tick)?, settings))
             });
             match restored {
-                Ok((core, settings)) => {
+                Ok((core, mut settings)) => {
+                    store.sync = settings.remove("sync").unwrap_or_default();
                     store.settings = settings;
                     let trouble = (name == Store::COPY).then_some(Trouble::UsedCopy(damaged));
                     return (store, core, trouble);
@@ -210,12 +221,17 @@ impl Store {
 
     fn save(&mut self, core: &Core, tick: Tick) -> Result<(), StoreError> {
         let saved = core.save();
-        write(&self.folder.join(Store::FILE), &saved, &self.settings)?;
+        write(
+            &self.folder.join(Store::FILE),
+            &saved,
+            &self.settings,
+            &self.sync,
+        )?;
         if self.copy_due {
             // Built beside the old copy, which stays whole until it is replaced.
             let new = self.folder.join("afe-lock.copy.new");
             let _ = fs::remove_file(&new);
-            write(&new, &saved, &self.settings)?;
+            write(&new, &saved, &self.settings, &self.sync)?;
             fs::rename(&new, self.folder.join(Store::COPY))?;
             self.copy_due = false;
         }

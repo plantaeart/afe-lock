@@ -228,6 +228,9 @@ impl Default for Windows {
 }
 
 impl System for Windows {
+    fn name(&self) -> String {
+        std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Computer".into())
+    }
     fn entries(&mut self) -> Vec<Entry> {
         // Shortcuts are read through COM, which each thread starts for itself.
         let _com = w::CoInitializeEx(co::COINIT::APARTMENTTHREADED);
