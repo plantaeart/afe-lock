@@ -74,6 +74,26 @@ android target="x86_64":
 android-e2e: android
     cargo test --locked -p afe-lock-android --test emulator -- --ignored --nocapture
 
+# The same checks on any phone: blocking, staying on, cost. Report in target/phone-check/
+phone-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    case "$(adb shell getprop ro.product.cpu.abi | tr -d '\r')" in
+        arm64-v8a) just android aarch64 ;;
+        *) just android x86_64 ;;
+    esac
+    cargo test --locked -p afe-lock-android --test device -- --ignored --nocapture
+
+# Every screen on made-up data, pictured on the plugged phone or `just phone`, dark and light
+phone-shots *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    case "$(adb shell getprop ro.product.cpu.abi | tr -d '\r')" in
+        arm64-v8a) just android aarch64 ;;
+        *) just android x86_64 ;;
+    esac
+    bash "${SHOTS_ANDROID:-.agents/skills/afe-screenshots/scripts/android.sh}" {{args}}
+
 # The spec tool: check, index, show, context, status, next-test...
 spec *args:
     node {{spec_tool}} {{args}}

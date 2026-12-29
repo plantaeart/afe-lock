@@ -26,7 +26,7 @@ Screens use `Base*` and `Complex*`. A missing control gets a new `Base*` first; 
 
 ## Commands
 
-`nix develop` (or `direnv allow` once), then `just`: `verify` (every gate), `test`, `lint`, `fmt`, `spec`, `context`, `install`, `uninstall`, `windows` (the Windows build from Linux, under Wine; `docs/windows-checklist.md` for a real machine), `phone` (start the virtual phone), `android`, `android-e2e` (on the virtual phone; `docs/android-checklist.md` for a real one).
+`nix develop` (or `direnv allow` once), then `just`: `verify` (every gate), `test`, `lint`, `fmt`, `spec`, `context`, `install`, `uninstall`, `windows` (the Windows build from Linux, under Wine; `docs/windows-checklist.md` for a real machine), `phone` (start the virtual phone), `android`, `android-e2e` (on the virtual phone), `phone-check` and `phone-shots` (the same checks and pictures on any phone or the virtual one; `docs/android-checklist.md`).
 
 ## Rules
 

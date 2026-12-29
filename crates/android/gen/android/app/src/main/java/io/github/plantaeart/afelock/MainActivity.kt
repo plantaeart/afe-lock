@@ -1,9 +1,11 @@
 package io.github.plantaeart.afelock
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import org.json.JSONObject
 
 class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -19,6 +21,19 @@ class MainActivity : TauriActivity() {
       view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
       WindowInsetsCompat.CONSUMED
     }
+    picture(intent)
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    picture(intent)
+  }
+
+  /** A debug build shows a made-up screen asked for by name, to be pictured. */
+  private fun picture(intent: Intent) {
+    if (!BuildConfig.DEBUG) return
+    val name = intent.getStringExtra("picture") ?: return
+    Core.call(JSONObject().put("op", "picture").put("name", name).toString())
   }
 
   override fun onResume() {

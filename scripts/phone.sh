@@ -26,7 +26,8 @@ adb start-server >/dev/null 2>&1
 # shellcheck disable=SC2086 # an empty $window must vanish
 nohup emulator -avd afe-lock $window -no-audio -no-boot-anim -no-snapshot \
   -gpu swangle_indirect "$@" >"$ANDROID_USER_HOME/emulator.log" 2>&1 &
-until [ "$(timeout 3 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
+# -e: the virtual phone, also with a real one plugged in.
+until [ "$(timeout 3 adb -e shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
   kill -0 $! 2>/dev/null || { tail "$ANDROID_USER_HOME/emulator.log"; exit 1; }
   sleep 2
 done

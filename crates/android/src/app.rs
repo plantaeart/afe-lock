@@ -5,16 +5,20 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use afe_lock_app::backend::Remote;
 use afe_lock_app::view::free_words;
 use afe_lock_core::{Method, Target, Tick};
 use afe_lock_desktop::{Answer, Entry, Link, Request, Response, Service};
 use afe_lock_ui::base;
+use afe_lock_ui::design::Look;
+use afe_lock_ui::screens::fake::{Fake, PAGES, Scenario};
 use afe_lock_ui::screens::{Action, Backend, Model, Notice, Permission, Screens, said};
 use gpui_kit::assets::AllAssets;
-use gpui_kit::{AnyWindowHandle, AppContext as _, Entity};
+use gpui_kit::{
+    AnyView, AnyWindowHandle, AppContext as _, Context, Entity, IntoElement, Render, Window,
+};
 use jni::JNIEnv;
 use jni::objects::{JObject, JString};
 use jni::sys::jstring;
@@ -38,6 +42,9 @@ struct OnScreen {
     missing: Vec<Permission>,
     blocked: Option<Notice>,
 }
+
+/// The made-up screen asked for by name; empty or `live` for the real ones.
+static PICTURE: Mutex<String> = Mutex::new(String::new());
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -89,6 +96,10 @@ enum Call {
     /// The permissions not given, by name.
     Missing {
         permissions: Vec<String>,
+    },
+    /// Shows a screen on made-up data, for pictures. Only a debug build asks.
+    Picture {
+        name: String,
     },
 }
 
@@ -145,6 +156,10 @@ fn answer(call: Call) -> Value {
             }
             serde_json::to_value(orders).unwrap_or_default()
         }
+        Call::Picture { name } => {
+            *locked(&PICTURE) = name;
+            Value::Null
+        }
         Call::Missing { permissions } => {
             locked(&SCREEN).missing = PERMISSIONS
                 .into_iter()
@@ -153,6 +168,72 @@ fn answer(call: Call) -> Value {
                 .collect();
             Value::Null
         }
+    }
+}
+
+/// A screen of [`PAGES`] on made-up data, or one of the two only a phone has.
+fn scene(name: &str, window: &mut Window, cx: &mut Context<Stage>) -> AnyView {
+    let listed = PAGES.iter().find(|page| page.0 == name);
+    let scenario = listed.map_or(Scenario::Locked, |page| page.1);
+    let fake = match name {
+        "26-block" => Fake::new(scenario, Look::default())
+            .phone(&[])
+            .blocked(Notice {
+                name: "Calculator".into(),
+                free: "free at 18:30".into(),
+                message: Some("Back to the report.".into()),
+                unlockable: true,
+            }),
+        "27-permissions" => {
+            Fake::new(Scenario::FirstRun, Look::default()).phone(&PERMISSIONS.map(|p| p.0))
+        }
+        _ => Fake::new(scenario, Look::default()).phone(&[]),
+    };
+    let screens = cx.new(|cx| Screens::new(fake, window, cx));
+    screens.update(cx, |screens, cx| screens.picture(name, window, cx));
+    screens.into()
+}
+
+/// The real screens, unless a picture of a made-up one is asked for.
+struct Stage {
+    live: AnyView,
+    made_up: Option<AnyView>,
+}
+
+impl Stage {
+    fn new(live: AnyView, window: &mut Window, cx: &mut Context<Self>) -> Stage {
+        cx.spawn_in(window, async move |this, cx| {
+            let mut shown = String::new();
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(300))
+                    .await;
+                let asked = locked(&PICTURE).clone();
+                if asked == shown {
+                    continue;
+                }
+                shown.clone_from(&asked);
+                let changed = this.update_in(cx, |this, window, cx| {
+                    let made_up = !asked.is_empty() && asked != "live";
+                    this.made_up = made_up.then(|| scene(&asked, window, cx));
+                    cx.notify();
+                });
+                if changed.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+        Stage {
+            live,
+            made_up: None,
+        }
+    }
+}
+
+impl Render for Stage {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        self.made_up.clone().unwrap_or_else(|| self.live.clone())
     }
 }
 
@@ -341,7 +422,8 @@ pub fn run() {
                 };
                 let screens = cx.new(|cx| Screens::new(backend, window, cx));
                 back(screens.clone(), window.window_handle(), handle);
-                base::root(screens, window, cx)
+                let stage = cx.new(|cx| Stage::new(screens.into(), window, cx));
+                base::root(stage, window, cx)
             })?;
             Ok(())
         })

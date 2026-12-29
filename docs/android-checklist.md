@@ -23,7 +23,18 @@ If Android calls the accessibility switch a restricted setting: the app's info p
 
 Lock **Calculator** and **Clock** only. To remove afe-lock and all it holds, uninstall it from the phone.
 
-## Checks
+## Run these first
+
+The same on every phone, with the screen unlocked. Both leave the phone as they found it: other accessibility services stay on, and afe-lock's own data is put back.
+
+```bash
+nix develop --command just phone-check   # blocking, staying on, cost: target/phone-check/<model>/report.md
+nix develop --command just phone-shots   # every screen on made-up data, dark and light
+```
+
+`phone-check` locks the calculator for 10 minutes at most. It reads the cost with the cable in, so the phone never sleeps: for real battery use, unplug it, use it for an hour, plug it back and read `adb shell dumpsys batterystats io.github.plantaeart.afelock`.
+
+## Checks by hand
 
 | Check | Expected | OnePlus 13 Pro | Galaxy S22 |
 | --- | --- | --- | --- |
