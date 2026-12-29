@@ -10,7 +10,7 @@ mod setup;
 pub use cards::{
     AppFace, ComplexFocusCard, ComplexGroupRow, ComplexIconPicker, ComplexLockHero,
     ComplexProfileCard, ComplexQuickCard, ComplexRingPanel, ComplexRuleRow, ComplexStatCard,
-    ComplexWeek, GroupChip,
+    ComplexWeek, GroupChip, app_stack,
 };
 pub use layout::{
     ComplexCard, ComplexEmptyState, ComplexPageHeader, ComplexPaletteSwatch, ComplexRow,

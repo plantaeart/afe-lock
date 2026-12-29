@@ -1,8 +1,9 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::{
-    AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla, InteractiveElement as _, IntoElement,
-    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Window, anchored, deferred, div, point, px,
+    Anchor, AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla, InteractiveElement as _,
+    IntoElement, ParentElement as _, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window, anchored, deferred, div, point, px,
+    relative,
 };
 
 use std::rc::Rc;
@@ -296,6 +297,7 @@ impl RenderOnce for BaseMenu {
                 });
             deferred(anchored().position(point(px(0.), px(0.))).child(away)).with_priority(1)
         });
+        // Hung from the button's lower right corner, so that it covers neither it nor its card.
         let list = open.then(|| {
             let list = div()
                 .flex()
@@ -310,9 +312,18 @@ impl RenderOnce for BaseMenu {
                 .shadow_lg()
                 .occlude()
                 .children(self.items);
-            deferred(anchored().snap_to_window().child(list)).with_priority(2)
+            div().absolute().top(relative(1.)).right_0().child(
+                deferred(
+                    anchored()
+                        .anchor(Anchor::TopRight)
+                        .snap_to_window()
+                        .child(list),
+                )
+                .with_priority(2),
+            )
         });
         div()
+            .relative()
             .flex()
             .flex_col()
             .children(away)

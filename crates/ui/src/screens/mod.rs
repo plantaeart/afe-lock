@@ -27,7 +27,7 @@ use crate::base::{
 };
 use crate::complex::{
     AppFace, ComplexActions, ComplexBottomBar, ComplexCard, ComplexEmptyState, ComplexPageHeader,
-    ComplexPhoneBlock, ComplexSideBar, ComplexSteps, GroupChip, NavItem, centred_grid,
+    ComplexPhoneBlock, ComplexSideBar, ComplexSteps, GroupChip, NavItem, app_stack, centred_grid,
 };
 use crate::design::{Motion, Tier, Tone, tier};
 pub use checklist::steps;
@@ -439,6 +439,7 @@ impl<B: Backend> Screens<B> {
             .enumerate()
             .map(|(index, group)| {
                 let picked = group.id.clone();
+                let apps = app_stack("tile-app", self.faces([&group.id]), cx);
                 div().flex().flex_col().w(px(108.)).max_w_full().child(
                     BaseTile::new((id, index), group.name.clone(), chosen(&group.id))
                         .disabled(held(&group.id))
@@ -451,6 +452,7 @@ impl<B: Backend> Screens<B> {
                                 .text_sm()
                                 .child(group.name.clone()),
                         )
+                        .child(apps)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             toggle(this, picked.clone());
                             cx.notify();

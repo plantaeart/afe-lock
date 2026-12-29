@@ -233,7 +233,7 @@ impl RenderOnce for ComplexActions {
             .bg(hex(c.surface))
             .occlude();
         let frame = if self.docked {
-            frame.w_full().flex_none().border_t_1()
+            frame.px_4().w_full().flex_none().border_t_1()
         } else {
             frame
                 .items_end()
@@ -242,15 +242,9 @@ impl RenderOnce for ComplexActions {
                 .border_1()
                 .shadow_lg()
         };
-        // Docked, the main button takes what the others leave.
-        let main = self.primary.map(|(label, h)| {
-            let main = button(label, h).primary().disabled(blocked);
-            if self.docked {
-                div().flex_1().child(main.wide())
-            } else {
-                div().child(main)
-            }
-        });
+        let main = self
+            .primary
+            .map(|(label, h)| div().child(button(label, h).primary().disabled(blocked)));
         frame
             .children(self.error.map(|text| problem(Tone::Error, text, cx).px_2()))
             .child(
@@ -260,6 +254,8 @@ impl RenderOnce for ComplexActions {
                     .justify_end()
                     .gap_2()
                     .children(self.cancel.map(|h| button("Cancel", h).way_back()))
+                    // Docked, leaving keeps to the left and going on to the right.
+                    .children(self.docked.then(|| div().flex_1()))
                     .children(self.back.map(|h| button("Back", h).way_back()))
                     .children(
                         self.other

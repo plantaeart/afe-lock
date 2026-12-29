@@ -8,7 +8,7 @@ use afe_lock_core::{Mode, Session};
 use afe_lock_ui::base;
 use afe_lock_ui::design::{Look, PALETTES};
 use afe_lock_ui::screens::fake::{Fake, Scenario};
-use afe_lock_ui::screens::{Backend as _, Model, Notice, Screens, Section};
+use afe_lock_ui::screens::{Action, Backend as _, Model, Notice, Screens, Section};
 use gpui_kit::{
     AppContext as _, Entity, Modifiers, ScrollDelta, ScrollWheelEvent, TestAppContext,
     VisualTestContext, point, px, size,
@@ -635,6 +635,69 @@ fn test_t_gui_072_a_title_stands_over_the_names_of_the_parts() {
     ui.click("step-3");
     let part = height(&mut ui, "part:Wait");
     assert!(title > part, "title {title:?}, part {part:?}");
+}
+
+#[test]
+fn test_t_gui_073_the_buttons_under_a_phone_editor_are_as_wide_as_their_words() {
+    let mut ui = Ui::phone();
+    ui.go(Section::Groups);
+    ui.click("new-group");
+    ui.click("next");
+    let [cancel, back, next] = ["cancel", "back", "next"].map(|id| {
+        ui.cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("{id} is not on the screen"))
+    });
+    // The page's margin is 1 rem, the same on both sides.
+    let margin = cancel.left();
+    assert!(
+        margin >= px(14.) && margin <= px(16.),
+        "Cancel at {margin:?}"
+    );
+    assert_eq!(next.right(), px(360.) - margin, "Next");
+    assert!(next.size.width < px(120.), "Next is {:?}", next.size.width);
+    assert!(back.left() > px(180.), "Back stays beside Next: {back:?}");
+}
+
+#[test]
+fn test_t_gui_074_a_card_menu_opens_under_its_button() {
+    let mut ui = Ui::phone();
+    ui.go(Section::Profiles);
+    ui.click("more-profile-0");
+    let button = ui.cx.debug_bounds("more-profile-0").unwrap();
+    let delete = ui.cx.debug_bounds("delete-profile-0").unwrap();
+    assert!(
+        delete.top() >= button.bottom(),
+        "{delete:?} covers {button:?}"
+    );
+    let out = button.right() - delete.right();
+    assert!(out >= px(0.) && out <= px(8.), "{delete:?} and {button:?}");
+}
+
+#[test]
+fn test_t_gui_075_a_group_tile_shows_its_first_apps() {
+    let mut fake = Fake::new(Scenario::Free, Look::default()).phone(&[]);
+    let mut games = fake.model().groups.first().cloned().unwrap();
+    for id in ["mail", "shop"] {
+        let mut app = games.apps.first().cloned().unwrap();
+        app.id = id.into();
+        games.apps.insert(app);
+    }
+    fake.run(Action::SaveGroup(games)).unwrap();
+    let mut ui = Ui::with(fake);
+    ui.cx.simulate_resize(size(px(360.), px(4000.)));
+    ui.go(Section::Profiles);
+    ui.click("new-profile");
+    ui.click("next");
+    for shown in [
+        "tile-app-Space Game",
+        "tile-app-Music",
+        "tile-app-Mail",
+        "tile-app-more",
+    ] {
+        assert!(ui.shows(shown), "{shown}");
+    }
+    assert!(!ui.shows("tile-app-Shop"), "the fourth is only counted");
 }
 
 #[test]

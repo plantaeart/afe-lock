@@ -34,6 +34,11 @@ pub struct GroupChip {
 
 const DAY: f32 = 24. * 60.;
 
+/// The first three apps of a group, and how many more it has, under its name.
+pub fn app_stack(id: &'static str, apps: Vec<AppFace>, cx: &App) -> Div {
+    stack(id, apps, 16., 3, false, cx).justify_center()
+}
+
 /// Apps as their icons; beyond `max` they are only counted.
 fn stack(
     id: &'static str,
@@ -78,7 +83,11 @@ fn stack(
         .gap_2()
         .min_h(px(size))
         .children(icons)
-        .children((more > 0).then(|| note(format!("+{more}"), cx).text_xs()))
+        .children((more > 0).then(|| {
+            div()
+                .debug_selector(move || format!("{id}-more"))
+                .child(note(format!("+{more}"), cx).text_xs())
+        }))
 }
 
 fn devices(desktop: bool, phone: bool, of: &SharedString, cx: &App) -> Div {
