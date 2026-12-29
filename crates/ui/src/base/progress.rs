@@ -3,8 +3,8 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 use std::time::Duration;
 
 use gpui_kit::{
-    App, ElementId, Hsla, IntoElement, ParentElement as _, PathBuilder, Pixels, RenderOnce,
-    SharedString, Styled as _, Window, canvas, div, point, px,
+    AnyElement, App, ElementId, Hsla, IntoElement, ParentElement as _, PathBuilder, Pixels,
+    RenderOnce, SharedString, Styled as _, Window, canvas, div, point, px,
 };
 
 use super::motion::{linear, moving};
@@ -25,6 +25,7 @@ pub struct BaseProgressRing {
     waiting: bool,
     size: Pixels,
     color: Option<Hsla>,
+    inside: Option<AnyElement>,
 }
 
 impl BaseProgressRing {
@@ -37,7 +38,19 @@ impl BaseProgressRing {
             waiting: false,
             size: px(96.),
             color: None,
+            inside: None,
         }
+    }
+
+    /// Draws this inside the ring, in place of its words.
+    pub fn around(mut self, inside: impl IntoElement) -> Self {
+        self.inside = Some(inside.into_any_element());
+        self
+    }
+
+    pub fn sized(mut self, size: f32) -> Self {
+        self.size = px(size);
+        self
     }
 
     /// Drawn in its own colour, such as a group's.
@@ -130,6 +143,6 @@ impl RenderOnce for BaseProgressRing {
             .justify_center()
             .size(self.size)
             .child(ring)
-            .child(self.label)
+            .child(self.inside.unwrap_or_else(|| self.label.into_any_element()))
     }
 }

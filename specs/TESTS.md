@@ -157,6 +157,7 @@
 | `T-GUI-067` | `crates/ui/tests/screens.rs` | `S-UI-004` |
 | `T-GUI-068` | `crates/ui/tests/screens.rs` | `S-UI-005` |
 | `T-GUI-069` | `crates/ui/tests/screens.rs` | `S-UI-004` |
+| `T-GUI-070` | `crates/ui/tests/screens.rs` | `S-AND-002` |
 | `T-AND-001` | (planned) | `S-AND-001` |
 | `T-AND-002` | (planned) | `S-AND-001` |
 | `T-AND-003` | (planned) | `S-AND-001` |

@@ -26,8 +26,8 @@ use crate::base::{
     appear, hex, icon_tile, tokens,
 };
 use crate::complex::{
-    AppFace, ComplexActions, ComplexBlockScreen, ComplexBottomBar, ComplexCard, ComplexEmptyState,
-    ComplexPageHeader, ComplexSideBar, ComplexSteps, GroupChip, NavItem,
+    AppFace, ComplexActions, ComplexBottomBar, ComplexCard, ComplexEmptyState, ComplexPageHeader,
+    ComplexPhoneBlock, ComplexSideBar, ComplexSteps, GroupChip, NavItem,
 };
 use crate::design::{Motion, Tier, Tone, tier};
 pub use model::*;
@@ -527,9 +527,18 @@ impl<B: Backend> Screens<B> {
 
     /// The locked app a phone has just left.
     fn block_screen(&self, notice: &Notice, cx: &mut Context<Self>) -> gpui_kit::Div {
-        let screen = ComplexBlockScreen::new("blocked", notice.name.clone(), notice.free.clone())
-            .frameless()
-            .on_back(self.on(Action::CloseBlock { leave: true }, cx));
+        // The lock that holds it, for how much of it is left.
+        let lock = self
+            .model
+            .locks
+            .iter()
+            .find(|lock| lock.apps.iter().any(|app| *app.name == *notice.name));
+        let screen = ComplexPhoneBlock::new(
+            notice.name.clone(),
+            notice.free.clone(),
+            lock.map_or(1., |lock| lock.part),
+            self.on(Action::CloseBlock { leave: true }, cx),
+        );
         let screen = if notice.unlockable {
             // The locks that can be left are on Home.
             screen.on_unlock(cx.listener(|this, _, window, cx| {
@@ -537,13 +546,13 @@ impl<B: Backend> Screens<B> {
                 this.show(Section::Home, cx);
             }))
         } else {
-            screen.without_unlock()
+            screen
         };
         let screen = match &notice.message {
             Some(message) => screen.message(message.clone()),
             None => screen,
         };
-        Self::alone(screen, cx)
+        div().size_full().child(screen)
     }
 
     /// All there is to show while no service answers.

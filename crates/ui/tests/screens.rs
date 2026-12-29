@@ -382,6 +382,33 @@ fn test_t_gui_061_a_phone_shows_the_block_screen_and_no_fold_choice() {
 }
 
 #[test]
+fn test_t_gui_070_a_phones_block_screen_shows_when_it_is_free_over_the_way_back() {
+    let block = |free: &str| {
+        let notice = Notice {
+            name: "Chat".into(),
+            free: free.into(),
+            message: None,
+            unlockable: true,
+        };
+        let fake = Fake::new(Scenario::Locked, Look::default())
+            .phone(&[])
+            .blocked(notice);
+        let ui = Ui::with(fake);
+        ui.cx.simulate_resize(size(px(360.), px(800.)));
+        ui
+    };
+    let mut ui = block("free at 17:00");
+    ui.cx.run_until_parked();
+    let ring = ui.cx.debug_bounds("block-ring").unwrap();
+    let back = ui.cx.debug_bounds("blocked-0").unwrap();
+    assert!(
+        ring.bottom() < back.top() && back.top() > px(600.),
+        "{back:?}"
+    );
+    assert!(!block("until the session is stopped").shows("block-ring"));
+}
+
+#[test]
 fn test_t_gui_062_a_phones_back_goes_back_and_asks_before_losing_changes() {
     let mut ui = Ui::with(Fake::new(Scenario::Free, Look::default()).phone(&[]));
     let back = |ui: &mut Ui| {

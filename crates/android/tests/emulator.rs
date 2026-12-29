@@ -100,16 +100,16 @@ fn t_and_023_the_countdown_can_be_closed() {
     assert!(countdown().is_none(), "shown again at once");
 }
 
-/// Whether the section bar is at the foot of the screen: the block screen has none.
-fn sections() -> bool {
+/// Whether the block screen shows: it tints the page, where every other screen has the
+/// colour of the status bar in its margin.
+fn block_screen() -> bool {
     // Raw: a header, then four bytes a pixel.
     let raw = VIRTUAL.bytes("screencap");
     let word = |at: usize| u32::from_le_bytes(raw[at..at + 4].try_into().unwrap()) as usize;
     let (width, height) = (word(0), word(4));
     let pixels = &raw[raw.len() - width * height * 4..];
-    // The row of the bar's icons.
-    let row = &pixels[height * 925 / 1000 * width * 4..][..width * 4];
-    row.chunks(4).any(|pixel| pixel != &row[..4])
+    let at = |x: usize, y: usize| &pixels[(y * width + x) * 4..][..4];
+    at(5, height / 2) != at(5, 5)
 }
 
 #[test]
@@ -118,11 +118,11 @@ fn t_and_024_a_block_screen_left_with_home_does_not_come_back() {
     set_up();
     left();
     sleep(Duration::from_secs(3));
-    assert!(!sections(), "the block screen");
+    assert!(block_screen(), "no block screen");
     VIRTUAL.shell("input keyevent KEYCODE_HOME");
     sleep(Duration::from_secs(3));
     VIRTUAL.open(APP);
-    VIRTUAL.within(10, "the app's own screens did not show", sections);
+    VIRTUAL.within(10, "the app's own screens did not show", || !block_screen());
 }
 
 #[test]

@@ -19,6 +19,7 @@ tests:
   - T-AND-023
   - T-AND-024
   - T-GUI-061
+  - T-GUI-070
 risk: critical
 ---
 
@@ -49,6 +50,7 @@ A lock acts on the locked app and nothing else, and never traps the user.
 - A5 (R5) Given a group listing the dialer, Settings and afe-lock, when the profile is locked, then none is touched. [T-AND-009]
 - A6 (R6) Given a closed countdown of 5 minutes, then it stays closed and comes back for the last minute. [T-AND-023]
 - A7 (R7) Given the block screen left with Home, when the app is opened again, then its own screens show. [T-AND-024]
+- A8 (R2) Given a phone's block screen, then a ring with the free time stands between the message and "Back to work" at the foot; with no time, there is no ring. [T-GUI-070]
 
 ## Decisions
 
