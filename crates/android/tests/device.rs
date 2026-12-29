@@ -1,7 +1,9 @@
 //! The same checks on any phone (`just phone-check`): what is blocked, what survives, and
 //! what the app costs while it watches. The phone is left as it was found: other
-//! accessibility services stay, the app's own data is put back, only the calculator is
-//! locked and for a few minutes at most.
+//! accessibility services stay, the app's own data is put back, the lock lasts a few
+//! minutes at most. No picture is taken, and on a real phone the only apps opened hold
+//! nothing personal: the calculator, locked, and the clock, free. The others show the
+//! owner's things, so the never-locked ones are checked on the virtual phone only.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::print_stdout)]
 
@@ -175,18 +177,27 @@ fn a_phone_blocks_keeps_blocking_and_stays_cheap() {
         .join(model.replace(|c: char| !c.is_ascii_alphanumeric(), "-"));
     std::fs::create_dir_all(&folder).unwrap();
 
-    let calculator = "-a android.intent.action.MAIN -c android.intent.category.APP_CALCULATOR";
-    let locked = PHONE
-        .resolve(calculator)
-        .unwrap_or_else(|| "com.google.android.deskclock".into());
-    let free = PHONE
-        .resolve("-a android.intent.action.SHOW_ALARMS")
-        .filter(|clock| *clock != locked)
-        .unwrap_or_else(|| "com.google.android.contacts".into());
-    let dialer = shell("telecom get-default-dialer");
-    let settings = PHONE
-        .resolve("-a android.settings.SETTINGS")
-        .unwrap_or_else(|| "com.android.settings".into());
+    let virtual_phone = shell("getprop ro.boot.qemu") == "1";
+    // By name: vendors' calculators do not answer to the calculator category.
+    // The virtual phone's image may have no calculator: its clock is locked instead.
+    let locked = shell("pm list packages calculator")
+        .lines()
+        .filter_map(|line| line.strip_prefix("package:"))
+        .find(|package| PHONE.resolve(package).is_some())
+        .map(str::to_owned)
+        .or_else(|| virtual_phone.then(|| "com.google.android.deskclock".into()))
+        .expect("the phone has a calculator");
+    // Put in the locked group, and opened, on the virtual phone only.
+    let never = if virtual_phone {
+        vec![
+            shell("telecom get-default-dialer"),
+            PHONE
+                .resolve("-a android.settings.SETTINGS")
+                .unwrap_or_else(|| "com.android.settings".into()),
+        ]
+    } else {
+        Vec::new()
+    };
 
     let found = AsFound::note(folder.clone());
     home();
@@ -201,15 +212,25 @@ fn a_phone_blocks_keeps_blocking_and_stays_cheap() {
         warning_minutes: 0,
         ..Rule::default()
     };
-    PHONE.put_data(&[&locked, &dialer, &settings], rule.clone(), Some(LOCK));
+    let group: Vec<&str> = std::iter::once(&locked)
+        .chain(&never)
+        .map(String::as_str)
+        .collect();
+    PHONE.put_data(&group, rule.clone(), Some(LOCK));
     PHONE.switch_service(true);
 
-    let mut checks = vec![
-        ("a free app stays", stays(&free)),
-        ("the locked app is left for the block screen", left(&locked)),
-        ("the dialer in the locked group stays", stays(&dialer)),
-        ("Settings in the locked group stays", stays(&settings)),
-    ];
+    let mut checks = vec![("the locked app is left for the block screen", left(&locked))];
+    let clock = PHONE
+        .resolve("-a android.intent.action.SHOW_ALARMS")
+        .filter(|clock| *clock != locked)
+        .or_else(|| virtual_phone.then(|| "com.google.android.contacts".into()));
+    if let Some(free) = clock {
+        checks.push(("a free app stays", stays(&free)));
+    }
+    if let [dialer, settings] = &never[..] {
+        checks.push(("the dialer in the locked group stays", stays(dialer)));
+        checks.push(("Settings in the locked group stays", stays(settings)));
+    }
 
     let before = pid();
     left(&locked);
@@ -230,7 +251,6 @@ fn a_phone_blocks_keeps_blocking_and_stays_cheap() {
     }
 
     home();
-    PHONE.open(&free);
     let with_lock = cost();
     shell("input keyevent KEYCODE_SLEEP");
     pause(10);
@@ -255,11 +275,10 @@ fn a_phone_blocks_keeps_blocking_and_stays_cheap() {
     {
         home();
         PHONE.open(&locked);
-        let warned = PHONE.reaches(20, overlay);
-        checks.push(("a countdown shows above the app", warned));
-        if warned && PHONE.front().contains(&locked) {
-            std::fs::write(folder.join("countdown.png"), PHONE.bytes("screencap -p")).unwrap();
-        }
+        checks.push((
+            "a countdown shows above the app",
+            PHONE.reaches(20, overlay),
+        ));
         checks.push((
             "the app is left when its daily time is used up",
             PHONE.reaches(90, || PHONE.front().contains(APP)),
@@ -268,7 +287,7 @@ fn a_phone_blocks_keeps_blocking_and_stays_cheap() {
     drop(found);
 
     let mut report = format!(
-        "# Phone check\n\n{model}, Android {}, {}\n\nLocked: `{locked}`. Free: `{free}`.\n\n| Check | Result |\n| --- | --- |\n",
+        "# Phone check\n\n{model}, Android {}, {}\n\nLocked: `{locked}`.\n\n| Check | Result |\n| --- | --- |\n",
         shell("getprop ro.build.version.release"),
         shell("getprop ro.product.cpu.abi"),
     );
@@ -278,7 +297,7 @@ fn a_phone_blocks_keeps_blocking_and_stays_cheap() {
     }
     write!(
         report,
-        "\n| While | Cost |\n| --- | --- |\n| a lock holds, another app in front | {with_lock} |\n| a lock holds, screen off (USB plugged: the phone stays awake) | {asleep} |\n"
+        "\n| While | Cost |\n| --- | --- |\n| a lock holds, home screen | {with_lock} |\n| a lock holds, screen off (USB plugged: the phone stays awake) | {asleep} |\n"
     )
     .unwrap();
     std::fs::write(folder.join("report.md"), &report).unwrap();
