@@ -558,3 +558,82 @@ fn test_t_desk_048_two_devices_find_each_other_over_the_network() {
         let _ = fs::remove_dir_all(folder);
     }
 }
+
+/// Paired, the computer having eight icons for the phone to fetch two at a time.
+fn fetching() -> (Device, Device) {
+    let (mut laptop, mut phone) = (Device::new("laptop-key"), Device::new("phone-key"));
+    let entries: Vec<_> = (0..8u8)
+        .map(|n| {
+            let mut file = vec![n; 100_000];
+            file[..8].copy_from_slice(b"\x89PNG\r\n\x1a\n");
+            let path = laptop.folder.join(format!("{n}.png"));
+            fs::write(&path, file).unwrap();
+            let mut app = entry(&format!("app{n}"));
+            app.icon = Some(path);
+            app
+        })
+        .collect();
+    laptop.service.system_mut().entries = entries;
+    laptop.pass(61);
+    let code = laptop.code();
+    phone.ok(Request::Join(code));
+    call(&mut phone, &mut laptop);
+    (laptop, phone)
+}
+
+/// How many apps of the other device are drawn as on their way.
+fn coming(device: &mut Device) -> usize {
+    device
+        .state()
+        .others
+        .iter()
+        .filter(|app| app.coming)
+        .count()
+}
+
+#[test]
+fn test_t_desk_062_icons_to_come_are_fetched_without_waiting_and_counted() {
+    let (mut laptop, mut phone) = fetching();
+    let at = |phone: &mut Device| phone.state().sync.map(|s| (s.got, s.total, s.waiting));
+    assert!(phone.service.hurry());
+    assert_eq!(
+        (at(&mut phone), coming(&mut phone)),
+        (Some((0, 8, false)), 8)
+    );
+    call(&mut phone, &mut laptop);
+    assert!(phone.service.hurry());
+    assert_eq!(
+        (at(&mut phone), coming(&mut phone)),
+        (Some((2, 8, false)), 6)
+    );
+    for _ in 0..3 {
+        call(&mut phone, &mut laptop);
+    }
+    assert!(!phone.service.hurry());
+    assert_eq!((at(&mut phone), coming(&mut phone)), (None, 0));
+}
+
+#[test]
+fn test_t_desk_063_a_device_that_went_quiet_is_waited_for() {
+    let (_laptop, mut phone) = fetching();
+    phone.pass(31);
+    let sync = phone.state().sync.unwrap();
+    assert!(sync.waiting && sync.device == "Laptop");
+    assert_eq!(coming(&mut phone), 0, "nothing spins for ever");
+    assert!(!phone.service.hurry());
+}
+
+#[test]
+fn test_t_desk_064_an_answer_that_brings_nothing_is_not_hurried_after() {
+    let (mut laptop, mut phone) = fetching();
+    let message = phone.service.message("laptop-key");
+    let reply = laptop.service.answer("phone-key", message);
+    let mut reply = serde_json::to_value(reply).unwrap();
+    reply["icons"] = json!([]);
+    phone
+        .service
+        .heard("laptop-key", serde_json::from_value(reply).unwrap());
+    assert!(!phone.service.hurry());
+    assert!(phone.state().sync.is_none());
+    assert_eq!(coming(&mut phone), 0);
+}

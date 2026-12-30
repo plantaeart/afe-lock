@@ -15,6 +15,7 @@ pub fn installed() -> Vec<AppItem> {
             icon: entry.icon,
             device: None,
             away: false,
+            coming: false,
         })
         .collect();
     apps.sort_by_cached_key(|a| a.name.to_lowercase());

@@ -25,6 +25,8 @@ pub struct AppFace {
     pub icon: Option<PathBuf>,
     /// No device here has it.
     pub away: bool,
+    /// Its icon is on its way.
+    pub coming: bool,
 }
 
 /// A group as a chip shows it.
@@ -72,7 +74,11 @@ fn stack(
             .debug_selector(move || selector)
             .relative()
             .flex_none()
-            .child(app_icon(app.icon.as_deref(), size).away(app.away))
+            .child(
+                app_icon(app.icon.as_deref(), size)
+                    .away(app.away)
+                    .coming(app.coming),
+            )
             .children(badge)
             .tooltip(move |_, cx| BaseTooltip::view(name.clone(), cx))
     });

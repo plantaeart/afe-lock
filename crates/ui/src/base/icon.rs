@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use gpui_kit::assets::IconName;
+use gpui_kit::component::Sizable as _;
+use gpui_kit::component::spinner::Spinner;
 use gpui_kit::{
     AnyElement, App, Asset, DevicePixels, InteractiveElement as _, IntoElement, ParentElement as _,
     RenderImage, RenderOnce, Styled as _, SvgRenderer, SvgSize, Window, div, img, px, size,
@@ -121,12 +123,20 @@ impl RenderOnce for BaseDrawing {
     }
 }
 
+/// Something being fetched.
+pub fn spinner(size: f32, cx: &App) -> impl IntoElement {
+    Spinner::new()
+        .with_size(px(size))
+        .color(hex(tokens(cx).c.muted))
+}
+
 /// An app's own icon, or a plain one when it has none.
 #[derive(IntoElement)]
 pub struct BaseAppIcon {
     file: Option<PathBuf>,
     size: f32,
     away: bool,
+    coming: bool,
 }
 
 pub fn app_icon(file: Option<&Path>, size: f32) -> BaseAppIcon {
@@ -134,6 +144,7 @@ pub fn app_icon(file: Option<&Path>, size: f32) -> BaseAppIcon {
         file: file.map(Path::to_path_buf),
         size,
         away: false,
+        coming: false,
     }
 }
 
@@ -141,6 +152,12 @@ impl BaseAppIcon {
     /// Marks an app that no device here has with a red cross.
     pub fn away(mut self, away: bool) -> Self {
         self.away = away;
+        self
+    }
+
+    /// Spins in the place of an icon that is on its way; still under reduced motion.
+    pub fn coming(mut self, coming: bool) -> Self {
+        self.coming = coming;
         self
     }
 }
@@ -182,6 +199,17 @@ impl BaseAppIcon {
     /// The app's own icon, or a plain one.
     fn picture(self, window: &mut Window, cx: &mut App) -> AnyElement {
         let side = px(self.size);
+        if self.coming {
+            return div()
+                .debug_selector(|| "coming".into())
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(side)
+                .child(spinner(self.size * 0.6, cx))
+                .into_any_element();
+        }
         if let Some(file) = self.file {
             let pixels = icon_pixels(self.size, window.scale_factor());
             match window.use_asset::<Icon>(&(file, pixels), cx) {

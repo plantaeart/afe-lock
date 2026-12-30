@@ -9,7 +9,8 @@ use afe_lock_desktop::{SeenProfile, SeenSession, State};
 use afe_lock_ui::complex::{AppFace, AppView};
 use afe_lock_ui::design::{Look, Mode as Shade, PALETTES};
 use afe_lock_ui::screens::{
-    AppItem, Brand, Daily, Lock, Model, Next, Opening, Paired, Running, Unlocked, Way, hour_words,
+    AppItem, Brand, Daily, Lock, Model, Next, Opening, Paired, Running, Syncing, Unlocked, Way,
+    hour_words,
 };
 use chrono::{DateTime, Local, TimeDelta, Timelike};
 
@@ -233,6 +234,7 @@ pub fn view(state: State) -> Model {
             icon: a.icon,
             device: None,
             away: false,
+            coming: false,
         })
         .collect();
     // What another device of the same kind has too is listed once.
@@ -249,6 +251,7 @@ pub fn view(state: State) -> Model {
                 icon: o.icon,
                 device: Some(o.device),
                 away: false,
+                coming: o.coming,
             })
     }));
     // An app of a group that no device here has is still shown (S-UI-004 R31), under the
@@ -278,6 +281,7 @@ pub fn view(state: State) -> Model {
             icon,
             device: None,
             away: true,
+            coming: false,
         });
     }
     apps.sort_by_cached_key(|a| a.name.to_lowercase());
@@ -345,6 +349,7 @@ pub fn view(state: State) -> Model {
                     name: a.label().into(),
                     icon: a.icon.clone(),
                     away: a.away,
+                    coming: a.coming,
                 })
                 .collect(),
             until: clock.hour(end),
@@ -379,6 +384,14 @@ pub fn view(state: State) -> Model {
             .collect(),
         code: state.code,
         unpairing: state.unpairing,
+        // The phone itself says it, over this.
+        local_off: false,
+        sync: state.sync.map(|s| Syncing {
+            device: s.device,
+            got: s.got,
+            total: s.total,
+            waiting: s.waiting,
+        }),
         twelve,
         daily: state
             .daily

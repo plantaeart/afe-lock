@@ -1,5 +1,7 @@
 package io.github.plantaeart.afelock
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.accessibilityservice.AccessibilityService
 import android.app.ActivityManager
 import android.app.KeyguardManager
@@ -177,6 +179,11 @@ object Watch {
     return if (installed < started) false else null
   }
 
+  /** Android 17 keeps the local network from an app until the user allows it. */
+  fun localOff(): Boolean = Build.VERSION.SDK_INT >= 37 &&
+    app.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) !=
+    PackageManager.PERMISSION_GRANTED
+
   /** The permissions not given or not known, told to the screens. */
   fun permissions() {
     val missing = JSONArray()
@@ -207,7 +214,8 @@ object Watch {
     Log.i("afe-lock", "phone: off $missing to check $unsure")
     Core.call(
       JSONObject().put("op", "missing").put("permissions", missing).put("unsure", unsure)
-        .put("brand", brand).put("android", Build.VERSION.SDK_INT).toString()
+        .put("brand", brand).put("android", Build.VERSION.SDK_INT)
+        .put("local_off", localOff()).toString()
     )
   }
 

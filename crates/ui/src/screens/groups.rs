@@ -275,6 +275,7 @@ impl<B: Backend> Screens<B> {
             name: a.label().into(),
             icon: a.icon.clone(),
             away: a.away,
+            coming: a.coming,
             open: a.open,
             on: group.apps.iter().any(|x| a.is(x)),
             // A lock keeps what the group already holds.
@@ -321,6 +322,7 @@ impl<B: Backend> Screens<B> {
                 name: a.label().into(),
                 icon: a.icon.clone(),
                 away: a.away,
+                coming: a.coming,
             })
             .collect();
         let name = vec![Self::review_name(&group.icon, group.name.clone(), cx)];

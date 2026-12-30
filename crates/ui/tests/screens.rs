@@ -9,7 +9,7 @@ use afe_lock_ui::base;
 use afe_lock_ui::design::{Look, PALETTES};
 use afe_lock_ui::screens::fake::{Fake, Scenario};
 use afe_lock_ui::screens::{
-    Action, AppItem, Backend as _, Model, Notice, Opening, Screens, Section,
+    Action, AppItem, Backend as _, Model, Notice, Opening, Screens, Section, Syncing,
 };
 use gpui_kit::{
     AppContext as _, Entity, Modifiers, ScrollDelta, ScrollWheelEvent, TestAppContext,
@@ -1086,6 +1086,7 @@ fn test_t_gui_098_only_the_apps_in_view_are_built() {
             icon: None,
             device: None,
             away: false,
+            coming: false,
         })
         .collect();
     let mut ui = Ui::on(Fake::with_apps(Scenario::Free, Look::default(), apps), 800.);
@@ -1275,9 +1276,69 @@ fn test_t_gui_113_an_app_no_device_has_wears_a_cross() {
         icon: None,
         device: None,
         away: true,
+        coming: false,
     };
     let fake = Fake::with_apps(Scenario::Free, Look::default(), vec![discord]);
     let mut ui = Ui::with(fake);
     ui.go(Section::Groups);
     assert!(ui.shows("away"));
+}
+
+fn on_its_way(waiting: bool) -> Syncing {
+    Syncing {
+        device: "Laptop".into(),
+        got: 1,
+        total: 2,
+        waiting,
+    }
+}
+
+#[test]
+fn test_t_gui_114_icons_on_their_way_spin_under_a_bar_that_counts_them() {
+    let app = AppItem {
+        platform: Platform::Desktop,
+        id: "com.example.discord".into(),
+        name: "Discord".into(),
+        open: false,
+        icon: None,
+        device: Some("Laptop".into()),
+        away: false,
+        coming: true,
+    };
+    let fake = Fake::with_apps(Scenario::Free, Look::default(), vec![app]);
+    let mut ui = Ui::with(fake.syncing(on_its_way(false)));
+    assert!(ui.shows("syncing") && !ui.shows("waiting"));
+    ui.go(Section::Groups);
+    assert!(ui.shows("syncing"), "on every page");
+    assert!(ui.shows("coming"));
+
+    let fake = Fake::new(Scenario::Free, Look::default());
+    let mut ui = Ui::with(fake.syncing(on_its_way(true)));
+    assert!(ui.shows("waiting") && !ui.shows("coming"));
+}
+
+#[test]
+fn test_t_gui_115_a_phone_without_its_network_offers_to_allow_it() {
+    let fake = Fake::new(Scenario::Free, Look::default());
+    let mut ui = Ui::with(fake.phone(&[]).local_off());
+    ui.cx.simulate_resize(size(px(360.), px(4000.)));
+    ui.go(Section::Settings);
+    assert!(!ui.shows("allow-local"), "nothing to reach yet");
+    ui.click("pair-computer");
+    ui.click("paired-1");
+    // The sentence wraps inside the phone's screen.
+    let said = ui.cx.debug_bounds("slow-sharing").unwrap();
+    assert!(said.right() <= px(360.), "{said:?}");
+    ui.click("allow-local");
+    assert!(!ui.shows("allow-local"));
+}
+
+#[test]
+fn test_t_gui_116_icon_tiles_do_not_touch() {
+    let mut ui = paired_apps();
+    // The third view: icons only.
+    ui.click("group-apps-100002");
+    let first = ui.cx.debug_bounds("group-apps-0").unwrap();
+    let next = ui.cx.debug_bounds("group-apps-1").unwrap();
+    assert!(next.left() - first.right() >= px(3.), "{first:?} {next:?}");
 }

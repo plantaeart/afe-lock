@@ -33,6 +33,8 @@ class Told {
   var content: String? = null
   var text: String? = null
   var nfc: Boolean = false
+  /** The code read pairs with a computer: the local network is asked for first. */
+  var local: Boolean = false
   var prompt: String? = null
   var color: Int = 0
   var dark: Boolean = false
@@ -55,7 +57,12 @@ object Bars {
 }
 
 /** What the screens ask of Android. */
-@TauriPlugin(permissions = [Permission(strings = [Manifest.permission.CAMERA], alias = "camera")])
+@TauriPlugin(
+  permissions = [
+    Permission(strings = [Manifest.permission.CAMERA], alias = "camera"),
+    Permission(strings = [Manifest.permission.ACCESS_LOCAL_NETWORK], alias = "local"),
+  ]
+)
 class LockPlugin(private val first: Activity) : Plugin(first) {
   private var backup = ""
 
@@ -65,6 +72,10 @@ class LockPlugin(private val first: Activity) : Plugin(first) {
   @Command
   fun allow(invoke: Invoke) {
     when (invoke.parseArgs(Told::class.java).permission) {
+      "local" -> {
+        requestPermissionForAlias("local", invoke, "localAllowed")
+        return
+      }
       "accessibility" -> activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
       "battery" -> activity.startActivity(
         Intent(
@@ -74,6 +85,20 @@ class LockPlugin(private val first: Activity) : Plugin(first) {
       )
       // The brand's own switch is reached from the app's page.
       "startup" -> activity.startActivity(
+        Intent(
+          Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+          Uri.parse("package:" + activity.packageName)
+        )
+      )
+    }
+    invoke.resolve()
+  }
+
+  /** Refused for good, Android shows nothing: the app's page is where it is turned on. */
+  @PermissionCallback
+  fun localAllowed(invoke: Invoke) {
+    if (Watch.localOff()) {
+      activity.startActivity(
         Intent(
           Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
           Uri.parse("package:" + activity.packageName)
@@ -149,9 +174,24 @@ class LockPlugin(private val first: Activity) : Plugin(first) {
   /** Reads the barcode with the camera, or the number of an NFC tag. */
   @Command
   fun read(invoke: Invoke) {
-    if (invoke.parseArgs(Told::class.java).nfc) {
+    val told = invoke.parseArgs(Told::class.java)
+    if (told.nfc) {
       tap(invoke)
-    } else if (getPermissionState("camera") != PermissionState.GRANTED) {
+    } else if (told.local && Watch.localOff()) {
+      requestPermissionForAlias("local", invoke, "localAsked")
+    } else {
+      camera(invoke)
+    }
+  }
+
+  /** Refused, it pairs all the same, by way of the relay. */
+  @PermissionCallback
+  fun localAsked(invoke: Invoke) {
+    camera(invoke)
+  }
+
+  private fun camera(invoke: Invoke) {
+    if (getPermissionState("camera") != PermissionState.GRANTED) {
       requestPermissionForAlias("camera", invoke, "cameraAsked")
     } else {
       scan(invoke)

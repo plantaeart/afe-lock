@@ -14,7 +14,7 @@ pub use cards::{
 };
 pub use layout::{
     ComplexCard, ComplexEmptyState, ComplexPageHeader, ComplexPaletteSwatch, ComplexRow,
-    ComplexSection, ComplexVersion,
+    ComplexSection, ComplexSyncBar, ComplexVersion,
 };
 pub use lock::{ComplexBlockScreen, ComplexFocusTimer, ComplexLockWarning, ComplexPhoneBlock};
 pub use nav::{ComplexBottomBar, ComplexSideBar, NavItem};

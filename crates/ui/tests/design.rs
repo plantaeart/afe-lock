@@ -103,7 +103,8 @@ fn test_t_gui_002_every_component_and_state_is_listed() {
             "ProfileRow",
             "RuleRow",
             "FocusCard",
-            "Version"
+            "Version",
+            "SyncBar"
         ]
     );
     for kind in Kind::ALL {

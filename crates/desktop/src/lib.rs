@@ -35,7 +35,7 @@ pub fn now() -> afe_lock_core::Tick {
 }
 pub use known::KnownApp;
 pub use net::{Host, Node, Reach};
-pub use peers::{Call, Device, Message, PeerApp};
+pub use peers::{Call, Device, Message, PeerApp, Syncing};
 pub use pipe::{PipeClient, pipe_name, serve_pipe};
 pub use service::{
     Answer, Link, OtherApp, PROFILE_SAVED, Request, Response, SeenApp, SeenProfile, SeenSession,

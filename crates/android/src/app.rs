@@ -60,6 +60,7 @@ fn reach(screen_on: bool) {
 static SCREEN: Mutex<OnScreen> = Mutex::new(OnScreen {
     missing: Vec::new(),
     unsure: Vec::new(),
+    local_off: false,
     brand: Brand::Other,
     android: 0,
     blocked: None,
@@ -68,6 +69,7 @@ static SCREEN: Mutex<OnScreen> = Mutex::new(OnScreen {
 struct OnScreen {
     missing: Vec<Permission>,
     unsure: Vec<Permission>,
+    local_off: bool,
     brand: Brand,
     android: u32,
     blocked: Option<Notice>,
@@ -138,6 +140,8 @@ enum Call {
         unsure: Vec<String>,
         brand: String,
         android: u32,
+        #[serde(default)]
+        local_off: bool,
     },
     /// Shows a screen on made-up data, for pictures. Only a debug build asks.
     Picture {
@@ -235,6 +239,7 @@ fn answer(call: Call) -> Value {
             unsure,
             brand,
             android,
+            local_off,
         } => {
             let mut screen = locked(&SCREEN);
             screen.missing = named(&permissions);
@@ -245,6 +250,7 @@ fn answer(call: Call) -> Value {
                 _ => Brand::Other,
             };
             screen.android = android;
+            screen.local_off = local_off;
             Value::Null
         }
     }
@@ -438,6 +444,7 @@ impl Backend for Pocket {
         let screen = locked(&SCREEN);
         model.missing.clone_from(&screen.missing);
         model.unsure.clone_from(&screen.unsure);
+        model.local_off = screen.local_off;
         (model.brand, model.android) = (screen.brand, screen.android);
         model.blocked.clone_from(&screen.blocked);
         model
@@ -460,6 +467,10 @@ impl Backend for Pocket {
                     native(&self.app, "leave", Value::Null, |_| Value::Null);
                 }
             }
+            Action::AllowLocalNetwork => {
+                let payload = json!({ "permission": "local" });
+                native(&self.app, "allow", payload, |_| Value::Null);
+            }
             Action::Export(_) => {
                 let Some(Ok(Response::Done(Some(backup)))) = Inside.call(&Request::Export) else {
                     return Err("The backup could not be made".into());
@@ -469,7 +480,11 @@ impl Backend for Pocket {
             }
             Action::Import(_) => native(&self.app, "open", Value::Null, import),
             Action::ScanCode => {
-                let payload = json!({ "nfc": false, "prompt": "Scan the code on your computer" });
+                let payload = json!({
+                    "nfc": false,
+                    "local": true,
+                    "prompt": "Scan the code on your computer",
+                });
                 native(&self.app, "read", payload, join);
             }
             Action::ReadKey { method, target } => {

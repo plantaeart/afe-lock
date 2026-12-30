@@ -20,8 +20,8 @@ use crate::complex::{
     ComplexCard, ComplexEmptyState, ComplexFocusCard, ComplexFocusTimer, ComplexGroupRow,
     ComplexIconPicker, ComplexIdleRow, ComplexIntervalEditor, ComplexLockWarning,
     ComplexPageHeader, ComplexPaletteSwatch, ComplexProfileRow, ComplexRow, ComplexRuleRow,
-    ComplexRunningCard, ComplexSection, ComplexSideBar, ComplexSteps, ComplexTimeLine,
-    ComplexUnlockEditor, ComplexVersion, GroupChip, NavItem, PickApp,
+    ComplexRunningCard, ComplexSection, ComplexSideBar, ComplexSteps, ComplexSyncBar,
+    ComplexTimeLine, ComplexUnlockEditor, ComplexVersion, GroupChip, NavItem, PickApp,
 };
 use crate::design::{Look, Mode, PALETTES, Tone, is_dark, palette};
 use crate::face::{Face, face};
@@ -59,6 +59,7 @@ fn pick_app(name: &'static str, on: bool) -> PickApp {
         name: name.into(),
         icon: None,
         away: false,
+        coming: false,
         open: false,
         on,
         fixed: false,
@@ -73,6 +74,7 @@ fn faces() -> Vec<AppFace> {
             icon: None,
             // One that no device has.
             away: nth == 1,
+            coming: nth == 2,
         })
         .collect()
 }
@@ -758,6 +760,9 @@ impl Gallery {
                 )
                 .into_any_element(),
             Kind::Version => ComplexVersion::new("1.2.3").into_any_element(),
+            Kind::SyncBar => ComplexSyncBar::new("Pixel", 43, 101)
+                .waiting(state == State::Loading)
+                .into_any_element(),
         }
     }
 

@@ -12,7 +12,7 @@ use gpui_kit::{Context, Window};
 use super::model::said;
 use super::{
     Action, AppItem, Backend, Brand, Daily, Lock, Model, Next, Notice, Opening, Paired, Permission,
-    Running, Screens, Section, Unlocked, Way, hour_words,
+    Running, Screens, Section, Syncing, Unlocked, Way, hour_words,
 };
 use crate::complex::{AppFace, AppView};
 use crate::design::Look;
@@ -195,6 +195,7 @@ fn made_up() -> Vec<AppItem> {
         icon: None,
         device: None,
         away: false,
+        coming: false,
     })
     .to_vec()
 }
@@ -330,6 +331,7 @@ impl Fake {
             icon: None,
             device: Some(name.into()),
             away: false,
+            coming: false,
         });
         self.model.apps.extend(theirs);
     }
@@ -338,6 +340,18 @@ impl Fake {
     pub fn phone(mut self, missing: &[Permission]) -> Fake {
         self.model.phone = true;
         self.model.missing = missing.to_vec();
+        self
+    }
+
+    /// With icons on their way from a paired device.
+    pub fn syncing(mut self, sync: Syncing) -> Fake {
+        self.model.sync = Some(sync);
+        self
+    }
+
+    /// A phone that may not use its local network.
+    pub fn local_off(mut self) -> Fake {
+        self.model.local_off = true;
         self
     }
 
@@ -411,6 +425,7 @@ impl Fake {
                 name: a.label().into(),
                 icon: a.icon.clone(),
                 away: a.away,
+                coming: a.coming,
             })
             .collect();
         let end = Local::now() + TimeDelta::minutes(i64::from(minutes));
@@ -726,6 +741,7 @@ impl Backend for Fake {
                 self.model.apps.retain(|app| app.device.is_none());
             }
             Action::Allow(permission) => self.model.missing.retain(|&p| p != permission),
+            Action::AllowLocalNetwork => self.model.local_off = false,
             Action::CloseBlock { .. } => self.model.blocked = None,
             Action::Import(_) => {
                 if !self.model.locks.is_empty() {

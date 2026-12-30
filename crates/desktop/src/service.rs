@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use crate::desk::{Blocked, Desk, DeskError, Report, System};
 use crate::icons;
 use crate::known::{self, KnownApp};
-use crate::peers::{Device, Pairing, Shelf};
+use crate::peers::{Device, Pairing, Shelf, Syncing};
 use crate::store::{Store, Trouble};
 
 /// What the service answers once a profile is saved.
@@ -130,6 +130,8 @@ pub struct OtherApp {
     pub id: String,
     pub name: String,
     pub icon: Option<PathBuf>,
+    /// Its icon is on its way.
+    pub coming: bool,
 }
 
 /// Everything a window draws. Times are UTC seconds.
@@ -155,6 +157,8 @@ pub struct State {
     /// The paired devices, and the apps each has.
     pub devices: Vec<Device>,
     pub others: Vec<OtherApp>,
+    /// The icons still on their way from the paired device.
+    pub sync: Option<Syncing>,
     /// The apps a backup named, for those no device here has.
     pub known: Vec<KnownApp>,
     /// What removing the paired device would take away.
@@ -498,12 +502,17 @@ impl<S: System> Service<S> {
             .zip(names)
             .flat_map(|(peer, device)| {
                 let folder = &folder;
-                peer.apps.iter().map(move |app| OtherApp {
-                    platform: device.platform,
-                    device: device.name.clone(),
-                    id: app.id.clone(),
-                    name: app.name.clone(),
-                    icon: app.icon.as_ref().and_then(|d| icons::kept(folder, d)),
+                let arriving = self.arriving(&peer.device.id);
+                peer.apps.iter().map(move |app| {
+                    let icon = app.icon.as_ref().and_then(|d| icons::kept(folder, d));
+                    OtherApp {
+                        platform: device.platform,
+                        device: device.name.clone(),
+                        id: app.id.clone(),
+                        name: app.name.clone(),
+                        coming: arriving && app.icon.is_some() && icon.is_none(),
+                        icon,
+                    }
                 })
             })
             .collect()
@@ -583,6 +592,7 @@ impl<S: System> Service<S> {
                 .collect(),
             devices: self.devices(),
             others: self.others(),
+            sync: self.syncing(),
             known: self.known(),
             unpairing: self.unpairing(),
             code: self.code(),

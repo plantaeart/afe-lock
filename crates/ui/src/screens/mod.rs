@@ -28,7 +28,8 @@ use crate::base::{
 };
 use crate::complex::{
     AppFace, ComplexActions, ComplexBottomBar, ComplexCard, ComplexEmptyState, ComplexPageHeader,
-    ComplexPhoneBlock, ComplexSideBar, ComplexSteps, GroupChip, NavItem, app_stack, centred_grid,
+    ComplexPhoneBlock, ComplexSideBar, ComplexSteps, ComplexSyncBar, GroupChip, NavItem, app_stack,
+    centred_grid,
 };
 use crate::design::{Motion, Tier, Tone, glyph, tier};
 use crate::face::{Face, face};
@@ -448,6 +449,7 @@ impl<B: Backend> Screens<B> {
                 name: a.label().into(),
                 icon: a.icon.clone(),
                 away: a.away,
+                coming: a.coming,
             })
             .collect()
     }
@@ -500,7 +502,11 @@ impl<B: Backend> Screens<B> {
                 .rounded_full()
                 .bg(raised)
                 .text_sm()
-                .child(app_icon(app.icon.as_deref(), 20.).away(app.away))
+                .child(
+                    app_icon(app.icon.as_deref(), 20.)
+                        .away(app.away)
+                        .coming(app.coming),
+                )
                 .child(app.name)
         });
         div().flex().flex_wrap().gap_2().children(names)
@@ -806,6 +812,7 @@ impl<B: Backend> Render for Screens<B> {
             cx,
         );
         let barred = bottom.is_some();
+        let syncing = self.model.sync.is_some();
         let toast = self.toast.clone().map(|text| {
             let id = ElementId::Name(text.clone());
             let toast = appear(id, Motion::Popup, BaseToast::new(Tone::Open, text), cx);
@@ -820,7 +827,7 @@ impl<B: Backend> Render for Screens<B> {
             // Both sides set: a narrow phone narrows the message.
             div()
                 .absolute()
-                .bottom(px(above))
+                .bottom(px(above + if syncing { 64. } else { 0. }))
                 .left(px(16.))
                 .right(px(16.))
                 .flex()
@@ -845,7 +852,14 @@ impl<B: Backend> Render for Screens<B> {
         // Room under the page, so that the box never hides its last line. A phone's buttons
         // are a bar under the page, which hides nothing.
         let floating = actions.is_some() && !self.model.phone;
-        let room = if floating { 150. } else { 24. };
+        let sync = self
+            .model
+            .sync
+            .as_ref()
+            .map(|s| ComplexSyncBar::new(s.device.clone(), s.got, s.total).waiting(s.waiting));
+        // The bar of icons on their way takes its own room.
+        let synced = if sync.is_some() { 64. } else { 0. };
+        let room = if floating { 150. } else { 24. } + synced;
         if self.scroll.0 != shown {
             self.scroll = (shown, ScrollHandle::new());
         }
@@ -880,12 +894,32 @@ impl<B: Backend> Render for Screens<B> {
             )
             .child(
                 div()
-                    .id(ElementId::NamedInteger("screen".into(), shown))
+                    .relative()
+                    .flex()
+                    .flex_col()
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.scroll.1)
-                    .child(scrolled),
+                    .child(
+                        div()
+                            .id(ElementId::NamedInteger("screen".into(), shown))
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .track_scroll(&self.scroll.1)
+                            .child(scrolled),
+                    )
+                    .children(sync.map(|bar| {
+                        // Above a computer's box of buttons.
+                        let above = if floating { 85. } else { 8. };
+                        div()
+                            .absolute()
+                            .left(px(16.))
+                            .right(px(16.))
+                            .bottom(px(above))
+                            .flex()
+                            .justify_center()
+                            .child(bar)
+                    })),
             )
             .children(docked)
             .children(actions.map(|actions| {

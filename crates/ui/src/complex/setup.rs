@@ -280,6 +280,8 @@ pub struct PickApp {
     pub icon: Option<PathBuf>,
     /// No device here has it.
     pub away: bool,
+    /// Its icon is on its way.
+    pub coming: bool,
     pub open: bool,
     pub on: bool,
     /// Cannot be changed now.
@@ -383,7 +385,7 @@ fn app_tile(
 ) -> (BaseTile, gpui_kit::Div) {
     let c = tokens(cx).c;
     let file = app.icon.as_deref();
-    let away = app.away;
+    let (away, coming) = (app.away, app.coming);
     let open = if app.open { "open now" } else { "" };
     let spoken = if app.open {
         SharedString::from(format!("{}, open now", app.name))
@@ -420,7 +422,7 @@ fn app_tile(
             let tile = tile
                 .row()
                 .child(mark)
-                .child(app_icon(file, 24.).away(away))
+                .child(app_icon(file, 24.).away(away).coming(coming))
                 .child(div().flex_1().min_w_0().truncate().child(app.name))
                 .child(note(open, cx).text_xs())
                 .children(kind);
@@ -436,13 +438,15 @@ fn app_tile(
                 .gap_1()
                 .children(kind)
                 .child(name.child(app.name));
-            let tile = tile.child(app_icon(file, 44.).away(away)).child(name);
+            let tile = tile
+                .child(app_icon(file, 44.).away(away).coming(coming))
+                .child(name);
             (tile, div().flex().flex_col().w(px(108.)).max_w_full())
         }
         AppView::Icons => {
             let tile = tile
                 .named_on_hover()
-                .child(app_icon(file, 40.).away(away))
+                .child(app_icon(file, 40.).away(away).coming(coming))
                 .children(kind);
             (tile, div())
         }
@@ -487,11 +491,11 @@ impl RenderOnce for ComplexAppPicker {
                 AppView::Grid if self.phone => (Columns::Shared(3), 88.),
                 AppView::Grid => (Columns::Fitting(108.), 88.),
                 AppView::Icons => {
-                    let height = if marked { 68. } else { 52. };
+                    let height = if marked { 72. } else { 52. };
                     let columns = if self.phone {
                         Columns::Shared(5)
                     } else {
-                        Columns::Fitting(48.)
+                        Columns::Fitting(52.)
                     };
                     (columns, height)
                 }

@@ -5,8 +5,18 @@ The format is [Keep a Changelog](https://keepachangelog.com); versions follow
 
 ## [Unreleased]
 
+### Added
+
+- While a paired device's icons arrive, each one spins and a bar says how many are there.
+- The phone asks to use your Wi-Fi when pairing, so sharing goes straight to the computer.
+
+### Changed
+
+- Icons of a paired device are fetched one batch after the other, without pauses.
+
 ### Fixed
 
+- Chosen apps shown as icons alone no longer touch each other.
 - After importing a backup with no phone paired, groups looked empty: their apps are now
   shown, with a red cross, under the names and icons the backup carries.
 

@@ -23,6 +23,18 @@ pub struct AppItem {
     pub device: Option<String>,
     /// Neither this device nor a paired one has it.
     pub away: bool,
+    /// Its icon is on its way.
+    pub coming: bool,
+}
+
+/// The icons of a paired device on their way here.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Syncing {
+    pub device: String,
+    pub got: usize,
+    pub total: usize,
+    /// It has gone quiet.
+    pub waiting: bool,
 }
 
 impl AppItem {
@@ -225,6 +237,9 @@ pub struct Model {
     pub code: Option<String>,
     /// What removing the paired device would take away from here.
     pub unpairing: Vec<String>,
+    pub sync: Option<Syncing>,
+    /// A phone that may not use the local network: it reaches a computer the long way.
+    pub local_off: bool,
     /// Hours are read on a 12 hour clock.
     pub twelve: bool,
     pub groups: Vec<Group>,
@@ -306,6 +321,8 @@ pub enum Action {
     Unpair(String),
     /// Asks the phone for a permission.
     Allow(Permission),
+    /// Asks the phone for its local network, which only makes sharing faster.
+    AllowLocalNetwork,
     /// Closes the block screen, with `leave` also afe-lock itself.
     CloseBlock {
         leave: bool,

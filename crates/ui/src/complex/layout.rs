@@ -5,7 +5,7 @@ use gpui_kit::{
     Window, div, px,
 };
 
-use crate::base::{BaseButton, heading, hex, icon, note, tokens};
+use crate::base::{BaseButton, BaseProgressBar, heading, hex, icon, note, spinner, tokens};
 use crate::catalogue::State;
 use crate::design::{Palette, Tone};
 use crate::face::{Face, face};
@@ -100,6 +100,71 @@ impl RenderOnce for ComplexPageHeader {
                             .child(face(Face::Happy, 44.)),
                     ),
             )
+    }
+}
+
+/// How many icons of a paired device have arrived, or that it is waited for.
+#[derive(IntoElement)]
+pub struct ComplexSyncBar {
+    device: SharedString,
+    got: usize,
+    total: usize,
+    waiting: bool,
+}
+
+impl ComplexSyncBar {
+    pub fn new(device: impl Into<SharedString>, got: usize, total: usize) -> Self {
+        ComplexSyncBar {
+            device: device.into(),
+            got,
+            total,
+            waiting: false,
+        }
+    }
+
+    /// Nothing is arriving: the device has gone quiet.
+    pub fn waiting(mut self, waiting: bool) -> Self {
+        self.waiting = waiting;
+        self
+    }
+}
+
+impl RenderOnce for ComplexSyncBar {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let c = tokens(cx).c;
+        let said = if self.waiting {
+            format!("Waiting for {}", self.device)
+        } else {
+            format!(
+                "Getting icons from {} · {} of {}",
+                self.device, self.got, self.total
+            )
+        };
+        let part = self.got as f32 / self.total.max(1) as f32;
+        let selector = if self.waiting { "waiting" } else { "syncing" };
+        div()
+            .debug_selector(move || selector.into())
+            .flex()
+            .flex_col()
+            .gap_1()
+            .w(px(340.))
+            .max_w_full()
+            .px_4()
+            .py_2()
+            .rounded(px(16.))
+            .border_1()
+            .border_color(hex(c.border))
+            .bg(hex(c.surface))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .text_sm()
+                    .children((!self.waiting).then(|| spinner(14., cx)))
+                    .child(div().min_w_0().truncate().child(said)),
+            )
+            .child(BaseProgressBar::new("sync-part", part, hex(c.accent)))
     }
 }
 

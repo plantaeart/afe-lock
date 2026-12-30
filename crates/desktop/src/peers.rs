@@ -1,7 +1,7 @@
 //! Paired devices: the code that pairs them, and what they tell each other (S-SYNC). No
 //! network here: [`crate::net`] only carries these messages.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
@@ -23,6 +23,20 @@ const CODE_SECONDS: u64 = 5 * 60;
 const JOIN_SECONDS: u64 = 30;
 /// The longest name a paired device can be given here.
 const NAME: usize = 40;
+
+/// Without a message for this long, a peer has gone quiet.
+const QUIET: u64 = 30;
+
+/// The icons of a paired device on their way to this one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Syncing {
+    /// The name of the device they come from.
+    pub device: String,
+    pub got: usize,
+    pub total: usize,
+    /// It has gone quiet: nothing is arriving.
+    pub waiting: bool,
+}
 
 /// An app of a paired device.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -96,6 +110,10 @@ pub(crate) struct Pairing {
     theirs: BTreeMap<String, String>,
     /// The icons each peer asked for, to go with the next message.
     wanted: BTreeMap<String, Vec<String>>,
+    /// The peers whose last message brought something new: more icons are to come.
+    coming: BTreeSet<String>,
+    /// When each peer was last heard (mono).
+    heard: BTreeMap<String, u64>,
     /// The digest of each icon file of this device, as of when it was read.
     digests: BTreeMap<PathBuf, (SystemTime, Option<String>)>,
     pub trouble: Option<String>,
@@ -285,6 +303,8 @@ impl<S: System> Service<S> {
     fn lose(&mut self, id: &str) {
         self.pairing.theirs.remove(id);
         self.pairing.wanted.remove(id);
+        self.pairing.coming.remove(id);
+        self.pairing.heard.remove(id);
         let Some(platform) = self
             .peers()
             .find(|p| p.device.id == id)
@@ -383,7 +403,47 @@ impl<S: System> Service<S> {
 
     /// Whether the next call should not wait.
     pub fn hurry(&self) -> bool {
-        self.pairing.joining.is_some() || !self.pairing.wanted.is_empty()
+        self.pairing.joining.is_some()
+            || !self.pairing.wanted.is_empty()
+            || self.peers().any(|p| self.arriving(&p.device.id))
+    }
+
+    fn answering(&self, id: &str) -> bool {
+        let heard = self.pairing.heard.get(id);
+        heard.is_some_and(|&at| self.mono().saturating_sub(at) < QUIET)
+    }
+
+    /// Whether icons of this peer are on their way.
+    pub(crate) fn arriving(&self, id: &str) -> bool {
+        self.pairing.coming.contains(id) && self.answering(id)
+    }
+
+    fn expect_icons(&mut self, from: &str, more: bool) {
+        if more {
+            self.pairing.coming.insert(from.into());
+        } else {
+            self.pairing.coming.remove(from);
+        }
+    }
+
+    /// How far the icons of a paired device are, while some are on their way or it has
+    /// gone quiet before they all came.
+    pub(crate) fn syncing(&self) -> Option<Syncing> {
+        self.peers().zip(self.devices()).find_map(|(peer, device)| {
+            let id = &peer.device.id;
+            let waiting = !self.answering(id);
+            if !waiting && !self.pairing.coming.contains(id) {
+                return None;
+            }
+            let missing = self.missing(id).len();
+            let all: BTreeSet<&String> = peer.apps.iter().filter_map(|a| a.icon.as_ref()).collect();
+            (missing > 0).then(|| Syncing {
+                device: device.name,
+                got: all.len() - missing,
+                total: all.len(),
+                waiting,
+            })
+        })
     }
 
     pub(crate) fn peers(&self) -> impl Iterator<Item = &Peer> {
@@ -604,6 +664,12 @@ impl<S: System> Service<S> {
                 icons::keep(&folder, icon);
             }
         }
+        self.pairing.heard.insert(from.into(), self.mono());
+        // More are only expected after a message that brought some: a peer that cannot
+        // give one is not called again and again for it.
+        let left = self.missing(from).len();
+        let fetched = !message.icons.is_empty() && (1..missing.len()).contains(&left);
+        self.expect_icons(from, fetched);
         if !message.want.is_empty() {
             self.pairing.wanted.insert(from.into(), message.want);
         }
@@ -622,6 +688,9 @@ impl<S: System> Service<S> {
             peer.held = if all { message.digest } else { String::new() };
             peer.fresh = fresh && !all;
         }
+        // Its apps may name icons not seen yet.
+        let more = !self.missing(from).is_empty();
+        self.expect_icons(from, more);
         self.keep_shelf();
     }
 }

@@ -41,8 +41,10 @@ const PAGES: [(&str, &[Kind], f32); 7] = [
             Kind::Section,
             Kind::Card,
             Kind::Row,
+            Kind::Version,
+            Kind::SyncBar,
         ],
-        2300.,
+        2600.,
     ),
     (
         "4-setup",

@@ -177,9 +177,25 @@ impl<B: Backend> Screens<B> {
             .map(|(index, device)| self.device_card(index, device, cx))
             .collect();
         let paired = !cards.is_empty();
+        let slow = (paired && self.model.local_off).then(|| {
+            let allow = BaseButton::new("allow-local", "Allow")
+                .secondary()
+                .on_click(self.on(Action::AllowLocalNetwork, cx));
+            let said = div().debug_selector(|| "slow-sharing".into()).child(note(
+                "Sharing is slow: allow Nearby devices, so AFE lock can use your Wi-Fi.",
+                cx,
+            ));
+            div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(said)
+                .child(div().flex().child(allow))
+        });
         let section = ComplexSection::new("Devices")
             .child("Paired devices share profiles, groups and locks.")
-            .children(cards);
+            .children(cards)
+            .children(slow);
         if paired {
             section
         } else if self.model.phone {

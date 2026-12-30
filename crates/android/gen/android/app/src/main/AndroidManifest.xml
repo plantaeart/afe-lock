@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
     <!-- To share with a paired computer. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 17: to reach the paired computer straight over Wi-Fi, not by way of a relay. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- To unlock with a barcode or an NFC tag, on a phone that can. -->
     <uses-permission android:name="android.permission.CAMERA" />
