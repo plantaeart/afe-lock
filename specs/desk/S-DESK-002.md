@@ -32,8 +32,8 @@ A lock acts on the right app, all of it, and nothing else.
 
 ## Rules
 
-- R1 When an app is to be closed, the system shall ask its windows to close, and when forced end all its processes, background ones included.
-- R2 If an app shares its processes with an app that is not blocked (a web app and its browser), the system shall only close its windows, and fold one that stays.
+- R1 When an app is to be closed, the system shall end all its processes, background ones included, without asking its windows, which could hold it open with an "are you sure": politely first, and by force when forced.
+- R2 If an app shares its processes with an app that is not blocked (a web app and its browser), the system shall only ask each of its windows to close, once, and fold it at once.
 - R3 When an app is to be folded, the system shall minimise its windows and leave it running.
 - R4 When a launcher such as Steam or Heroic is blocked, the system shall close or fold the games and apps it started too.
 - R5 While a warning runs, the system shall keep a small window in the top right corner, above the others and without taking the keyboard, with the guard, each app's name and the time left. It shall show nothing before it is in that corner.
@@ -48,8 +48,8 @@ A lock acts on the right app, all of it, and nothing else.
 
 ## Acceptance
 
-- A1 (R1) Given an app with a window and a background process, when it is closed by force, then neither remains. [T-DESK-008]
-- A2 (R2, I1) Given a blocked web app and its free browser, when it is closed by force, then only the web app's window goes and the browser keeps running. [T-DESK-009]
+- A1 (R1) Given an app with a window and a background process, when it is closed, then each process is told once to end with no window asked, and by force 10 seconds later. [T-DESK-008]
+- A2 (R2, I1) Given a blocked web app and its free browser, when it is closed by force, then only the web app's window is asked to go, once, and folded, and the browser keeps running. [T-DESK-009]
 - A3 (R3) Given a fold order, then the app's windows are minimised and its processes keep running. [T-DESK-010]
 - A4 (R4) Given a blocked launcher with a game it started, when it is closed, then the game is closed too. [T-DESK-011]
 - A5 (R5) Given a warning on two apps, then one window in the top right corner shows both with their time left; the keyboard goes back to the app that had it, and closing that window does not change the countdowns. [T-DESK-012]
