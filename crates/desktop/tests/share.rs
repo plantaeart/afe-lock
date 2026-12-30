@@ -358,6 +358,25 @@ fn test_t_desk_055_a_paired_device_is_described_and_can_be_renamed() {
 }
 
 #[test]
+fn test_t_desk_068_an_updated_device_is_seen_at_its_next_call() {
+    let (mut laptop, mut phone) = paired();
+    for _ in 0..2 {
+        call(&mut phone, &mut laptop);
+    }
+    // The same data, said by a newer version.
+    let mut said = serde_json::to_value(phone.service.message("laptop-key")).unwrap();
+    assert!(said["content"].is_null(), "nothing new to share");
+    said["version"] = json!("9.9.9");
+    laptop
+        .service
+        .answer("phone-key", serde_json::from_value(said).unwrap());
+
+    assert_eq!(laptop.state().devices.remove(0).version, "9.9.9");
+    laptop.reopen();
+    assert_eq!(laptop.state().devices.remove(0).version, "9.9.9");
+}
+
+#[test]
 fn test_t_desk_056_app_icons_are_sent_once_and_removed_with_the_device() {
     let png = [b"\x89PNG\r\n\x1a\n".as_slice(), b"picture"].concat();
     let (mut laptop, mut phone) = paired_with_icon(&png);

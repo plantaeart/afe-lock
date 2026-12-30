@@ -30,6 +30,7 @@ tests:
   - T-GUI-086
   - T-GUI-087
   - T-GUI-088
+  - T-DESK-068
 risk: critical
 ---
 
@@ -45,7 +46,7 @@ The user's devices share one setup without an account or a server that keeps the
 - R4 The system shall exchange data only with paired devices, known by their key, over an encrypted connection.
 - R5 When a paired device is removed, on either side, the system shall stop sharing with it, and each device shall remove the other's apps: groups, profiles and saved Focus left empty go, without being removed on the other. No lock on a device's own apps is lifted.
 - R8 The system shall pair one phone with one computer: another is refused until the paired one is removed.
-- R9 The system shall show a paired device with its name, maker, model and version, and let the user give it another name on this device.
+- R9 The system shall show a paired device with its name, maker, model and version as it last said them, and let the user give it another name on this device.
 - R10 The system shall show the pairing code at one size, in the middle of a card that says what to do.
 - R11 When pairing works, the system shall say so on both devices, with the guard.
 - R12 Before a device is removed, the system shall say what will be removed with it.
@@ -68,6 +69,7 @@ The user's devices share one setup without an account or a server that keeps the
 - A12 (R10) Given a code on show, then it is 280 wide in the middle of its card. [T-GUI-085]
 - A13 (R11) Given a phone that pairs, then it says so until dismissed. [T-GUI-088]
 - A14 (R12) Given a paired device, when removal is asked, then what goes with it is named. [T-GUI-087]
+- A15 (R9) Given a paired device that was updated, when it next talks with nothing new to share, then its new version is shown. [T-DESK-068]
 - A5 (R6) Given paired devices, when started again, then they still share, and a backup holds neither key nor devices. [T-DESK-047]
 - A8 (R7) Given a new device, then it wants no network; once a code is asked, scanned or a device is paired, it does. [T-DESK-050]
 - A6 (R2, R4) Given two devices reaching each other over the network, when one joins with the other's code, then their setups are exchanged. [T-DESK-048]

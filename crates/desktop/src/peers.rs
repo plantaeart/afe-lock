@@ -695,16 +695,29 @@ impl<S: System> Service<S> {
         if !message.want.is_empty() {
             self.pairing.wanted.insert(from.into(), message.want);
         }
+        // Said with every message: an update changes the version and nothing else.
+        let mut described = false;
+        if let Some(peer) = self.shelf.peers.iter_mut().find(|p| p.device.id == from) {
+            let said = Device {
+                id: peer.device.id.clone(),
+                name: message.name,
+                platform: peer.device.platform,
+                brand: message.brand,
+                model: message.model,
+                version: message.version,
+            };
+            described = peer.device != said;
+            peer.device = said;
+        }
         let Some(content) = message.content else {
+            if described {
+                self.keep_shelf();
+            }
             return;
         };
         let me = self.shelf.id.clone();
         let all = self.core_mut().receive(&me, from, &content.bundle, fresh);
         if let Some(peer) = self.shelf.peers.iter_mut().find(|p| p.device.id == from) {
-            peer.device.name = message.name;
-            peer.device.brand = message.brand;
-            peer.device.model = message.model;
-            peer.device.version = message.version;
             peer.apps = content.apps;
             // What a lock held back is asked for again.
             peer.held = if all { message.digest } else { String::new() };
