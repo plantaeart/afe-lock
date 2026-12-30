@@ -12,7 +12,7 @@ use gpui_kit::{Context, Window};
 use super::model::said;
 use super::{
     Action, AppItem, Backend, Brand, Daily, Lock, Model, Next, Notice, Opening, Paired, Permission,
-    Running, Screens, Section, Syncing, Unlocked, Way, hour_words,
+    Running, Screens, Section, Syncing, Unlocked, Update, Way, hour_words,
 };
 use crate::complex::{AppFace, AppView};
 use crate::design::Look;
@@ -36,6 +36,8 @@ pub struct Fake {
     made: u32,
     /// The profiles whose emergency unlock is being waited for.
     urgent: BTreeSet<String>,
+    /// The release there is to find.
+    newer: Option<String>,
 }
 
 fn group(id: &str, name: &str, icon: &str, apps: Vec<String>) -> Group {
@@ -251,6 +253,7 @@ impl Fake {
             focused: 0,
             urgent: BTreeSet::new(),
             made: 0,
+            newer: None,
         };
         if scenario == Scenario::FirstRun {
             return fake;
@@ -345,6 +348,12 @@ impl Fake {
             kind: None,
         });
         self.model.apps.extend(theirs);
+    }
+
+    /// With a release newer than this one, found when it is looked for.
+    pub fn newer(mut self, version: &str) -> Fake {
+        self.newer = Some(version.into());
+        self
     }
 
     /// The same on a phone that has not given these permissions.
@@ -757,6 +766,8 @@ impl Backend for Fake {
             Action::AllowLocalNetwork => self.model.local_off = false,
             Action::StopLocalNetwork => self.model.local_off = true,
             Action::CloseBlock { .. } => self.model.blocked = None,
+            Action::CheckUpdate => self.model.update = self.newer.clone().map(Update::Out),
+            Action::Update => self.model.update = Some(Update::Busy),
             Action::Import(_) => {
                 if !self.model.locks.is_empty() {
                     return refused(Refusal::Locked);

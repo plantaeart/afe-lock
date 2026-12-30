@@ -217,8 +217,20 @@ pub struct Notice {
     pub unlockable: bool,
 }
 
+/// A newer release of afe-lock, and how far installing it has got.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Update {
+    Out(String),
+    /// Being downloaded and installed.
+    Busy,
+    Done,
+    Failed(String),
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Model {
+    /// A newer release, once looked for.
+    pub update: Option<Update>,
     /// The screens are on a phone.
     pub phone: bool,
     pub brand: Brand,
@@ -329,6 +341,10 @@ pub enum Action {
     CloseBlock {
         leave: bool,
     },
+    /// Asks whether a newer release is out.
+    CheckUpdate,
+    /// Installs it, or on a phone opens what installs it.
+    Update,
 }
 
 impl Model {

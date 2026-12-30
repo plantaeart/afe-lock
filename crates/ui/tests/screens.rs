@@ -10,7 +10,7 @@ use afe_lock_ui::design::{Look, PALETTES};
 use afe_lock_ui::screens::fake::{Fake, Scenario};
 use afe_lock_ui::screens::{
     Action, AppItem, Backend as _, Brand, Model, Notice, Opening, Permission, Screens, Section,
-    Syncing, network_steps,
+    Syncing, Update, network_steps,
 };
 use gpui_kit::{
     AppContext as _, Entity, Modifiers, ScrollDelta, ScrollWheelEvent, TestAppContext,
@@ -138,6 +138,19 @@ impl Ui {
         self.screens
             .update(&mut self.cx, |screens, _| screens.backend_mut().model())
     }
+}
+
+#[test]
+fn test_t_gui_124_settings_offers_a_newer_release() {
+    let mut ui = Ui::open(Section::Settings);
+    assert!(!ui.shows("update"));
+
+    let fake = Fake::new(Scenario::Free, Look::default()).newer("9.9.9");
+    let mut ui = Ui::with(fake);
+    ui.go(Section::Settings);
+    assert_eq!(ui.model().update, Some(Update::Out("9.9.9".into())));
+    ui.click("update");
+    assert_eq!(ui.model().update, Some(Update::Busy));
 }
 
 #[test]

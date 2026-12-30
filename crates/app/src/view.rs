@@ -361,6 +361,8 @@ pub fn view(state: State) -> Model {
     next.sort();
 
     Model {
+        // The window, or the phone, looks for it itself.
+        update: None,
         phone: platform == Platform::Phone,
         // The phone says these itself.
         brand: Brand::default(),

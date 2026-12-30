@@ -26,6 +26,9 @@ import app.tauri.plugin.PluginManager
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanIntentResult
 import com.journeyapps.barcodescanner.ScanOptions
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.concurrent.thread
 
 @InvokeArg
 class Told {
@@ -247,6 +250,32 @@ class LockPlugin(private val first: Activity) : Plugin(first) {
         activity.runOnUiThread { finish(JSObject().put("code", code)) }
       }, kinds, null)
     }
+  }
+
+  /** Where the latest release's address leads names its version (S-UI-005). */
+  @Command
+  fun latest(invoke: Invoke) {
+    val address = invoke.parseArgs(Told::class.java).content.orEmpty()
+    thread {
+      val found = runCatching {
+        val connection = URL(address).openConnection() as HttpURLConnection
+        connection.instanceFollowRedirects = false
+        connection.connectTimeout = 10_000
+        connection.readTimeout = 10_000
+        connection.getHeaderField("Location").also { connection.disconnect() }
+      }.getOrNull()
+      invoke.resolve(JSObject().put("url", found.orEmpty()))
+    }
+  }
+
+  /** Obtainium installs the update; without it, the release page offers the file. */
+  @Command
+  fun update(invoke: Invoke) {
+    val page = invoke.parseArgs(Told::class.java).content.orEmpty()
+    val obtainium = listOf("dev.imranr.obtainium", "dev.imranr.obtainium.fdroid")
+      .firstNotNullOfOrNull { activity.packageManager.getLaunchIntentForPackage(it) }
+    activity.startActivity(obtainium ?: Intent(Intent.ACTION_VIEW, Uri.parse(page)))
+    invoke.resolve()
   }
 
   @Command

@@ -18,6 +18,8 @@ mod pipe;
 mod service;
 mod store;
 mod supervise;
+#[cfg(target_os = "linux")]
+pub mod update;
 #[cfg(windows)]
 mod windows;
 
