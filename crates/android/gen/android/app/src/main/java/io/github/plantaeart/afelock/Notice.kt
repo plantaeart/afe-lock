@@ -7,9 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import android.text.format.DateFormat
 import org.json.JSONArray
-import java.util.Date
 
 /**
  * The app's one notification: that AFE lock runs, and what is locked until when. Silent, and
@@ -20,16 +18,14 @@ object Notice {
   private const val CHANNEL = "state"
   private var said: String? = null
 
-  fun show(context: Context, locked: JSONArray, freeAt: Long) {
+  /** `free` says when the locked apps are free, as the block screen words it. */
+  fun show(context: Context, locked: JSONArray, free: String) {
     val manager = context.getSystemService(NotificationManager::class.java)
     if (!manager.areNotificationsEnabled()) return
     val names = (0 until locked.length()).joinToString(", ") { locked.getString(it) }
     val title = if (names.isEmpty()) "AFE lock is on" else "Locked: $names"
-    val text = when {
-      names.isEmpty() -> "Nothing is locked"
-      freeAt == 0L -> "Until you stop it"
-      else -> "Free at " + DateFormat.getTimeFormat(context).format(Date(freeAt * 1000))
-    }
+    val text =
+      if (names.isEmpty()) "Nothing is locked" else free.replaceFirstChar { it.uppercase() }
     val now = "$title\n$text"
     if (now == said && manager.activeNotifications.any { it.id == ID }) return
     said = now

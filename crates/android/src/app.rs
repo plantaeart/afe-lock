@@ -247,7 +247,11 @@ fn answer(call: Call) -> Value {
                     unlockable: blocked.unlockable,
                 });
             }
-            serde_json::to_value(orders).unwrap_or_default()
+            // Said as the block screen says it, with the hours the user chose.
+            let free = free_words(orders.free_at, twelve(service.settings()));
+            let mut answer = serde_json::to_value(orders).unwrap_or_default();
+            answer["free"] = free.into();
+            answer
         }
         Call::Picture { name } => {
             *locked(&PICTURE) = name;
@@ -514,11 +518,22 @@ impl Backend for Pocket {
                 }
             }
             Action::CheckUpdate => {
+                let mut screen = locked(&SCREEN);
+                if !Update::may_check(screen.update.as_ref()) {
+                    return Ok(None);
+                }
+                screen.update = Update::checking(screen.update.take());
+                drop(screen);
                 let payload = json!({ "content": format!("{RELEASES}/latest") });
                 native(&self.app, "latest", payload, |answer| {
-                    let latest = answer.get("url").and_then(Value::as_str);
-                    let version = latest.and_then(|url| newer(url, env!("CARGO_PKG_VERSION")));
-                    locked(&SCREEN).update = version.map(Update::Out);
+                    // Empty when the release page could not be reached.
+                    let url = answer.get("url").and_then(Value::as_str);
+                    let found = url
+                        .filter(|url| !url.is_empty())
+                        .map(|url| newer(url, env!("CARGO_PKG_VERSION")))
+                        .ok_or_else(|| "no answer".to_owned());
+                    let mut screen = locked(&SCREEN);
+                    screen.update = Some(Update::checked(screen.update.take(), found));
                     Value::Null
                 });
             }

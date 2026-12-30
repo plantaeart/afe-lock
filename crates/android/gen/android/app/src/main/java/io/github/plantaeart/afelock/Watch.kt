@@ -64,9 +64,12 @@ object Watch {
     service?.warn(null)
   }
 
-  /** The screens have been left: a block screen is not shown again, unless it is on its way. */
+  /**
+   * The screens have been left: a block screen is not shown again, unless it is on its way.
+   * A screen going dark leaves nothing: the block screen stays over the locked app.
+   */
   fun away() {
-    if (leaving != null) return
+    if (leaving != null || !awake()) return
     covering = false
     Core.call(JSONObject().put("op", "away").toString())
   }
@@ -129,7 +132,7 @@ object Watch {
     service?.warn(orders.optJSONObject("countdown"))
     // Only while locks can hold: the service is what closes apps.
     if (service != null) {
-      Notice.show(app, orders.getJSONArray("locked"), orders.optLong("free_at"))
+      Notice.show(app, orders.getJSONArray("locked"), orders.getString("free"))
     }
     if (!orders.isNull("leave")) leave(orders.getString("leave"))
   }

@@ -13,7 +13,7 @@ use zbus::blocking::Connection;
 use zbus::zvariant::{DynamicType, OwnedValue};
 
 use crate::apps::{Entry, NAMED_AFTER_PROGRAM, Process, Scope, Window, menu_folders};
-use crate::desk::System;
+use crate::desk::{Corner, System};
 
 /// Space left beside and above a cornered window; the upper one clears a top bar.
 const SIDE_GAP: i32 = 12;
@@ -55,11 +55,21 @@ type Mode = (String, i32, i32, f64, f64, Vec<f64>, Properties);
 type Placed = (i32, i32, f64, u32, bool, Vec<Name>, Properties);
 type Properties = HashMap<String, OwnedValue>;
 
-/// Where a window `width` wide goes in the top right corner of the main screen.
-fn main_corner(state: &State, width: i32) -> Option<(i32, i32)> {
+/// The top right corner a window that places itself takes on the main screen.
+fn main_corner(state: &State) -> Option<Corner> {
     let main = state.2.iter().find(|placed| placed.4)?;
     let (left, wide, top) = screen_at(state, main.0, main.1)?;
-    Some((left + wide - width - SIDE_GAP, top + TOP_GAP))
+    let layout = state
+        .2
+        .iter()
+        .filter_map(|p| screen_at(state, p.0, p.1))
+        .map(|(left, wide, _)| left + wide)
+        .max()?;
+    Some(Corner {
+        right: left + wide - SIDE_GAP,
+        top: top + TOP_GAP,
+        layout,
+    })
 }
 
 /// Left, width and top of the screen holding a point.
@@ -338,8 +348,8 @@ impl System for Linux {
         self.call("Minimize", &(window,));
     }
 
-    fn corner(&mut self, width: i32) -> Option<(i32, i32)> {
-        main_corner(&self.screens()?, width)
+    fn corner(&mut self) -> Option<Corner> {
+        main_corner(&self.screens()?)
     }
 
     fn pin_top_right(&mut self, window: u32) {
@@ -403,7 +413,7 @@ mod tests {
     }
 
     #[test]
-    fn a_warning_that_places_itself_goes_to_the_top_right_of_the_main_screen() {
+    fn a_warning_that_places_itself_is_given_the_main_screen_and_the_width_of_all() {
         let mut main = placed("laptop", 0, 1080, 1.666_666_6);
         main.4 = true;
         let state: State = (
@@ -412,8 +422,12 @@ mod tests {
             vec![placed("top", 0, 0, 1.), main],
             Properties::new(),
         );
-        let x = 1728 - 300 - SIDE_GAP;
-        assert_eq!(main_corner(&state, 300), Some((x, 1080 + TOP_GAP)));
+        let corner = Corner {
+            right: 1728 - SIDE_GAP,
+            top: 1080 + TOP_GAP,
+            layout: 1920,
+        };
+        assert_eq!(main_corner(&state), Some(corner));
     }
 
     #[test]

@@ -122,7 +122,7 @@ fn report_failure<V>(opened: gpui_kit::Result<WindowHandle<V>>) -> Option<Window
 fn open_warning(
     countdowns: Vec<Countdown>,
     part: f32,
-    corner: Option<(i32, i32)>,
+    corner: Option<Corner>,
     cx: &mut App,
 ) -> Option<WindowHandle<Warning>> {
     let (width, height) = (
@@ -131,10 +131,17 @@ fn open_warning(
     );
     let class = afe_lock_desktop::class(WARNING_WINDOW);
     let mut options = options(class, (width, height), cx);
-    if let Some((x, y)) = corner {
+    // The X screen spans the whole layout, in units that differ from the desktop's when its
+    // text is scaled.
+    let all = cx.primary_display().map(|d| d.bounds().size.width);
+    if let Some((corner, all)) = corner.zip(all) {
+        let unit = all / px(corner.layout as f32);
         options.kind = WindowKind::PopUp;
         options.window_bounds = Some(WindowBounds::Windowed(Bounds {
-            origin: point(px(x as f32), px(y as f32)),
+            origin: point(
+                px(corner.right as f32 * unit - width),
+                px(corner.top as f32 * unit),
+            ),
             size: size(px(width), px(height)),
         }));
     }
@@ -154,8 +161,10 @@ fn open_warning(
 /// GNOME gives every Wayland window a place in the dock, and none to an X11 pop-up: the
 /// service draws through X11 where there is a display for it, which is said too.
 fn platform() -> (Application, bool) {
+    // Asked first: GPUI panics on a display it cannot reach, and the service must block all
+    // the same.
     #[cfg(target_os = "linux")]
-    if std::env::var_os("DISPLAY").is_some_and(|display| !display.is_empty()) {
+    if x11rb::connect(None).is_ok() {
         return (gpui_platform::linux(WindowingModes::X11), true);
     }
     (gpui_platform::application(), false)
@@ -223,8 +232,7 @@ fn watch<S: System + Send + 'static>(service: Arc<Mutex<Service<S>>>) {
                         let settings = service.settings();
                         let (look, twelve) = (view::look(settings), view::twelve(settings));
                         let opens = x11 && warning.is_none() && report.show_warning;
-                        let width = ComplexLockWarning::WIDTH as i32;
-                        let corner = opens.then(|| service.warning_corner(width)).flatten();
+                        let corner = opens.then(|| service.warning_corner()).flatten();
                         (report, look, twelve, corner)
                     };
                     // One that places itself needs no moving once open.

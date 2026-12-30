@@ -89,6 +89,19 @@ fn test_t_unit_098_an_edit_made_after_the_other_wins_with_clocks_apart() {
 }
 
 #[test]
+fn test_t_unit_119_a_lock_started_on_the_other_device_warns_an_open_app_first() {
+    let (mut a, mut b) = pair(&monday("08:00"));
+    b.open("play");
+    a.core.lock_now("work", 60, false).unwrap();
+    // Told a few seconds after it was done: it began before this device's last look.
+    minutes(&mut a, &mut b, 1);
+    exchange(&mut a, &mut b);
+    let orders = b.pass(1);
+    let play = orders.iter().find(|o| o.app == "play").map(|o| &o.action);
+    assert_eq!(play, Some(&Action::Warn { closes_in: 60 }));
+}
+
+#[test]
 fn test_t_unit_099_a_looser_change_waits_for_the_lock_to_end() {
     let (mut a, mut b) = pair(&monday("08:00"));
     b.core.lock_now("work", 60, false).unwrap();
