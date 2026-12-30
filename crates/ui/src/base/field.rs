@@ -55,6 +55,8 @@ fn reveal(name: &SharedString, field: Bounds<Pixels>, window: &mut Window, cx: &
 /// The finger sliding over a field.
 #[derive(Default)]
 struct Slide {
+    /// Where the finger came down: each later step of the same drag says so again.
+    from: gpui_kit::Point<Pixels>,
     /// Where it is along the line.
     x: Pixels,
     /// Whether it goes along the line rather than down the page: known once it moves.
@@ -80,9 +82,14 @@ fn slid(state: &Entity<TextState>) -> impl IntoElement {
                 // A scroll starts where the finger came down, with its first step.
                 if event.touch_phase == TouchPhase::Started {
                     *slide = Slide {
+                        from: event.position,
                         x: event.position.x,
                         ..Slide::default()
                     };
+                }
+                // A drag that came down elsewhere: the page scrolled this field under it.
+                if event.position != slide.from {
+                    return;
                 }
                 // A fling goes on after the lift: kept from the text, and no more.
                 let flung = slide.lifted;

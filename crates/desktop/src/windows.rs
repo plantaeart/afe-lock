@@ -63,6 +63,8 @@ pub struct Windows {
     menu: Vec<PathBuf>,
     /// The windows of the last look, by the id given for each.
     handles: HashMap<u32, w::HWND>,
+    /// Of those, the frame of each Store app, by the app's process: another process owns it.
+    frames: HashMap<u32, u32>,
     /// Programs whose icon was already asked for.
     drawn: HashSet<PathBuf>,
 }
@@ -173,7 +175,7 @@ fn target(shortcut: &Path) -> w::HrResult<(PathBuf, String)> {
 fn icon_folder() -> PathBuf {
     env::var_os("LOCALAPPDATA")
         .map_or_else(env::temp_dir, PathBuf::from)
-        .join("afe-lock")
+        .join(crate::name::slug())
         .join("icons")
 }
 
@@ -210,6 +212,7 @@ impl Windows {
         Windows {
             menu,
             handles: HashMap::new(),
+            frames: HashMap::new(),
             drawn: HashSet::new(),
         }
     }
@@ -304,13 +307,15 @@ impl System for Windows {
         let focused = w::HWND::GetForegroundWindow().map(|window| window.ptr() as usize);
         let own = std::process::id();
         let mut handles = HashMap::new();
+        let mut frames = HashMap::new();
         let mut windows = Vec::new();
         let listing = w::EnumWindows(|window| {
             let Some(title) = listed(&window) else {
                 return true;
             };
             let (_, mut pid) = window.GetWindowThreadProcessId();
-            if program(&scopes, pid) == "applicationframehost.exe" {
+            let framed = program(&scopes, pid) == "applicationframehost.exe";
+            if framed {
                 let Some(app) = hosted(&window, pid) else {
                     return true;
                 };
@@ -339,9 +344,13 @@ impl System for Windows {
                 scope: scopes.get(&pid).cloned(),
             });
             handles.insert(id, window);
+            if framed {
+                frames.insert(pid, id);
+            }
             true
         });
         self.handles = handles;
+        self.frames = frames;
         listing.ok().map(|()| windows)
     }
 
@@ -413,6 +422,9 @@ impl System for Windows {
             return;
         }
         // There is no polite signal: its windows are asked to close, hidden ones too.
+        if let Some(frame) = self.frames.get(&pid).and_then(|id| self.handles.get(id)) {
+            Windows::close_window(frame);
+        }
         let _ = w::EnumWindows(|window| {
             if window.GetWindowThreadProcessId().1 == pid {
                 Windows::close_window(&window);

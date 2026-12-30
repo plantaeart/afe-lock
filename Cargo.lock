@@ -184,6 +184,7 @@ dependencies = [
  "gpui-pre-platform",
  "serde_json",
  "winsafe",
+ "x11rb",
  "zbus 5.19.1",
 ]
 

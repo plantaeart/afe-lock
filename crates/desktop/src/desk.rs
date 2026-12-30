@@ -22,6 +22,15 @@ pub const BLOCK_WINDOW: &str = "afe-lock-blocked";
 /// Menu entries are read again this often, to learn of new apps.
 const ENTRIES_EVERY: u64 = 60;
 
+/// The top right corner of the main screen, in the units of the desktop's layout, with the
+/// width of the whole layout: whoever draws in other units scales by it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Corner {
+    pub right: i32,
+    pub top: i32,
+    pub layout: i32,
+}
+
 /// What the desktop offers. Failures of single actions are silent: the next look retries.
 pub trait System {
     fn entries(&mut self) -> Vec<Entry>;
@@ -37,9 +46,8 @@ pub trait System {
     fn minimise(&mut self, window: u32);
     /// Puts a window above the others in the top right corner of its screen.
     fn pin_top_right(&mut self, window: u32);
-    /// Where a window `width` wide that places itself goes, in the top right corner of the
-    /// main screen; `None` where that cannot be said.
-    fn corner(&mut self, _width: i32) -> Option<(i32, i32)> {
+    /// Where a window that places itself goes; `None` where that cannot be said.
+    fn corner(&mut self) -> Option<Corner> {
         None
     }
     /// Gives a window the keyboard.

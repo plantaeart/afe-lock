@@ -26,6 +26,11 @@ The format is [Keep a Changelog](https://keepachangelog.com); versions follow
 - On a phone, text fields behave like the phone's own: a tap anywhere opens the keyboard,
   a selection is highlighted with two ends to drag, and a finger slid along the field moves
   the cursor.
+- On a phone, "Check for updates" shows that it is looking and what it found, and a lost
+  connection no longer hides a release already found.
+- A lock started on a paired device warns an app open here first: it could be closed at once.
+- A Windows app from the Store is asked to close at once, and "Check for updates" says on
+  Windows where new versions are.
 - On Linux, the block screen has the app's logo in the dock, not a gear, and the warning has
   no place in the dock at all.
 - On a computer, the warning opens in the top right corner: it no longer shows in the middle

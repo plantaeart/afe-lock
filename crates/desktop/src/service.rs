@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::apps::{Entry, of_kind};
-use crate::desk::{APP_WINDOW, Blocked, Desk, DeskError, Report, System};
+use crate::desk::{APP_WINDOW, Blocked, Corner, Desk, DeskError, Report, System};
 use crate::icons;
 use crate::known::{self, KnownApp};
 use crate::name::class;
@@ -317,8 +317,8 @@ impl<S: System> Service<S> {
     }
 
     /// Where a warning that places itself goes.
-    pub fn warning_corner(&mut self, width: i32) -> Option<(i32, i32)> {
-        self.desk.system_mut().corner(width)
+    pub fn warning_corner(&mut self) -> Option<Corner> {
+        self.desk.system_mut().corner()
     }
 
     /// Once a second: looks, acts and saves.

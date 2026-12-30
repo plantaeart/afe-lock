@@ -21,6 +21,8 @@ chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
 gpui-kit = "=0.8.0"
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# Already GPUI's: to see that the X display answers before GPUI is told to use it.
+x11rb = "0.13"
 zbus = "5.19"
 
 [target.'cfg(windows)'.dependencies]

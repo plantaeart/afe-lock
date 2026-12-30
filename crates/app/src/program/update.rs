@@ -104,7 +104,12 @@ impl<B: Backend> Backend for Updating<B> {
 
     #[cfg(not(target_os = "linux"))]
     fn run(&mut self, action: Action) -> Result<Option<String>, String> {
-        self.backend.run(action)
+        if !matches!(action, Action::CheckUpdate) {
+            return self.backend.run(action);
+        }
+        let why = format!("Get new versions from {}", afe_lock_core::RELEASES);
+        *locked(&self.found) = Some(Update::Failed(why));
+        Ok(None)
     }
 
     fn tick(&mut self) {

@@ -245,6 +245,65 @@ fn test_t_gui_130_a_finger_slid_along_a_field_moves_the_cursor() {
     }
 }
 
+/// A field on a page that counts the scrolls the field leaves to it.
+struct Page(gpui_kit::Entity<base::TextState>, Rc<Cell<u32>>);
+
+impl Render for Page {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let scrolled = self.1.clone();
+        div()
+            .on_scroll_wheel(move |_, _, _| scrolled.set(scrolled.get() + 1))
+            .child(base::BaseInput::new(&self.0, "Name"))
+    }
+}
+
+#[test]
+fn test_t_gui_132_a_page_dragged_under_a_field_after_a_slide_still_scrolls() {
+    use gpui_kit::{ScrollDelta, ScrollWheelEvent, TouchPhase, point, px};
+
+    let mut cx = TestAppContext::single();
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        base::apply(Look::default(), true, false, cx);
+    });
+    let mut state = None;
+    let scrolled = Rc::new(Cell::new(0));
+    let window = cx.add_window(|window, cx| {
+        let field = base::text_state(window, cx, "Name", "Group 1 focus evening");
+        state = Some(field.clone());
+        let view = cx.new(|_| Page(field, scrolled.clone()));
+        gpui_kit::base::Root::new(view, window, cx)
+    });
+    let state = state.unwrap();
+    let mut cx = gpui_kit::VisualTestContext::from_window(window.into(), &cx);
+    cx.run_until_parked();
+    cx.update(|window, cx| base::focus_all(&state, window, cx));
+    cx.run_until_parked();
+    let field = cx.debug_bounds("Name").unwrap();
+    let at = |x: f32| {
+        point(
+            field.origin.x + px(x),
+            field.origin.y + field.size.height / 2.,
+        )
+    };
+    let mut drag = |position, (x, y): (f32, f32), touch_phase| {
+        cx.simulate_event(ScrollWheelEvent {
+            position,
+            delta: ScrollDelta::Pixels(point(px(x), px(y))),
+            touch_phase,
+            ..Default::default()
+        });
+        cx.run_until_parked();
+    };
+
+    drag(at(120.), (-30., 0.), TouchPhase::Started);
+    drag(at(120.), (-10., 0.), TouchPhase::Ended);
+    assert_eq!(scrolled.get(), 0, "a slide is the field's");
+    // A later drag began above the field: its steps all say where it began.
+    drag(at(80.), (0., -30.), TouchPhase::Moved);
+    assert_eq!(scrolled.get(), 1, "the page takes it");
+}
+
 #[test]
 fn test_t_gui_129_every_icon_one_can_pick_has_a_drawing_of_its_own() {
     let drawn: std::collections::BTreeSet<&str> = afe_lock_core::ICONS

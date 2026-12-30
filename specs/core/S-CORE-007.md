@@ -25,6 +25,7 @@ tests:
   - T-UNIT-078
   - T-UNIT-079
   - T-UNIT-118
+  - T-UNIT-119
 risk: high
 ---
 
@@ -60,6 +61,7 @@ The user chooses, group by group, how hard a lock is on an app that is already o
 - A8 (R7) Given an app in two locked profiles, one folding with 5 minutes and one closing with 1, then it is closed after 1 minute. [T-UNIT-077]
 - A9 (R8) Given a warning of 11 minutes, when the profile is saved, then it is refused. [T-UNIT-078]
 - A10 (R9) Given a lock running for a while and another app left open, when the app is added to its group, then it is closed at once with no warning. [T-UNIT-118]
+- A11 (R2) Given an open app, when a lock started on the paired device arrives, then it is warned before it is closed. [T-UNIT-119]
 
 ## Decisions
 

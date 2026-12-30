@@ -204,6 +204,58 @@ fn test_t_and_032_a_screen_replaced_at_start_is_still_drawn() {
     PHONE.shell(&format!("rm {copy}"));
 }
 
+/// By name: vendors' calculators do not answer to the calculator category.
+fn calculator() -> Option<String> {
+    PHONE
+        .shell("pm list packages calculator")
+        .lines()
+        .filter_map(|line| line.strip_prefix("package:"))
+        .find(|package| PHONE.resolve(package).is_some())
+        .map(str::to_owned)
+}
+
+/// The calculator locked with no warning on a phone put back as it was when dropped.
+fn calculator_locked() -> (AsFound, String) {
+    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/phone-check");
+    std::fs::create_dir_all(&folder).unwrap();
+    let locked = calculator().expect("the phone has a calculator");
+    let found = AsFound::note(folder);
+    home();
+    PHONE.switch_service(false);
+    PHONE.reinstall();
+    let rule = Rule {
+        warning_minutes: 0,
+        ..Rule::default()
+    };
+    PHONE.put_data(&[&locked], rule, Some(LOCK));
+    PHONE.switch_service(true);
+    (found, locked)
+}
+
+#[test]
+#[ignore = "needs a phone: `just phone-check`"]
+fn test_t_and_033_back_on_a_block_screen_goes_home_not_to_the_app() {
+    let (_found, locked) = calculator_locked();
+    assert!(left(&locked), "covered; in front: {}", PHONE.front());
+    pause(3);
+    PHONE.shell("input keyevent KEYCODE_BACK");
+    pause(3);
+    let front = PHONE.front();
+    assert!(!front.contains(APP) && !front.contains(&locked), "{front}");
+}
+
+#[test]
+#[ignore = "needs a phone: `just phone-check`"]
+fn test_t_and_034_a_locked_app_opened_again_is_covered_and_stays_so() {
+    let (_found, locked) = calculator_locked();
+    for turn in 1..=3 {
+        assert!(left(&locked), "opening {turn}: {}", PHONE.front());
+        pause(3);
+        let front = PHONE.front();
+        assert!(front.contains(APP), "opening {turn} did not stay: {front}");
+    }
+}
+
 #[test]
 #[ignore = "needs a phone: `just phone-check`"]
 fn a_phone_blocks_keeps_blocking_and_stays_cheap() {
@@ -221,13 +273,8 @@ fn a_phone_blocks_keeps_blocking_and_stays_cheap() {
     std::fs::create_dir_all(&folder).unwrap();
 
     let virtual_phone = shell("getprop ro.boot.qemu") == "1";
-    // By name: vendors' calculators do not answer to the calculator category.
     // The virtual phone's image may have no calculator: its clock is locked instead.
-    let locked = shell("pm list packages calculator")
-        .lines()
-        .filter_map(|line| line.strip_prefix("package:"))
-        .find(|package| PHONE.resolve(package).is_some())
-        .map(str::to_owned)
+    let locked = calculator()
         .or_else(|| virtual_phone.then(|| "com.google.android.deskclock".into()))
         .expect("the phone has a calculator");
     // Put in the locked group, and opened, on the virtual phone only.
