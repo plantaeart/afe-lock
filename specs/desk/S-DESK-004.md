@@ -28,6 +28,7 @@ tests:
   - T-DESK-051
   - T-DESK-070
   - T-DESK-072
+  - T-DESK-073
 risk: critical
 ---
 
@@ -47,6 +48,7 @@ A blocker that only works while its window is open blocks nothing.
 - R8 While the window is open, the system shall show a change the service made, such as a lock starting, within 2 seconds.
 - R9 While the service runs, the system shall show the guard in the top bar, where the desktop has a place for it (GNOME: the AppIndicator extension). Pressing it, or its one menu entry, shall bring the app's window forward, or open one. It offers no way to stop the service.
 - R10 A debug build shall be a try-out copy, "AFE lock TEST", with its own service, data, command, menu entry and windows: it runs beside the installed app, and installing or removing it touches nothing of that one. Its service does not start at login.
+- R11 The block screen and the warning shall have the app's logo where the desktop lists open windows.
 
 ## Invariants
 
@@ -65,6 +67,7 @@ A blocker that only works while its window is open blocks nothing.
 - A9 (R7) Given an icon folder whose index another app made, when afe-lock is installed, then the index counts as outdated, so the desktop finds the logo. [T-DESK-051]
 - A10 (R9) Given the app's window open, when the top bar icon is pressed, then that window comes forward and no other is asked for; with none open, one is. [T-DESK-070]
 - A11 (R10) Given an installed app, when a try-out copy is installed then removed beside it, then every file of the installed one is unchanged and the copy kept its data elsewhere. [T-DESK-072]
+- A12 (R11) Given an install then an uninstall, then an entry kept out of the menu names the logo for each of the two windows, then is gone. [T-DESK-073]
 
 ## Decisions
 

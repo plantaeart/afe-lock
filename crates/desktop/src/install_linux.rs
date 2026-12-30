@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::SystemTime;
 
-use crate::desk::APP_WINDOW;
+use crate::desk::{APP_WINDOW, BLOCK_WINDOW, WARNING_WINDOW};
 use crate::name::{class, slug, title};
 
 /// The service's name for `systemctl`.
@@ -91,6 +91,16 @@ impl Home {
         self.data
             .join("applications")
             .join(format!("{}.desktop", slug()))
+    }
+
+    /// Not in the menu: the desktop finds the app's logo for the block screen and the
+    /// warning through them, by their class.
+    fn window_entries(&self) -> [(&'static str, PathBuf); 2] {
+        [BLOCK_WINDOW, WARNING_WINDOW].map(|window| {
+            let class = class(window);
+            let file = format!("applications/{class}.desktop");
+            (class, self.data.join(file))
+        })
     }
 
     fn icon(&self) -> PathBuf {
@@ -174,6 +184,19 @@ StartupWMClass={class}
 "
     );
     write(&home.entry(), entry.as_bytes())?;
+    for (class, path) in home.window_entries() {
+        let entry = format!(
+            "[Desktop Entry]
+Type=Application
+Name={title}
+Exec=\"{command}\"
+Icon={slug}
+NoDisplay=true
+StartupWMClass={class}
+"
+        );
+        write(&path, entry.as_bytes())?;
+    }
     write(&home.icon(), ICON)?;
     write(&home.tray_icon(), TRAY)?;
     // Another app may have indexed this folder; the desktop reads only that index until the
@@ -191,7 +214,8 @@ pub fn uninstall(home: &Home) -> io::Result<()> {
         home.command(),
         home.program(),
     ];
-    for path in added {
+    let windows = home.window_entries().map(|(_, path)| path);
+    for path in added.into_iter().chain(windows) {
         match fs::remove_file(path) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
             _ => {}

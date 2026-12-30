@@ -77,7 +77,7 @@ const WHERE: [(Devices, &str); 3] = [
 fn rules(session: &Session) -> String {
     let open = match session.on_open {
         OnOpen::Close => "Open apps are closed",
-        OnOpen::Fold => "Open apps are folded away",
+        OnOpen::Fold => "Open apps are minimized",
     };
     let stop = match &session.stop {
         Some(gate) => format!("stops after a {} min wait", gate.wait_minutes),
@@ -345,7 +345,7 @@ impl<B: Backend> Screens<B> {
     }
 
     fn focus_rules_part(&self, form: &FocusForm, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let open = BaseSegmented::new("focus-open", ["Close them", "Fold them away"])
+        let open = BaseSegmented::new("focus-open", ["Close them", "Minimize them"])
             .chosen(usize::from(form.session.on_open == OnOpen::Fold))
             .on_pick(cx.listener(|this, index: &usize, _, cx| {
                 let fold = *index == 1;
