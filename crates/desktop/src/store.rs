@@ -150,6 +150,10 @@ fn set_aside(path: &Path, at: i64) -> Option<PathBuf> {
 impl Store {
     pub const FILE: &str = "afe-lock.db";
     pub const COPY: &str = "afe-lock.copy.db";
+
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
     /// Seconds between two saves of the time being counted.
     const EVERY: u64 = 10;
     /// With nothing new, the seconds between two saves of the time last seen, which is taken

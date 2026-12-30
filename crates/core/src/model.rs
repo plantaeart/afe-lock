@@ -131,26 +131,44 @@ pub enum Method {
     Nfc,
 }
 
+/// How long a finished wait can be confirmed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Confirm {
+    /// Within the gate's `confirm_minutes`.
     #[default]
-    WithinFiveMinutes,
+    #[serde(rename = "WithinFiveMinutes")]
+    Within,
     UntilLockEnds,
 }
 
 /// The friction chosen beforehand: which methods open, and how waiting works.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Gate {
     pub methods: BTreeSet<Method>,
     pub wait_minutes: u32,
     pub confirm: Confirm,
+    #[serde(default = "default_confirm_minutes")]
+    pub confirm_minutes: u32,
+}
+
+fn default_confirm_minutes() -> u32 {
+    5
+}
+
+impl Default for Gate {
+    fn default() -> Self {
+        Gate {
+            methods: BTreeSet::new(),
+            wait_minutes: 0,
+            confirm: Confirm::default(),
+            confirm_minutes: default_confirm_minutes(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Unlock {
     pub gate: Gate,
-    /// How long "unlock for some minutes" lasts.
-    pub minutes: u32,
     pub emergency: bool,
 }
 
@@ -356,10 +374,16 @@ pub enum Target {
     Session(Id),
 }
 
+/// The minutes an unlockable profile can be opened for.
+pub const OPEN_MINUTES: [u32; 3] = [5, 15, 30];
+
+/// What the user does with an unlockable profile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Until {
-    NextPeriod,
-    Minutes,
+pub enum Choice {
+    /// One of [`OPEN_MINUTES`].
+    Minutes(u32),
+    /// The profile locks nothing until it is locked again.
+    Off,
 }
 
 /// Which device the core runs on, and the apps it must never block.

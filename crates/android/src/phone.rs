@@ -42,8 +42,9 @@ pub struct Warned {
 
 #[derive(Default)]
 pub struct Phone {
-    /// Its model, by which paired devices know it.
-    pub model: String,
+    /// What it is called, and its maker and model: paired devices show them.
+    pub name: String,
+    pub about: (String, String),
     apps: Vec<Entry>,
     /// The dialer, home screen, Settings, keyboards and afe-lock: never seen, so never
     /// touched.
@@ -71,11 +72,14 @@ impl Phone {
 
 impl System for Phone {
     fn name(&self) -> String {
-        if self.model.is_empty() {
+        if self.name.is_empty() {
             "Phone".into()
         } else {
-            self.model.clone()
+            self.name.clone()
         }
+    }
+    fn about(&self) -> (String, String) {
+        self.about.clone()
     }
     fn entries(&mut self) -> Vec<Entry> {
         self.apps.clone()

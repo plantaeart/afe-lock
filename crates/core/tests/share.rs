@@ -15,10 +15,14 @@ fn told(from: &Sim, name: &str) -> Bundle {
 
 /// Both ways; whether each took all it was given.
 fn exchange(a: &mut Sim, b: &mut Sim) -> (bool, bool) {
+    merge(a, b, false)
+}
+
+fn merge(a: &mut Sim, b: &mut Sim, first: bool) -> (bool, bool) {
     let (from_a, from_b) = (told(a, "a"), told(b, "b"));
     (
-        a.core.receive("a", "b", &from_b),
-        b.core.receive("b", "a", &from_a),
+        a.core.receive("a", "b", &from_b, first),
+        b.core.receive("b", "a", &from_a, first),
     )
 }
 
@@ -128,7 +132,7 @@ fn test_t_unit_100_time_used_on_either_counts_and_so_does_an_emergency() {
     a.core.lock_now("work", 120, false).unwrap();
     a.core.request(&work(), true).unwrap();
     minutes(&mut a, &mut b, 60);
-    a.core.confirm(&work(), Until::NextPeriod).unwrap();
+    a.core.confirm(&work()).unwrap();
     exchange(&mut a, &mut b);
     b.core.lock_now("work", 30, false).unwrap();
     assert_eq!(
@@ -151,7 +155,7 @@ fn test_t_unit_101_a_lock_now_holds_on_both_and_is_shared_once() {
     b.core.lock_now("work", 60, false).unwrap();
     exchange(&mut a, &mut b);
     assert!(a.blocked("game"));
-    b.unlock("work", Until::NextPeriod);
+    b.unlock("work", Choice::Off);
     a.minutes(1);
     exchange(&mut a, &mut b);
     exchange(&mut a, &mut b);
@@ -167,14 +171,18 @@ fn test_t_unit_102_an_unlock_opens_the_other_too() {
     exchange(&mut a, &mut b);
     minutes(&mut a, &mut b, 120);
     assert!(a.blocked("game") && b.blocked("play"));
-    a.unlock("work", Until::Minutes);
+    a.unlock("work", Choice::Minutes(15));
     b.minutes(1);
     exchange(&mut a, &mut b);
     assert!(!b.blocked("play"));
+    assert!(matches!(
+        b.core.status("work").unwrap().open,
+        Some(Opened::Until(_))
+    ));
     b.minutes(15);
     assert!(b.blocked("play"));
     a.minutes(15);
-    a.unlock("work", Until::NextPeriod);
+    a.unlock("work", Choice::Off);
     b.minutes(1);
     exchange(&mut a, &mut b);
     assert!(!a.blocked("game") && !b.blocked("play"));
@@ -184,7 +192,7 @@ fn test_t_unit_102_an_unlock_opens_the_other_too() {
 fn test_t_unit_103_an_unlock_opens_nothing_newer_or_set_otherwise() {
     let (mut a, mut b) = pair(&monday("08:00"));
     a.core.lock_now("work", 60, false).unwrap();
-    a.unlock("work", Until::NextPeriod);
+    a.unlock("work", Choice::Off);
     b.minutes(1);
     minutes(&mut a, &mut b, 5);
     b.core.lock_now("work", 60, false).unwrap();
@@ -198,9 +206,111 @@ fn test_t_unit_103_an_unlock_opens_nothing_newer_or_set_otherwise() {
     a.core.save_profile(looser).unwrap();
     a.core.lock_now("work", 60, false).unwrap();
     a.core.request(&work(), false).unwrap();
-    a.core.confirm(&work(), Until::NextPeriod).unwrap();
+    a.core.confirm(&work()).unwrap();
+    a.core.open("work", Choice::Off).unwrap();
     exchange(&mut a, &mut b);
     assert!(b.blocked("play"), "an easier way out than here");
+}
+
+#[test]
+fn test_t_unit_110_confirm_open_and_relock_are_done_on_both_once() {
+    let (mut a, mut b) = pair(&monday("08:00"));
+    a.core.lock_now("work", 600, false).unwrap();
+    exchange(&mut a, &mut b);
+    a.core.request(&work(), false).unwrap();
+    a.minutes(1);
+    b.minutes(1);
+    a.core.confirm(&work()).unwrap();
+    exchange(&mut a, &mut b);
+    assert!(b.core.status("work").unwrap().unlockable);
+    assert!(b.blocked("play"));
+
+    b.core.open("work", Choice::Off).unwrap();
+    exchange(&mut a, &mut b);
+    assert!(!a.blocked("game") && !b.blocked("play"));
+
+    minutes(&mut a, &mut b, 1);
+    a.core.relock("work").unwrap();
+    exchange(&mut a, &mut b);
+    exchange(&mut a, &mut b);
+    for sim in [&a, &b] {
+        let status = sim.core.status("work").unwrap();
+        assert_eq!((status.unlockable, status.open), (false, None));
+    }
+    assert!(a.blocked("game") && b.blocked("play"));
+
+    // A choice made before a relock here does not undo it.
+    let (mut a, mut b) = pair(&monday("08:00"));
+    a.core.lock_now("work", 600, false).unwrap();
+    exchange(&mut a, &mut b);
+    a.unlock("work", Choice::Off);
+    minutes(&mut a, &mut b, 5);
+    b.core.relock("work").unwrap();
+    exchange(&mut a, &mut b);
+    assert!(b.blocked("play"));
+    assert!(a.blocked("game"), "the relock is passed on");
+}
+
+#[test]
+fn test_t_unit_112_two_halves_of_a_group_become_whole() {
+    let (mut a, mut b) = pair(&monday("08:00"));
+    let mut limited = saved(&a, "work");
+    daily(&mut limited, "fun", 60);
+    app_daily(&mut limited, "fun", "game", 30);
+    let rule = limited.groups.get_mut("fun").unwrap();
+    rule.app_minutes.insert(phone_app("play"), 20);
+    a.core.save_profile(limited.clone()).unwrap();
+    a.core
+        .save_session(session("f", Mode::POMODORO, &["fun"], None))
+        .unwrap();
+    exchange(&mut a, &mut b);
+    a.core.forget(Platform::Phone);
+    b.core.forget(Platform::Desktop);
+    assert_eq!((apps(&a, "fun"), apps(&b, "fun")), (1, 1));
+
+    assert_eq!(merge(&mut a, &mut b, true), (true, true));
+    for _ in 0..2 {
+        for sim in [&a, &b] {
+            assert_eq!(apps(sim, "fun"), 2);
+            assert_eq!(saved(sim, "work"), limited);
+            assert_eq!(sim.core.saved_sessions().count(), 1);
+        }
+        assert_eq!(a.core.group("fun"), b.core.group("fun"));
+        assert_eq!(a.core.profile("work"), b.core.profile("work"));
+        exchange(&mut a, &mut b);
+    }
+
+    // One after the other, as over the network.
+    a.core.forget(Platform::Phone);
+    b.core.forget(Platform::Desktop);
+    let from_a = told(&a, "a");
+    b.core.receive("b", "a", &from_a, true);
+    let from_b = told(&b, "b");
+    a.core.receive("a", "b", &from_b, true);
+    assert_eq!(a.core.group("fun"), b.core.group("fun"));
+    assert_eq!(a.core.profile("work"), b.core.profile("work"));
+    assert_eq!(saved(&a, "work"), limited);
+}
+
+#[test]
+fn test_t_unit_113_the_first_exchange_deletes_nothing() {
+    let (mut a, mut b) = pair(&monday("08:00"));
+    a.core.delete_profile("work").unwrap();
+    a.core.delete_group("fun").unwrap();
+    assert_eq!(merge(&mut a, &mut b, true), (true, true));
+    for _ in 0..2 {
+        for sim in [&a, &b] {
+            assert_eq!(sim.core.profiles().count(), 1);
+            assert_eq!(sim.core.groups().count(), 1);
+        }
+        assert_eq!(a.core.group("fun"), b.core.group("fun"));
+        assert_eq!(a.core.profile("work"), b.core.profile("work"));
+        exchange(&mut a, &mut b);
+    }
+    // Later a deletion is taken as always.
+    a.core.delete_profile("work").unwrap();
+    exchange(&mut a, &mut b);
+    assert_eq!(b.core.profiles().count(), 0);
 }
 
 #[test]

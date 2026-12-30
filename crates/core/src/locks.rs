@@ -179,6 +179,13 @@ impl Core {
                 });
             }
         }
+        if let Some(off) = self.live.off.get(&profile.id) {
+            holds.retain(|h| {
+                off.date == today
+                    && h.timed
+                        .is_some_and(|t| off.used_up.contains(t.key().as_ref()))
+            });
+        }
         holds
     }
 
@@ -234,7 +241,7 @@ impl Core {
             let pause = self.live.pause.get(&profile.id).filter(|p| at.run < p.end);
             for hold in self.holds(profile, at) {
                 // Only the emergency unlock opens a used-up time.
-                let kept = pause.is_none_or(|p| hold.timed.is_some() && !p.emergency);
+                let kept = pause.is_none() || hold.timed.is_some();
                 let handling = match hold.timed {
                     Some(Timed::Group(group)) => {
                         self.handling(profile.groups.get_key_value(group).into_iter(), app)

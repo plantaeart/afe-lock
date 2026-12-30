@@ -22,14 +22,15 @@ use gpui_kit::{
 };
 
 use crate::base::{
-    self, BaseButton, BaseDialog, BaseLift, BaseMenu, BaseTile, BaseToast, TextState, app_icon,
-    appear, hex, icon_tile, tokens,
+    self, BaseButton, BaseDialog, BaseLift, BaseMenu, BaseSegmented, BaseTile, BaseToast,
+    TextState, app_icon, appear, hex, icon_tile, tokens,
 };
 use crate::complex::{
     AppFace, ComplexActions, ComplexBottomBar, ComplexCard, ComplexEmptyState, ComplexPageHeader,
     ComplexPhoneBlock, ComplexSideBar, ComplexSteps, GroupChip, NavItem, app_stack, centred_grid,
 };
-use crate::design::{Motion, Tier, Tone, tier};
+use crate::design::{Motion, Tier, Tone, glyph, tier};
+use crate::face::{Face, face};
 pub use checklist::steps;
 pub use model::*;
 
@@ -79,6 +80,14 @@ const NAV: [NavItem; 5] = [
     },
 ];
 
+/// The small mark that says whose app it is.
+fn kind_mark(platform: Platform) -> IconName {
+    match platform {
+        Platform::Phone => IconName::Smartphone,
+        Platform::Desktop => IconName::Monitor,
+    }
+}
+
 /// A question to confirm before acting.
 struct Question {
     title: SharedString,
@@ -123,6 +132,8 @@ struct Fields {
     /// A time to lock for.
     time: Entity<TextState>,
     times: [(Entity<TextState>, Entity<TextState>); INTERVALS],
+    /// The new name of a paired device.
+    rename: Entity<TextState>,
 }
 
 pub struct Screens<B: Backend> {
@@ -152,6 +163,14 @@ pub struct Screens<B: Backend> {
     need: Option<(Permission, bool)>,
     /// The second by second asking; none while a phone's screens are out of sight.
     ticking: Option<Task<()>>,
+    /// The kind of device whose apps and items are shown; all when none.
+    kind: Option<Platform>,
+    /// The paired device being renamed.
+    renaming: Option<String>,
+    /// The name of a device just paired, to say so.
+    paired: Option<String>,
+    /// The hour being picked on a phone.
+    wheel: Option<profiles::HourPick>,
 }
 
 impl<B: Backend> Screens<B> {
@@ -163,6 +182,7 @@ impl<B: Backend> Screens<B> {
             message: field("Shown on the block screen"),
             time: field("2h45"),
             times: std::array::from_fn(|_| (field("09:00"), field("17:00"))),
+            rename: field("Device name"),
         };
         // What is typed filters and checks: redraw with it.
         cx.observe(&fields.search, |_, _, cx| cx.notify()).detach();
@@ -212,6 +232,10 @@ impl<B: Backend> Screens<B> {
             checklist: false,
             need: None,
             ticking,
+            kind: None,
+            renaming: None,
+            paired: None,
+            wheel: None,
         }
     }
 
@@ -251,6 +275,11 @@ impl<B: Backend> Screens<B> {
         &self.model
     }
 
+    /// What the question on screen says would happen.
+    pub fn asked(&self) -> Option<&str> {
+        self.question.as_ref().map(|q| q.text.as_ref())
+    }
+
     /// Why the last thing asked was refused.
     pub fn error(&self) -> Option<&str> {
         self.error.as_deref()
@@ -259,7 +288,16 @@ impl<B: Backend> Screens<B> {
     /// Reads the data again, for instance after it was changed from outside.
     pub fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let look = self.model.look;
-        self.model = self.backend.model();
+        let before = std::mem::replace(&mut self.model, self.backend.model());
+        // A device that was not there a moment ago has just been paired.
+        let new = self
+            .model
+            .devices
+            .iter()
+            .find(|d| before.devices.iter().all(|b| b.id != d.id));
+        if let Some(device) = new.filter(|_| !before.offline) {
+            self.paired = Some(device.name.clone());
+        }
         if look != self.model.look {
             base::apply(self.model.look, self.model.phone, dark_window(window), cx);
         }
@@ -290,6 +328,8 @@ impl<B: Backend> Screens<B> {
         self.question = None;
         self.menu = None;
         self.error = None;
+        self.renaming = None;
+        self.wheel = None;
         cx.notify();
     }
 
@@ -441,6 +481,30 @@ impl<B: Backend> Screens<B> {
         div().flex().flex_wrap().gap_2().children(names)
     }
 
+    /// Whether something with apps of these kinds is shown by the filter.
+    fn filtered(&self, mut platforms: impl Iterator<Item = Platform>) -> bool {
+        // With nothing paired there is nothing to filter, and no way to say so.
+        match self.kind.filter(|_| !self.model.devices.is_empty()) {
+            Some(kind) => platforms.any(|p| p == kind),
+            None => true,
+        }
+    }
+
+    /// All, the phone's or the computer's: shown once a device is paired.
+    fn filter_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        const KINDS: [Option<Platform>; 3] = [None, Some(Platform::Phone), Some(Platform::Desktop)];
+        (!self.model.devices.is_empty()).then(|| {
+            let chosen = KINDS.iter().position(|&k| k == self.kind).unwrap_or(0);
+            let bar = BaseSegmented::new("kind-filter", ["All", "Phone", "Computer"])
+                .chosen(chosen)
+                .on_pick(cx.listener(|this, index: &usize, _, cx| {
+                    this.kind = KINDS.get(*index).copied().flatten();
+                    cx.notify();
+                }));
+            div().flex().child(bar).into_any_element()
+        })
+    }
+
     /// Every group as a tile that is picked or not.
     fn group_tiles(
         &self,
@@ -450,6 +514,7 @@ impl<B: Backend> Screens<B> {
         toggle: fn(&mut Self, Id),
         cx: &mut Context<Self>,
     ) -> gpui_kit::Div {
+        let paired = !self.model.devices.is_empty();
         let tiles: Vec<_> = self
             .model
             .groups
@@ -458,8 +523,28 @@ impl<B: Backend> Screens<B> {
             .map(|(index, group)| {
                 let picked = group.id.clone();
                 let apps = app_stack("tile-app", self.faces([&group.id]), cx);
+                let on = chosen(&group.id);
+                let tint = base::hue(glyph(&group.icon).1, cx);
+                let (desktop, phone) = self.devices([&group.id]);
+                // Ticked as well as filled: chosen is not said by colour alone.
+                let tick = div()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .gap_1()
+                    .h(px(16.))
+                    .text_color(hex(tokens(cx).c.muted))
+                    .children(on.then(|| {
+                        div()
+                            .debug_selector(move || format!("{id}-{index}-tick"))
+                            .text_color(tint)
+                            .child(base::icon(IconName::Check, 14.))
+                    }))
+                    .children((paired && desktop).then(|| base::icon(IconName::Monitor, 14.)))
+                    .children((paired && phone).then(|| base::icon(IconName::Smartphone, 14.)));
                 div().flex().flex_col().w(px(108.)).max_w_full().child(
-                    BaseTile::new((id, index), group.name.clone(), chosen(&group.id))
+                    BaseTile::new((id, index), group.name.clone(), on)
+                        .tint(tint)
                         .disabled(held(&group.id))
                         .child(icon_tile(&group.icon, 44., cx))
                         .child(
@@ -471,6 +556,7 @@ impl<B: Backend> Screens<B> {
                                 .child(group.name.clone()),
                         )
                         .child(apps)
+                        .child(tick)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             toggle(this, picked.clone());
                             cx.notify();
@@ -508,6 +594,25 @@ impl<B: Backend> Screens<B> {
             .bg(gpui_kit::black().opacity(0.45))
             .child(appear(id, Motion::Popup, dialog, cx))
             .into_any_element()
+    }
+
+    /// Says that pairing went well.
+    fn paired_dialog(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let name = self.paired.clone()?;
+        let done = cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.paired = None;
+            cx.notify();
+        });
+        let dialog = BaseDialog::new(
+            "paired",
+            format!("Paired with {name}"),
+            "Your profiles, groups and locks are now shared.",
+            "Done",
+        )
+        .alone()
+        .child(div().flex().justify_center().child(face(Face::Happy, 96.)))
+        .on_confirm(done);
+        Some(Self::overlay("paired-dialog", dialog, cx))
     }
 
     /// The locked app a phone has just left.
@@ -697,7 +802,11 @@ impl<B: Backend> Render for Screens<B> {
                 .justify_end()
                 .child(toast)
         });
-        let dialog = self.dialog(cx).or_else(|| self.lock_dialog(cx));
+        let dialog = self
+            .dialog(cx)
+            .or_else(|| self.paired_dialog(cx))
+            .or_else(|| self.wheel_dialog(cx))
+            .or_else(|| self.lock_dialog(cx));
         let column = || {
             div()
                 .flex()

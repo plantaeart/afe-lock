@@ -40,6 +40,7 @@ pub use service::{
     Service, State,
 };
 pub use store::{Store, StoreError, Trouble, new_id};
+mod icons;
 pub use supervise::{ALREADY_RUNNING, keep_running};
 #[cfg(windows)]
 pub use windows::{Windows, now};

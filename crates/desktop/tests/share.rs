@@ -101,24 +101,39 @@ impl Device {
 
     fn save_group(&mut self, id: &str, app: &str) {
         let platform = self.state().platform;
+        let app = App {
+            platform,
+            id: app.into(),
+        };
+        self.save_apps(id, &[app]);
+    }
+
+    fn save_apps(&mut self, id: &str, apps: &[App]) {
         self.ok(Request::SaveGroup(Group {
             id: id.into(),
             name: id.into(),
-            apps: [App {
-                platform,
-                id: app.into(),
-            }]
-            .into(),
+            apps: apps.iter().cloned().collect(),
             ..Group::default()
         }));
     }
 
-    fn lock(&mut self) {
-        self.save_group("fun", "game");
+    fn group_ids(&mut self) -> Vec<String> {
+        let mut ids: Vec<String> = self.state().groups.into_iter().map(|g| g.id).collect();
+        ids.sort();
+        ids
+    }
+
+    fn apps_of(&mut self, group: &str) -> Vec<App> {
+        let groups = self.state().groups;
+        let group = groups.into_iter().find(|g| g.id == group).unwrap();
+        group.apps.into_iter().collect()
+    }
+
+    fn lock_group(&mut self, group: &str) {
         self.ok(Request::SaveProfile(Profile {
             id: "p".into(),
             name: "Work".into(),
-            groups: [("fun".to_owned(), Rule::default())].into(),
+            groups: [(group.to_owned(), Rule::default())].into(),
             ..Profile::default()
         }));
         self.ok(Request::LockNow {
@@ -151,6 +166,33 @@ fn paired() -> (Device, Device) {
     phone.ok(Request::Join(code));
     call(&mut phone, &mut laptop);
     (laptop, phone)
+}
+
+/// Paired, the phone's one app having this file as its icon.
+fn paired_with_icon(file: &[u8]) -> (Device, Device) {
+    let (mut laptop, mut phone) = (Device::new("laptop-key"), Device::new("phone-key"));
+    let icon = phone.folder.join("play.png");
+    fs::write(&icon, file).unwrap();
+    phone.service.system_mut().entries[0].icon = Some(icon);
+    phone.pass(61);
+    let code = laptop.code();
+    phone.ok(Request::Join(code));
+    call(&mut phone, &mut laptop);
+    (laptop, phone)
+}
+
+fn computer(id: &str) -> App {
+    App {
+        platform: Platform::Desktop,
+        id: id.into(),
+    }
+}
+
+fn mobile(id: &str) -> App {
+    App {
+        platform: Platform::Phone,
+        id: id.into(),
+    }
 }
 
 #[test]
@@ -199,7 +241,8 @@ fn test_t_desk_045_a_device_that_is_not_paired_gets_nothing() {
 #[test]
 fn test_t_desk_046_a_removed_device_gets_no_more_and_no_lock_is_lifted() {
     let (mut laptop, mut phone) = paired();
-    laptop.lock();
+    laptop.save_apps("fun", &[computer("game"), mobile("play")]);
+    laptop.lock_group("fun");
     call(&mut phone, &mut laptop);
     assert!(phone.locked());
 
@@ -218,6 +261,129 @@ fn test_t_desk_046_a_removed_device_gets_no_more_and_no_lock_is_lifted() {
     assert!(phone.devices().is_empty());
     call(&mut phone, &mut laptop);
     assert!(laptop.devices().is_empty() && phone.service.calls().is_empty());
+}
+
+#[test]
+fn test_t_desk_052_only_one_phone_and_one_computer_are_paired() {
+    let (mut laptop, mut phone) = paired();
+    let refused = laptop.service.handle(Request::Pair).unwrap_err();
+    assert_eq!(refused, "Remove Phone first: one phone is paired at a time");
+
+    let mut tablet = Device::new("laptop-two");
+    let code = tablet.code();
+    let refused = phone.service.handle(Request::Join(code)).unwrap_err();
+    assert_eq!(
+        refused,
+        "Remove Laptop first: one computer is paired at a time"
+    );
+    assert_eq!(phone.devices(), ["Laptop"]);
+}
+
+#[test]
+fn test_t_desk_053_pairing_again_works_when_the_other_was_never_told() {
+    let (mut laptop, mut phone) = paired();
+    // Removed on the phone while the computer is away, then on the computer.
+    phone.ok(Request::Unpair("laptop-key".into()));
+    laptop.ok(Request::Unpair("phone-key".into()));
+    let code = laptop.code();
+    phone.ok(Request::Join(code));
+    call(&mut phone, &mut laptop);
+    call(&mut phone, &mut laptop);
+    assert_eq!(laptop.devices(), ["Phone"]);
+    assert_eq!(phone.devices(), ["Laptop"]);
+    assert!(phone.state().problems.is_empty());
+}
+
+#[test]
+fn test_t_desk_054_unpairing_removes_the_others_apps_whichever_side_removes() {
+    for from_phone in [false, true] {
+        let (mut laptop, mut phone) = paired();
+        laptop.save_apps("mine", &[computer("game")]);
+        phone.save_apps("theirs", &[mobile("play")]);
+        phone.save_apps("both", &[computer("game"), mobile("play")]);
+        call(&mut phone, &mut laptop);
+        call(&mut phone, &mut laptop);
+        assert_eq!(laptop.group_ids(), ["both", "mine", "theirs"]);
+        assert_eq!(laptop.state().unpairing, ["theirs"]);
+
+        if from_phone {
+            phone.ok(Request::Unpair("laptop-key".into()));
+        } else {
+            laptop.ok(Request::Unpair("phone-key".into()));
+        }
+        call(&mut phone, &mut laptop);
+        assert_eq!(laptop.group_ids(), ["both", "mine"]);
+        assert_eq!(phone.group_ids(), ["both", "theirs"]);
+        assert_eq!(laptop.apps_of("both"), [computer("game")]);
+        assert_eq!(phone.apps_of("both"), [mobile("play")]);
+
+        // Paired again, nothing is lost.
+        let code = laptop.code();
+        phone.ok(Request::Join(code));
+        call(&mut phone, &mut laptop);
+        call(&mut phone, &mut laptop);
+        for device in [&mut laptop, &mut phone] {
+            assert_eq!(device.group_ids(), ["both", "mine", "theirs"]);
+            assert_eq!(device.apps_of("both").len(), 2);
+        }
+    }
+}
+
+#[test]
+fn test_t_desk_055_a_paired_device_is_described_and_can_be_renamed() {
+    let (mut laptop, mut phone) = paired();
+    let seen = laptop.state().devices.remove(0);
+    assert_eq!(
+        (
+            seen.brand.as_str(),
+            seen.model.as_str(),
+            seen.version.as_str()
+        ),
+        ("Maker", "Model", env!("CARGO_PKG_VERSION"))
+    );
+    laptop.ok(Request::Rename {
+        id: "phone-key".into(),
+        name: "Pocket".into(),
+    });
+    call(&mut phone, &mut laptop);
+    assert_eq!(laptop.devices(), ["Pocket"]);
+    assert_eq!(phone.devices(), ["Laptop"], "only what this one shows");
+    laptop.reopen();
+    assert_eq!(laptop.devices(), ["Pocket"]);
+    laptop.ok(Request::Rename {
+        id: "phone-key".into(),
+        name: " ".into(),
+    });
+    assert_eq!(laptop.devices(), ["Phone"]);
+}
+
+#[test]
+fn test_t_desk_056_app_icons_are_sent_once_and_removed_with_the_device() {
+    let png = [b"\x89PNG\r\n\x1a\n".as_slice(), b"picture"].concat();
+    let (mut laptop, mut phone) = paired_with_icon(&png);
+    for _ in 0..3 {
+        call(&mut phone, &mut laptop);
+    }
+    let kept = laptop.state().others[0].icon.clone().unwrap();
+    assert_eq!(fs::read(&kept).unwrap(), png);
+    let asked = phone.service.message("laptop-key");
+    assert!(!asked.carries_icons());
+    assert!(!laptop.service.answer("phone-key", asked).carries_icons());
+
+    laptop.ok(Request::Unpair("phone-key".into()));
+    assert!(!kept.exists());
+}
+
+#[test]
+fn test_t_desk_057_a_file_that_is_too_big_or_no_picture_is_not_taken() {
+    let big = [b"\x89PNG\r\n\x1a\n".as_slice(), &vec![0; 300_000]].concat();
+    for file in [big.as_slice(), b"not a picture"] {
+        let (mut laptop, mut phone) = paired_with_icon(file);
+        for _ in 0..3 {
+            call(&mut phone, &mut laptop);
+        }
+        assert_eq!(laptop.state().others[0].icon, None);
+    }
 }
 
 #[test]

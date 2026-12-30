@@ -8,7 +8,8 @@ use afe_lock_core::*;
 use serde::{Deserialize, Serialize};
 
 use crate::desk::{Blocked, Desk, DeskError, Report, System};
-use crate::peers::{Device, Pairing, PeerApp, Shelf};
+use crate::icons;
+use crate::peers::{Device, Pairing, Shelf};
 use crate::store::{Store, Trouble};
 
 /// What the service answers once a profile is saved.
@@ -27,9 +28,21 @@ pub enum Request {
         target: Target,
         emergency: bool,
     },
+    /// Ends a wait: a profile becomes unlockable, a Focus stops.
     Confirm {
         target: Target,
-        until: Until,
+    },
+    /// Opens an unlockable profile.
+    Open {
+        profile: Id,
+        choice: Choice,
+    },
+    /// Locks an unlockable or opened profile again.
+    Relock(Id),
+    /// What a paired device is called here.
+    Rename {
+        id: String,
+        name: String,
     },
     SaveGroup(Group),
     DeleteGroup(Id),
@@ -111,6 +124,7 @@ pub struct OtherApp {
     pub device: String,
     pub id: String,
     pub name: String,
+    pub icon: Option<PathBuf>,
 }
 
 /// Everything a window draws. Times are UTC seconds.
@@ -136,6 +150,8 @@ pub struct State {
     /// The paired devices, and the apps each has.
     pub devices: Vec<Device>,
     pub others: Vec<OtherApp>,
+    /// What removing the paired device would take away.
+    pub unpairing: Vec<String>,
     /// The code on show for a phone to scan.
     pub code: Option<String>,
 }
@@ -221,13 +237,20 @@ impl<S: System> Service<S> {
         self.desk.system().name()
     }
 
-    /// The apps a paired device can put in its groups.
-    pub(crate) fn shared_apps(&self) -> Vec<PeerApp> {
-        let apps = self.desk.listed().map(|(entry, _)| PeerApp {
-            id: entry.id,
-            name: entry.name,
-        });
-        apps.collect()
+    /// The maker and model of this device.
+    pub(crate) fn system_about(&self) -> (String, String) {
+        self.desk.system().about()
+    }
+
+    pub(crate) fn folder(&self) -> &Path {
+        self.store.folder()
+    }
+
+    /// The apps a paired device can put in its groups: id, name and icon file.
+    pub(crate) fn listed_apps(&self) -> Vec<(String, String, Option<PathBuf>)> {
+        let apps = self.desk.listed();
+        apps.map(|(entry, _)| (entry.id, entry.name, entry.icon))
+            .collect()
     }
 
     pub(crate) fn keep_shelf(&mut self) {
@@ -293,20 +316,33 @@ impl<S: System> Service<S> {
                 asked.map_err(core)?;
                 None
             }
-            Request::Confirm { target, until } => {
+            Request::Confirm { target } => {
                 match self.read_for(&target) {
                     Some((method, code, _)) => {
-                        let done = self.desk.core_mut().present(&target, method, &code, until);
+                        let done = self.desk.core_mut().present(&target, method, &code);
                         done.map_err(core)?;
                         self.read = None;
                     }
-                    None => self.desk.core_mut().confirm(&target, until).map_err(core)?,
+                    None => self.desk.core_mut().confirm(&target).map_err(core)?,
                 }
-                match (target, until) {
-                    (Target::Session(_), _) => said("Stopped"),
-                    (_, Until::NextPeriod) => said("Unlocked until the next lock"),
-                    (_, Until::Minutes) => said("Unlocked for a while"),
+                match target {
+                    Target::Session(_) => said("Stopped"),
+                    Target::Profile(_) => None,
                 }
+            }
+            Request::Open { profile, choice } => {
+                let opened = self.desk.core_mut().open(&profile, choice);
+                opened.map_err(core)?;
+                None
+            }
+            Request::Relock(profile) => {
+                self.desk.core_mut().relock(&profile).map_err(core)?;
+                said("Locked again")
+            }
+            Request::Rename { id, name } => {
+                self.rename(&id, &name);
+                // Saved there, with the pairing data.
+                return Ok(Response::Done(None));
             }
             Request::SaveGroup(group) => {
                 if group.name.is_empty() {
@@ -413,6 +449,24 @@ impl<S: System> Service<S> {
         }))
     }
 
+    fn others(&self) -> Vec<OtherApp> {
+        let folder = self.peer_icons();
+        let names = self.devices();
+        self.peers()
+            .zip(names)
+            .flat_map(|(peer, device)| {
+                let folder = &folder;
+                peer.apps.iter().map(move |app| OtherApp {
+                    platform: device.platform,
+                    device: device.name.clone(),
+                    id: app.id.clone(),
+                    name: app.name.clone(),
+                    icon: app.icon.as_ref().and_then(|d| icons::kept(folder, d)),
+                })
+            })
+            .collect()
+    }
+
     /// The object read for this target, and how long it can still be confirmed.
     fn read_for(&self, target: &Target) -> Option<(Method, String, u64)> {
         let read = self.read.as_ref().filter(|r| &r.target == target)?;
@@ -479,17 +533,8 @@ impl<S: System> Service<S> {
                 .chain(self.pairing.trouble.clone())
                 .collect(),
             devices: self.devices(),
-            others: self
-                .peers()
-                .flat_map(|peer| {
-                    peer.apps.iter().map(|app| OtherApp {
-                        platform: peer.device.platform,
-                        device: peer.device.name.clone(),
-                        id: app.id.clone(),
-                        name: app.name.clone(),
-                    })
-                })
-                .collect(),
+            others: self.others(),
+            unpairing: self.unpairing(),
             code: self.code(),
         }
     }

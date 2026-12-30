@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::core::{Core, Moment, Timed};
 use crate::model::*;
-use crate::unlock::{CONFIRM_SECONDS, EMERGENCY_EVERY_SECONDS};
+use crate::unlock::EMERGENCY_EVERY_SECONDS;
 
 /// A profile as it stands now. Times are UTC seconds.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -18,6 +18,9 @@ pub struct Status {
     pub used_up_only: bool,
     /// When the emergency unlock can be used again; `None` when it can now.
     pub emergency_back: Option<i64>,
+    /// Its way out was taken: apps stay blocked until [`Core::open`] is called.
+    /// False while it is open or off.
+    pub unlockable: bool,
     /// It is unlocked for now.
     pub open: Option<Opened>,
     /// When its next interval starts.
@@ -28,7 +31,10 @@ pub struct Status {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Opened {
     Until(i64),
+    /// Only after an emergency unlock.
     UntilNextLock,
+    /// Turned off until it is locked again.
+    Off,
 }
 
 /// Where the wait asked for to unlock a profile or stop a session is.
@@ -123,7 +129,8 @@ impl Core {
         let used_up_only = !holds.is_empty() && holds.iter().all(|h| h.timed.is_some());
         let locked_until = holds.iter().map(|h| h.until).max();
         let open = match self.live.pause.get(&profile.id) {
-            Some(pause) if locked_until.is_some() && now.run < pause.end => Some(Opened::Until(
+            _ if self.live.off.contains_key(&profile.id) => Some(Opened::Off),
+            Some(pause) if now.run < pause.end => Some(Opened::Until(
                 now.utc.saturating_add_unsigned(pause.end - now.run),
             )),
             _ if locked_until.is_none() && self.opened_until_next(profile, now) => {
@@ -145,6 +152,7 @@ impl Core {
                 .filter(|&back| back > now.utc),
             locked_until,
             used_up_only,
+            unlockable: self.is_unlockable(&profile.id),
             open,
             next_start: self.next_start(profile, now),
         })
@@ -197,13 +205,13 @@ impl Core {
                 emergency: pending.emergency,
             });
         }
-        let confirm = match target {
-            Target::Profile(id) => self.data.profiles.get(id)?.value.unlock.gate.confirm,
-            Target::Session(id) => self.live.running.get(id)?.session.stop.as_ref()?.confirm,
+        let gate = match target {
+            Target::Profile(id) => &self.data.profiles.get(id)?.value.unlock.gate,
+            Target::Session(id) => self.live.running.get(id)?.session.stop.as_ref()?,
         };
-        match confirm {
+        match gate.confirm {
             Confirm::UntilLockEnds => Some(Wait::Ready { left: None }),
-            Confirm::WithinFiveMinutes => (pending.ready + CONFIRM_SECONDS)
+            Confirm::Within => (pending.ready + u64::from(gate.confirm_minutes) * 60)
                 .checked_sub(run)
                 .map(|left| Wait::Ready { left: Some(left) }),
         }

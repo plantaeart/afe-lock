@@ -176,7 +176,7 @@ fn t_and_030_a_countdown_grows_rather_than_cut_the_name() {
 /// Stands for the computer: the same service, reached over the network.
 fn computer(folder: &Path) -> Arc<Mutex<Service<Phone>>> {
     let mut system = Phone::new(Vec::new(), [].into());
-    system.model = "Test computer".into();
+    system.name = "Test computer".into();
     let mut service = Service::open(folder, system, VIRTUAL.now());
     let seen = Seen {
         front: None,
@@ -257,11 +257,20 @@ fn t_and_031_a_lock_made_on_a_paired_computer_holds_on_the_phone() {
         VIRTUAL.open(LOCKED);
         VIRTUAL.reaches(3, || VIRTUAL.front().contains(APP))
     });
-    let others = state().others;
-    assert!(
-        others.iter().any(|app| app.id == LOCKED),
-        "its apps are listed"
-    );
+    VIRTUAL.within(40, "no icon of the locked app", || {
+        let others = state().others;
+        others
+            .iter()
+            .any(|app| app.id == LOCKED && app.icon.is_some())
+    });
+    let phone = state().devices.remove(0);
+    assert_eq!(phone.version, env!("CARGO_PKG_VERSION"));
+    assert!(!phone.model.is_empty() && !phone.brand.is_empty());
+    let installed = VIRTUAL.shell(&format!("dumpsys package {APP}"));
+    assert!(installed.contains(concat!("versionName=", env!("CARGO_PKG_VERSION"))));
+    // Removed on the computer, nothing of the phone is listed.
+    ask(&computer, Request::Unpair(phone.id));
+    assert!(state().devices.is_empty() && state().others.is_empty());
     let _ = fs::remove_dir_all(&folder);
 }
 

@@ -3,8 +3,10 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use afe_lock_core::{App, EVERY_DAY, Group, Id, Method, Platform, Profile, Session, Target, Until};
-use chrono::{Datelike as _, Local};
+use afe_lock_core::{
+    App, Choice, EVERY_DAY, Group, Id, Method, Platform, Profile, Session, Target,
+};
+use chrono::{Datelike as _, Local, NaiveTime};
 
 use crate::complex::{AppFace, AppView};
 use crate::design::Look;
@@ -40,6 +42,31 @@ impl AppItem {
 pub struct Paired {
     pub id: String,
     pub name: String,
+    pub platform: Platform,
+    pub brand: String,
+    pub model: String,
+    /// The version of afe-lock it runs.
+    pub version: String,
+}
+
+/// An hour of the day, as the user chose to read it.
+pub fn hour_words(time: NaiveTime, twelve: bool) -> String {
+    let format = if twelve { "%-I:%M %p" } else { "%H:%M" };
+    time.format(format).to_string()
+}
+
+/// A typed hour, on either clock: `21:00`, `9:00 pm`, `9pm`.
+pub fn parse_hour(text: &str) -> Option<NaiveTime> {
+    let text = text.trim().to_ascii_uppercase().replace(' ', "");
+    let Some(before) = text.strip_suffix("AM").or_else(|| text.strip_suffix("PM")) else {
+        return NaiveTime::parse_from_str(&text, "%H:%M").ok();
+    };
+    let full = if before.contains(':') {
+        text
+    } else {
+        format!("{before}:00{}", &text[before.len()..])
+    };
+    NaiveTime::parse_from_str(&full, "%I:%M%p").ok()
 }
 
 /// How a running lock can be left.
@@ -64,7 +91,9 @@ pub enum Way {
         emergency: bool,
     },
     /// The wait is over; confirm within `left` seconds, or until the lock ends.
-    Ready { left: Option<u64>, minutes: u32 },
+    Ready { left: Option<u64> },
+    /// Confirmed: still locked, until the user picks how long to open it.
+    Unlockable,
 }
 
 /// A profile that is locked now.
@@ -84,15 +113,25 @@ pub struct Lock {
     pub paused: bool,
 }
 
-/// A profile that is unlocked for now.
+/// How a profile that does not hold its apps now was left.
+#[derive(Clone, Debug)]
+pub enum Opening {
+    /// Open until this hour, with the seconds left and what part of it that is, 1 to 0.
+    Until { hour: String, left: u64, part: f32 },
+    /// Open until the next lock: an emergency unlock.
+    NextLock,
+    /// Turned off until it is locked again.
+    Off,
+    /// Confirmed, and nothing is locked now: the next lock will let the user choose.
+    Unlockable,
+}
+
+/// A profile that was unlocked and is not holding its apps.
 #[derive(Clone, Debug)]
 pub struct Unlocked {
     pub profile: Id,
     pub name: String,
-    /// The hour it locks again; `None` at the next lock.
-    pub until: Option<String>,
-    /// Until that hour: the seconds left, and what they are of the whole wait, from 1 to 0.
-    pub left: Option<(u64, f32)>,
+    pub state: Opening,
 }
 
 /// Why something is refused, as a sentence on screen.
@@ -180,6 +219,10 @@ pub struct Model {
     pub devices: Vec<Paired>,
     /// The pairing code on show, as its QR holds it.
     pub code: Option<String>,
+    /// What removing the paired device would take away from here.
+    pub unpairing: Vec<String>,
+    /// Hours are read on a 12 hour clock.
+    pub twelve: bool,
     pub groups: Vec<Group>,
     pub profiles: Vec<Profile>,
     pub locks: Vec<Lock>,
@@ -210,9 +253,24 @@ pub enum Action {
         target: Target,
         emergency: bool,
     },
+    /// Ends a wait: a profile becomes unlockable, a Focus stops.
     Confirm {
         target: Target,
-        until: Until,
+    },
+    /// Opens an unlockable profile.
+    Open {
+        profile: Id,
+        choice: Choice,
+    },
+    Relock(Id),
+    /// What a paired device is called here; empty for its own name.
+    Rename {
+        id: String,
+        name: String,
+    },
+    /// Reads hours on a 12 or 24 hour clock.
+    SetHours {
+        twelve: bool,
     },
     SaveGroup(Group),
     DeleteGroup(Id),

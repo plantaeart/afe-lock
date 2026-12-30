@@ -3,22 +3,24 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use afe_lock_core::{
-    App, Confirm, EVERY_DAY, ICONS, Id, Method, OnOpen, Profile, Rule, Weekly, next_name,
+    App, Confirm, EVERY_DAY, ICONS, Id, Method, OnOpen, Platform, Profile, Rule, Weekly, next_name,
     parse_daily_minutes, rule_stricter,
 };
 use chrono::{NaiveTime, Timelike as _, Weekday};
 use gpui_kit::assets::IconName;
 use gpui_kit::{
-    AnyElement, App as Ui, Context, Entity, InteractiveElement as _, IntoElement,
+    AnyElement, App as Ui, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
     ParentElement as _, Styled as _, Window, div,
 };
 
 use super::editor::Stepper;
 use super::model::said;
-use super::{Action, AppItem, Backend, INTERVALS, Page, Question, Screens, Then};
+use super::{
+    Action, AppItem, Backend, INTERVALS, Page, Question, Screens, Then, hour_words, parse_hour,
+};
 use crate::base::{
-    BaseButton, BaseInput, BaseSegmented, BaseSwitch, BaseTile, TextState, app_icon, appear,
-    focus_all, hex, icon, icon_tile, note, subheading, text_state, tokens,
+    BaseButton, BaseDialog, BaseInput, BaseSegmented, BaseSwitch, BaseTile, BaseWheel, TextState,
+    app_icon, appear, focus_all, hex, icon, icon_tile, note, subheading, text_state, tokens,
 };
 use crate::complex::{
     ComplexEmptyState, ComplexIconPicker, ComplexIntervalEditor, ComplexProfileCard,
@@ -54,7 +56,6 @@ const TYPES: [(&str, &str, IconName); 2] = [
 ];
 const INTERVAL_IDS: [&str; INTERVALS] = ["when-0", "when-1", "when-2", "when-3"];
 const WAITS: [u32; 5] = [1, 5, 15, 30, 60];
-const UNLOCKS: [u32; 4] = [5, 15, 30, 60];
 const WARNINGS: [(&str, u32); 5] = [("None", 0), ("1m", 1), ("2m", 2), ("5m", 5), ("10m", 10)];
 const DAILY: [(&str, Option<u32>); 5] = [
     ("∞", None),
@@ -85,6 +86,19 @@ pub(super) struct ProfileForm {
     advanced: BTreeSet<Id>,
     /// Daily times of one's own, as typed: of a group, or of one of its apps.
     typed: BTreeMap<Timing, Entity<TextState>>,
+    /// The time to confirm within, when it is one of the user's own.
+    confirm: Option<Entity<TextState>>,
+}
+
+/// The hour being rolled on a phone.
+pub(super) struct HourPick {
+    /// Which hours, and whether their start (0) or their end (1).
+    interval: usize,
+    part: usize,
+    hours: Entity<BaseWheel>,
+    minutes: Entity<BaseWheel>,
+    /// AM or PM, on a 12 hour clock.
+    half: Option<Entity<BaseWheel>>,
 }
 
 /// What a daily time is for: a group, or with an app, that app of it.
@@ -100,10 +114,6 @@ fn set_time(rule: &mut Rule, app: &Option<App>, minutes: Option<u32>) {
             rule.app_minutes.remove(app);
         }
     }
-}
-
-fn time(text: &str) -> Option<NaiveTime> {
-    NaiveTime::parse_from_str(text, "%H:%M").ok()
 }
 
 fn days_of(weekly: &Weekly) -> [bool; 7] {
@@ -129,7 +139,7 @@ fn counted(profile: &Profile) -> [bool; 7] {
     EVERY_DAY.map(|day| profile.daily_days.contains(&day))
 }
 
-fn when(profile: &Profile) -> String {
+fn when(profile: &Profile, twelve: bool) -> String {
     if profile.is_daily() {
         return format!("{}, by time used", day_words(counted(profile)));
     }
@@ -143,8 +153,8 @@ fn when(profile: &Profile) -> String {
             format!(
                 "{} {} to {}",
                 day_words(days_of(weekly)),
-                weekly.from.format("%H:%M"),
-                weekly.to.format("%H:%M")
+                hour_words(weekly.from, twelve),
+                hour_words(weekly.to, twelve)
             )
         })
         .collect::<Vec<_>>()
@@ -184,12 +194,14 @@ fn way_out(profile: &Profile) -> String {
     let mut ways = Vec::new();
     if unlock.gate.methods.contains(&Method::Wait) {
         let confirm = match unlock.gate.confirm {
-            Confirm::WithinFiveMinutes => "confirm within 5 minutes",
-            Confirm::UntilLockEnds => "confirm any time",
+            Confirm::Within => {
+                format!("confirm within {}", time_words(unlock.gate.confirm_minutes))
+            }
+            Confirm::UntilLockEnds => "confirm any time".to_owned(),
         };
         ways.push(format!(
-            "wait {} min then {confirm}, for {} min",
-            unlock.gate.wait_minutes, unlock.minutes
+            "wait {} min then {confirm}",
+            unlock.gate.wait_minutes
         ));
     }
     // Set up with a paired phone: they can be here without being offered on a computer.
@@ -266,7 +278,7 @@ impl<B: Backend> Screens<B> {
         profile.icon = "briefcase".into();
         profile.unlock.gate.methods.insert(Method::Wait);
         profile.unlock.gate.wait_minutes = 5;
-        profile.unlock.minutes = 15;
+        profile.unlock.gate.confirm_minutes = 5;
         self.edit_profile(profile, true, 0, window, cx);
     }
 
@@ -296,9 +308,12 @@ impl<B: Backend> Screens<B> {
         let message = profile.message.clone().unwrap_or_default();
         Self::set(&self.fields.message, &message, window, cx);
         for (weekly, (from, to)) in profile.weekly.iter().zip(&self.fields.times) {
-            Self::set(from, &weekly.from.format("%H:%M").to_string(), window, cx);
-            Self::set(to, &weekly.to.format("%H:%M").to_string(), window, cx);
+            let twelve = self.model.twelve;
+            Self::set(from, &hour_words(weekly.from, twelve), window, cx);
+            Self::set(to, &hour_words(weekly.to, twelve), window, cx);
         }
+        let own = profile.unlock.gate.confirm_minutes;
+        let confirm = (own != 5).then(|| Self::time_field(Some(own), window, cx));
         self.error = None;
         let mut advanced = BTreeSet::new();
         let mut typed = BTreeMap::new();
@@ -331,6 +346,7 @@ impl<B: Backend> Screens<B> {
             at: Stepper::new(new, step, STEPS.len()),
             advanced,
             typed,
+            confirm,
         });
         cx.notify();
     }
@@ -347,6 +363,10 @@ impl<B: Backend> Screens<B> {
         }
         let message = Self::typed(&self.fields.message, cx);
         profile.message = (!message.is_empty()).then_some(message);
+        if let Some(field) = &form.confirm {
+            profile.unlock.gate.confirm_minutes =
+                parse_daily_minutes(&Self::typed(field, cx)).map_err(said)?;
+        }
         profile.weekly = Vec::new();
         profile.daily_days = Vec::new();
         if form.daily {
@@ -380,9 +400,14 @@ impl<B: Backend> Screens<B> {
                 .zip(on)
                 .filter_map(|(&day, &on)| on.then_some(day))
                 .collect();
-            let (Some(from), Some(to)) = (time(&Self::typed(from, cx)), time(&Self::typed(to, cx)))
-            else {
-                return Err("Write times like 09:00".into());
+            let hour = |field| parse_hour(&Self::typed(field, cx));
+            let (Some(from), Some(to)) = (hour(from), hour(to)) else {
+                let like = if self.model.twelve {
+                    "Write times like 9:00 AM"
+                } else {
+                    "Write times like 09:00"
+                };
+                return Err(like.into());
             };
             if days.is_empty() {
                 return Err("Choose at least one day".into());
@@ -510,8 +535,10 @@ impl<B: Backend> Screens<B> {
                         let (name, icon, days, from, to) = STARTS[index];
                         Self::set(&this.fields.name, name, window, cx);
                         if let Some((f, t)) = this.fields.times.first() {
-                            Self::set(f, from, window, cx);
-                            Self::set(t, to, window, cx);
+                            let twelve = this.model.twelve;
+                            let shown = |text| parse_hour(text).map(|at| hour_words(at, twelve));
+                            Self::set(f, &shown(from).unwrap_or_default(), window, cx);
+                            Self::set(t, &shown(to).unwrap_or_default(), window, cx);
                         }
                         if let Some(form) = &mut this.profile {
                             form.profile.icon = icon.into();
@@ -557,9 +584,86 @@ impl<B: Backend> Screens<B> {
         self.model.locks.iter().any(|l| l.profile == profile)
     }
 
+    /// Opens the wheels on the hour that was tapped.
+    pub(super) fn pick_hour(&mut self, interval: usize, part: usize, cx: &mut Context<Self>) {
+        let Some(field) = self.hour_field(interval, part) else {
+            return;
+        };
+        let now = parse_hour(&Self::typed(&field, cx)).unwrap_or_default();
+        let twelve = self.model.twelve;
+        let words = |range: std::ops::Range<u32>| range.map(|n| format!("{n:02}").into());
+        let (hours, at): (Vec<_>, _) = if twelve {
+            let hours = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(|n| n.to_string().into());
+            (hours.to_vec(), now.hour() % 12)
+        } else {
+            (words(0..24).collect(), now.hour())
+        };
+        let minutes: Vec<_> = words(0..60).collect();
+        let hours = cx.new(|_| BaseWheel::new("wheel-hours", hours, at as usize));
+        let minutes = cx.new(|_| BaseWheel::new("wheel-minutes", minutes, now.minute() as usize));
+        let half = twelve.then(|| {
+            let half = vec!["AM".into(), "PM".into()];
+            cx.new(|_| BaseWheel::new("wheel-half", half, usize::from(now.hour() >= 12)))
+        });
+        self.wheel = Some(HourPick {
+            interval,
+            part,
+            hours,
+            minutes,
+            half,
+        });
+        cx.notify();
+    }
+
+    fn hour_field(&self, interval: usize, part: usize) -> Option<Entity<TextState>> {
+        let (from, to) = self.fields.times.get(interval)?;
+        Some(if part == 0 { from } else { to }.clone())
+    }
+
+    /// Writes the hour the wheels stopped on.
+    fn set_hour(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(pick) = self.wheel.take() else {
+            return;
+        };
+        let turned = |wheel: &Entity<BaseWheel>| wheel.read(cx).chosen() as u32;
+        let hours = turned(&pick.hours);
+        let hours = pick
+            .half
+            .as_ref()
+            .map_or(hours, |half| hours + 12 * turned(half));
+        let at = NaiveTime::from_hms_opt(hours, turned(&pick.minutes), 0).unwrap_or_default();
+        if let Some(field) = self.hour_field(pick.interval, pick.part) {
+            Self::set(&field, &hour_words(at, self.model.twelve), window, cx);
+        }
+        self.error = None;
+        cx.notify();
+    }
+
+    pub(super) fn wheel_dialog(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let pick = self.wheel.as_ref()?;
+        let title = if pick.part == 0 { "From" } else { "To" };
+        let wheels = div()
+            .flex()
+            .justify_center()
+            .items_center()
+            .gap_2()
+            .child(pick.hours.clone())
+            .child(":")
+            .child(pick.minutes.clone())
+            .children(pick.half.clone());
+        let dialog = BaseDialog::new("hour-pick", title, "Roll to the hour.", "Set")
+            .child(wheels)
+            .on_cancel(cx.listener(|this, _, _, cx| {
+                this.wheel = None;
+                cx.notify();
+            }))
+            .on_confirm(cx.listener(|this, _, window, cx| this.set_hour(window, cx)));
+        Some(Self::overlay("hour-dialog", dialog, cx))
+    }
+
     fn new_group_button(&self, cx: &mut Context<Self>) -> BaseButton {
         BaseButton::new("guide-group", "New group")
-            .quiet()
+            .secondary()
             .icon(IconName::Plus)
             .on_click(cx.listener(|this, _, window, cx| this.group_from_profile(window, cx)))
     }
@@ -593,7 +697,7 @@ impl<B: Backend> Screens<B> {
         let new = self.new_group_button(cx);
         vec![
             tiles.into_any_element(),
-            div().flex().child(new).into_any_element(),
+            div().flex().justify_center().child(new).into_any_element(),
         ]
     }
 
@@ -847,10 +951,19 @@ impl<B: Backend> Screens<B> {
             .enumerate()
         {
             let saved = form.before.weekly.get(index).filter(|_| locked);
-            let editor = ComplexIntervalEditor::new(id, *days, "", "")
+            let editor =
+                ComplexIntervalEditor::new(id, *days, Self::typed(from, cx), Self::typed(to, cx));
+            // A phone rolls the hour; a computer types it.
+            let editor = if self.model.phone {
+                editor.on_time(cx.listener(move |this, part: &usize, _, cx| {
+                    this.pick_hour(index, *part, cx);
+                }))
+            } else {
+                editor.fields(from, to)
+            };
+            let editor = editor
                 .kept(saved.map_or([false; 7], days_of))
                 .frozen_times(saved.is_some())
-                .fields(from, to)
                 .bare()
                 .on_day(cx.listener(move |this, day: &usize, _, cx| {
                     if let Some(on) = this
@@ -896,8 +1009,11 @@ impl<B: Backend> Screens<B> {
                 let index = form.days.len();
                 form.days.push(std::array::from_fn(|day| day < 5));
                 if let Some((from, to)) = this.fields.times.get(index) {
-                    Self::set(from, "09:00", window, cx);
-                    Self::set(to, "17:00", window, cx);
+                    let twelve = this.model.twelve;
+                    for (field, hour) in [(from, 9), (to, 17)] {
+                        let at = NaiveTime::from_hms_opt(hour, 0, 0).unwrap_or_default();
+                        Self::set(field, &hour_words(at, twelve), window, cx);
+                    }
                 }
                 cx.notify();
             }));
@@ -1015,7 +1131,18 @@ impl<B: Backend> Screens<B> {
                     }))
                     .into_any_element()
             };
+            let explain = |id: &'static str, text: &'static str, cx: &Ui| {
+                div()
+                    .debug_selector(move || id.into())
+                    .child(note(text, cx))
+                    .into_any_element()
+            };
             parts.push(subheading("Wait").into_any_element());
+            parts.push(explain(
+                "wait-note",
+                "How long you wait after asking, before you can confirm.",
+                cx,
+            ));
             parts.push(minutes(
                 "wait-minutes",
                 &WAITS,
@@ -1023,21 +1150,30 @@ impl<B: Backend> Screens<B> {
                 |p, v| p.unlock.gate.wait_minutes = v,
                 cx,
             ));
-            parts.push(subheading("Then stay unlocked for").into_any_element());
-            parts.push(minutes(
-                "unlock-minutes",
-                &UNLOCKS,
-                unlock.minutes,
-                |p, v| p.unlock.minutes = v,
-                cx,
-            ));
-            let confirm = BaseSegmented::new("confirm", ["5 minutes", "Until the lock ends"])
-                .chosen(usize::from(unlock.gate.confirm == Confirm::UntilLockEnds))
+            let chosen = match unlock.gate.confirm {
+                Confirm::UntilLockEnds => 1,
+                Confirm::Within if form.confirm.is_some() => 2,
+                Confirm::Within => 0,
+            };
+            let labels = ["5 minutes", "Until the lock ends", "Custom"];
+            let confirm = BaseSegmented::new("confirm", labels)
+                .chosen(chosen)
                 .disabled(locked)
-                .on_pick(cx.listener(|this, index: &usize, _, cx| {
+                .on_pick(cx.listener(|this, index: &usize, window, cx| {
+                    let custom = (*index == 2).then(|| {
+                        let now = this.profile.as_ref();
+                        let minutes = now.map_or(5, |f| f.profile.unlock.gate.confirm_minutes);
+                        let field = Self::time_field(Some(minutes), window, cx);
+                        focus_all(&field, window, cx);
+                        field
+                    });
                     if let Some(form) = &mut this.profile {
-                        form.profile.unlock.gate.confirm = if *index == 0 {
-                            Confirm::WithinFiveMinutes
+                        form.confirm = custom;
+                        if *index == 0 {
+                            form.profile.unlock.gate.confirm_minutes = 5;
+                        }
+                        form.profile.unlock.gate.confirm = if *index != 1 {
+                            Confirm::Within
                         } else {
                             Confirm::UntilLockEnds
                         };
@@ -1046,7 +1182,17 @@ impl<B: Backend> Screens<B> {
                     cx.notify();
                 }));
             parts.push(subheading("After the wait, you can confirm for").into_any_element());
+            parts.push(explain(
+                "confirm-note",
+                "How long the Confirm button stays. Miss it and you wait again. Confirmed, the \
+                 profile is Unlockable: still locked until you pick 5, 15 or 30 minutes, or \
+                 unlock for good.",
+                cx,
+            ));
             parts.push(confirm.into_any_element());
+            if let Some(field) = &form.confirm {
+                parts.push(BaseInput::new(field, "Time to confirm within").into_any_element());
+            }
         }
         if self.model.phone {
             type Object = (
@@ -1107,7 +1253,7 @@ impl<B: Backend> Screens<B> {
         let kind = vec![format!("{}: {}", kind.0, kind.1).into_any_element()];
 
         let mut groups = Vec::new();
-        let mut rules = vec![when(&profile).into_any_element()];
+        let mut rules = vec![when(&profile, self.model.twelve).into_any_element()];
         for group in &self.model.groups {
             let Some(rule) = profile.groups.get(&group.id) else {
                 continue;
@@ -1316,7 +1462,7 @@ impl<B: Backend> Screens<B> {
                     days,
                     hours,
                     glyph(&profile.icon).1,
-                    when(profile),
+                    when(profile, self.model.twelve),
                 ))
                 .groups(self.chips(profile.groups.keys()))
                 .apps(self.faces(profile.groups.keys()));
@@ -1352,12 +1498,18 @@ impl<B: Backend> Screens<B> {
             .profiles
             .iter()
             .enumerate()
+            .filter(|(_, profile)| {
+                let (desktop, phone) = self.devices(profile.groups.keys());
+                let kinds = [(desktop, Platform::Desktop), (phone, Platform::Phone)];
+                self.filtered(kinds.into_iter().filter(|k| k.0).map(|k| k.1))
+            })
             .map(|(index, profile)| self.profile_card(index, profile, cx))
             .collect();
         let body = div()
             .flex()
             .flex_col()
             .gap_6()
+            .children(self.filter_bar(cx))
             .children(self.error_line(cx))
             .child(self.grid("profiles", 2, cards));
         Page::new(header.action(new), body)

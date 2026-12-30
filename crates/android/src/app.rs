@@ -9,7 +9,7 @@ use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use afe_lock_app::backend::Remote;
-use afe_lock_app::view::free_words;
+use afe_lock_app::view::{free_words, twelve};
 use afe_lock_core::{Method, Target, Tick};
 use afe_lock_desktop::{Answer, Entry, Host, Link, Node, Reach, Request, Response, Service};
 use afe_lock_ui::base;
@@ -114,8 +114,10 @@ struct Installed {
 enum Call {
     /// At start, and when apps or default apps change.
     Apps {
-        /// The phone's model, by which paired devices know it.
+        /// What the phone is called, and its maker and model: paired devices show them.
         name: String,
+        brand: String,
+        model: String,
         dir: PathBuf,
         apps: Vec<Installed>,
         protected: Vec<String>,
@@ -161,6 +163,8 @@ fn answer(call: Call) -> Value {
     match call {
         Call::Apps {
             name,
+            brand,
+            model,
             dir,
             apps,
             protected,
@@ -184,7 +188,8 @@ fn answer(call: Call) -> Value {
                         log::error!("no data folder: {error}");
                     }
                     let mut phone = Phone::new(apps, protected);
-                    phone.model = name;
+                    phone.name = name;
+                    phone.about = (brand, model);
                     let mut opened = Service::open(&dir, phone, clock.tick());
                     if cfg!(debug_assertions) {
                         join_from_file(&dir, &mut opened);
@@ -204,7 +209,7 @@ fn answer(call: Call) -> Value {
             if let Some(blocked) = &orders.blocked {
                 locked(&SCREEN).blocked = Some(Notice {
                     name: blocked.name.clone(),
-                    free: free_words(blocked.free_at),
+                    free: free_words(blocked.free_at, twelve(service.settings())),
                     message: blocked.messages.first().cloned(),
                     unlockable: blocked.unlockable,
                 });

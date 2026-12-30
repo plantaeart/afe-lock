@@ -355,8 +355,15 @@ impl Sim {
     fn unlock(&mut self) -> Result<Response, String> {
         self.service.handle(Request::Confirm {
             target: Target::Profile("p".into()),
-            until: Until::NextPeriod,
         })
+    }
+
+    /// Opens the unlockable profile for a while.
+    fn open(&mut self) {
+        self.ok(Request::Open {
+            profile: "p".into(),
+            choice: Choice::Minutes(15),
+        });
     }
 
     fn is_locked(&mut self) -> bool {
@@ -409,6 +416,8 @@ fn t_and_015_only_the_registered_barcode_opens() {
     let ready = sim.state().profiles[0].wait;
     assert!(matches!(ready, Some(Wait::Ready { .. })), "{ready:?}");
     sim.unlock().unwrap();
+    assert!(sim.is_locked(), "unlockable is still locked");
+    sim.open();
     assert!(!sim.is_locked());
 }
 
@@ -423,6 +432,7 @@ fn t_and_016_the_registered_tag_opens_and_nfc_that_is_off_is_said() {
 
     sim.read(Method::Nfc, work(), code("04a1b2c3d4e5f6"));
     sim.unlock().unwrap();
+    sim.open();
     assert!(!sim.is_locked());
 }
 

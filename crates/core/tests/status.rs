@@ -18,7 +18,7 @@ fn morning() -> Sim {
     let mut profile = profile("work", &["games"]);
     profile.weekly = vec![weekly(&[chrono::Weekday::Mon], "09:00", "17:00")];
     profile.unlock.gate.wait_minutes = 5;
-    profile.unlock.minutes = 15;
+    profile.unlock.emergency = true;
     sim.core.save_profile(profile).unwrap();
     sim
 }
@@ -34,7 +34,7 @@ fn a_free_profile_says_when_it_locks_next() {
 }
 
 #[test]
-fn a_lock_goes_from_waiting_to_ready_to_open_for_a_while() {
+fn a_lock_goes_from_waiting_to_unlockable_to_open_for_a_while() {
     let mut sim = morning();
     sim.minutes(60);
     let end = sim.clock.utc + 8 * 3600;
@@ -55,8 +55,13 @@ fn a_lock_goes_from_waiting_to_ready_to_open_for_a_while() {
         sim.core.wait(&work()),
         Some(Wait::Ready { left: Some(240) })
     );
-    sim.core.confirm(&work(), Until::Minutes).unwrap();
+    sim.core.confirm(&work()).unwrap();
     let status = sim.core.status("work").unwrap();
+    assert!(status.unlockable);
+    assert_eq!(status.open, None);
+    sim.core.open("work", Choice::Minutes(15)).unwrap();
+    let status = sim.core.status("work").unwrap();
+    assert!(!status.unlockable);
     assert_eq!(status.open, Some(Opened::Until(sim.clock.utc + 15 * 60)));
     assert_eq!(status.locked_until, Some(end), "still a locked profile");
 }
@@ -65,9 +70,9 @@ fn a_lock_goes_from_waiting_to_ready_to_open_for_a_while() {
 fn a_lock_opened_until_the_next_one_says_so() {
     let mut sim = morning();
     sim.minutes(60);
-    sim.core.request(&work(), false).unwrap();
-    sim.minutes(5);
-    sim.core.confirm(&work(), Until::NextPeriod).unwrap();
+    sim.core.request(&work(), true).unwrap();
+    sim.minutes(60);
+    sim.core.confirm(&work()).unwrap();
     let status = sim.core.status("work").unwrap();
     assert_eq!(status.locked_until, None);
     assert_eq!(status.open, Some(Opened::UntilNextLock));

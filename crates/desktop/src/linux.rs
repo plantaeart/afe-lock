@@ -272,6 +272,16 @@ impl System for Linux {
         }
     }
 
+    fn about(&self) -> (String, String) {
+        let read = |name: &str| {
+            let text = fs::read_to_string(format!("/sys/class/dmi/id/{name}"));
+            // Some makers repeat the model after a `_`.
+            let text = text.unwrap_or_default();
+            text.split('_').next().unwrap_or_default().trim().to_owned()
+        };
+        (read("sys_vendor"), read("product_name"))
+    }
+
     fn processes(&mut self) -> Vec<Process> {
         fs::read_dir("/proc")
             .into_iter()

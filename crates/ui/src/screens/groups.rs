@@ -8,8 +8,8 @@ use gpui_kit::{
 };
 
 use super::editor::Stepper;
-use super::{Action, Backend, Page, Question, Screens, Section, Then};
-use crate::base::{BaseButton, BaseInput, focus_all, icon_tile, note, subheading};
+use super::{Action, Backend, Page, Question, Screens, Section, Then, kind_mark};
+use crate::base::{BaseButton, BaseInput, icon_tile, note, subheading};
 use crate::complex::{
     AppFace, AppView, ComplexAppPicker, ComplexEmptyState, ComplexGroupRow, ComplexIconPicker,
     PickApp,
@@ -40,8 +40,6 @@ impl<B: Backend> Screens<B> {
             ..Group::default()
         };
         self.edit_group(group, from_profile, true, 0, window, cx);
-        // Typing replaces the name given by default.
-        focus_all(&self.fields.name, window, cx);
     }
 
     pub(super) fn edit_group(
@@ -146,11 +144,13 @@ impl<B: Backend> Screens<B> {
                     .action(new);
             return Page::new(header, empty);
         }
+        let paired = !self.model.devices.is_empty();
         let rows: Vec<_> = self
             .model
             .groups
             .iter()
             .enumerate()
+            .filter(|(_, group)| self.filtered(group.apps.iter().map(|a| a.platform)))
             .map(|(index, group)| {
                 let edited = group.clone();
                 let edit = BaseButton::new(("edit-group", index), "Edit")
@@ -187,7 +187,9 @@ impl<B: Backend> Screens<B> {
                     format!("In {}", users.join(", "))
                 };
                 let opened = group.clone();
+                let (desktop, phone) = self.devices([&group.id]);
                 let row = ComplexGroupRow::new(group.name.clone(), group.icon.clone(), about)
+                    .devices(paired && desktop, paired && phone)
                     .apps(self.faces([&group.id]));
                 // On a phone, a tap on the card edits it.
                 let row = if self.model.phone {
@@ -207,6 +209,7 @@ impl<B: Backend> Screens<B> {
             .flex()
             .flex_col()
             .gap_6()
+            .children(self.filter_bar(cx))
             .children(self.error_line(cx))
             .child(self.grid("groups", 1, rows));
         Page::new(header.action(new), body)
@@ -254,6 +257,7 @@ impl<B: Backend> Screens<B> {
             .apps
             .iter()
             .filter(|a| a.label().to_lowercase().contains(&search))
+            .filter(|a| self.filtered([a.platform].into_iter()))
             .collect();
         apps.sort_by_cached_key(|a| (a.device.clone(), !a.open, a.name.to_lowercase()));
         let keys: Vec<App> = apps
@@ -264,7 +268,9 @@ impl<B: Backend> Screens<B> {
             })
             .collect();
         let held = self.model.held.contains(&group.id);
+        let paired = !self.model.devices.is_empty();
         let picks = apps.iter().map(|a| PickApp {
+            mark: paired.then(|| kind_mark(a.platform)),
             name: a.label().into(),
             icon: a.icon.clone(),
             open: a.open,
@@ -290,10 +296,10 @@ impl<B: Backend> Screens<B> {
                 }
                 cx.notify();
             }));
-        vec![
-            BaseInput::new(&self.fields.search, "Search apps").into_any_element(),
-            picker.into_any_element(),
-        ]
+        let mut parts = vec![BaseInput::new(&self.fields.search, "Search apps").into_any_element()];
+        parts.extend(self.filter_bar(cx));
+        parts.push(picker.into_any_element());
+        parts
     }
 
     /// The icon and name, then each part, with what changed.

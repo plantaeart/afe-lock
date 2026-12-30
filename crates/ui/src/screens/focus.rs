@@ -10,7 +10,7 @@ use gpui_kit::{
 
 use super::editor::Stepper;
 use super::{Action, Backend, Page, Question, Running, Screens, Then, Way};
-use crate::base::{BaseButton, BaseInput, BaseSegmented, focus_all, icon_tile, note, subheading};
+use crate::base::{BaseButton, BaseInput, BaseSegmented, icon_tile, note, subheading};
 use crate::complex::{ComplexEmptyState, ComplexFocusCard, ComplexFocusTimer, ComplexIconPicker};
 
 pub(super) const STEPS: [&str; 5] = ["Name and icon", "Groups", "Time", "Rules", "Review"];
@@ -110,8 +110,6 @@ impl<B: Backend> Screens<B> {
             on_open: OnOpen::Close,
         };
         self.edit_focus(session, true, 0, window, cx);
-        // Typing replaces the name given by default.
-        focus_all(&self.fields.name, window, cx);
     }
 
     pub(super) fn edit_focus(

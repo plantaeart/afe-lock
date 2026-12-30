@@ -73,7 +73,11 @@ impl<L: Link> Remote<L> {
         let request = match action {
             Action::LockNow { profile, minutes } => Request::LockNow { profile, minutes },
             Action::Ask { target, emergency } => Request::Ask { target, emergency },
-            Action::Confirm { target, until } => Request::Confirm { target, until },
+            Action::Confirm { target } => Request::Confirm { target },
+            Action::Open { profile, choice } => Request::Open { profile, choice },
+            Action::Relock(id) => Request::Relock(id),
+            Action::Rename { id, name } => Request::Rename { id, name },
+            Action::SetHours { twelve } => set("hours", if twelve { "12" } else { "24" }),
             Action::SaveGroup(group) => Request::SaveGroup(group),
             Action::DeleteGroup(id) => Request::DeleteGroup(id),
             Action::SaveProfile(profile) => Request::SaveProfile(profile),

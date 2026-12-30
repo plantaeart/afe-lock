@@ -55,6 +55,7 @@ const MODES: [Mode; 3] = [Mode::System, Mode::Light, Mode::Dark];
 
 fn pick_app(name: &'static str, on: bool) -> PickApp {
     PickApp {
+        mark: None,
         name: name.into(),
         icon: None,
         open: false,

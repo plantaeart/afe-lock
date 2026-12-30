@@ -682,6 +682,8 @@ pub struct ComplexGroupRow {
     actions: Vec<AnyElement>,
     menu: Option<AnyElement>,
     open: Open,
+    desktop: bool,
+    phone: bool,
 }
 
 impl ComplexGroupRow {
@@ -698,11 +700,20 @@ impl ComplexGroupRow {
             about: about.into(),
             actions: Vec::new(),
             menu: None,
+            desktop: false,
+            phone: false,
         }
     }
 
     pub fn apps(mut self, apps: Vec<AppFace>) -> Self {
         self.apps = apps;
+        self
+    }
+
+    /// Whether it holds computer apps, and phone apps.
+    pub fn devices(mut self, desktop: bool, phone: bool) -> Self {
+        self.desktop = desktop;
+        self.phone = phone;
         self
     }
 
@@ -725,7 +736,14 @@ impl RenderOnce for ComplexGroupRow {
             .flex_1()
             .flex_col()
             .min_w(px(120.))
-            .child(title(self.name))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(title(self.name.clone()))
+                    .child(devices(self.desktop, self.phone, &self.name, cx)),
+            )
             .child(note(self.about, cx).text_xs());
         // On a narrow window the apps and buttons go to a second line.
         let card = card(cx)

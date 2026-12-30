@@ -217,9 +217,9 @@ pub fn a_profile(id: &str, name: &str, group: &str) -> Profile {
             gate: Gate {
                 methods: [Method::Wait].into(),
                 wait_minutes: 5,
-                confirm: Confirm::WithinFiveMinutes,
+                confirm: Confirm::Within,
+                confirm_minutes: 5,
             },
-            minutes: 15,
             emergency: false,
         },
         ..Profile::default()

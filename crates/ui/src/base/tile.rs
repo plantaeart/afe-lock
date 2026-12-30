@@ -1,6 +1,7 @@
 use gpui_kit::{
-    AnyElement, App, ClickEvent, ElementId, InteractiveElement as _, IntoElement, ParentElement,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
+    AnyElement, App, ClickEvent, ElementId, Hsla, InteractiveElement as _, IntoElement,
+    ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
+    Window, div, px,
 };
 
 use super::button::Click;
@@ -23,6 +24,7 @@ pub struct BaseTile {
     disabled: bool,
     children: Vec<AnyElement>,
     on_click: Option<Click>,
+    tint: Option<Hsla>,
 }
 
 impl BaseTile {
@@ -38,6 +40,7 @@ impl BaseTile {
             disabled: false,
             children: Vec::new(),
             on_click: None,
+            tint: None,
         }
     }
 
@@ -60,6 +63,13 @@ impl BaseTile {
 
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// A colour of its own: an edge in it tells it from its neighbours, and chosen it is
+    /// filled with it.
+    pub fn tint(mut self, tint: Hsla) -> Self {
+        self.tint = Some(tint);
         self
     }
 
@@ -118,6 +128,22 @@ impl RenderOnce for BaseTile {
             },
             ring: hex(c.accent),
             glow: None,
+        };
+        let paints = match self.tint {
+            Some(tint) => {
+                let tinted = |paint: Paint| Paint {
+                    bg: if chosen { tint.opacity(0.22) } else { paint.bg },
+                    edge: tint.opacity(if chosen { 1. } else { 0.45 }),
+                    ..paint
+                };
+                Paints {
+                    rest: tinted(paints.rest),
+                    hover: tinted(paints.hover),
+                    pressed: tinted(paints.pressed),
+                    ..paints
+                }
+            }
+            None => paints,
         };
         let id = self.id.clone();
         let element = div()

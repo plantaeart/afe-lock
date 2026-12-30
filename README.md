@@ -9,7 +9,7 @@ Block distracting apps for a chosen period, on Linux, Windows and Android. Simpl
 ## Planned
 
 - Profiles of apps: locked on a weekly schedule or once a daily time is used up, with "lock now".
-- Unlock by waiting for the end, after a delay, or with a printed code. Unlock everything until the next period, or only for a few minutes.
+- Unlock by waiting for the end, after a delay, or with a printed code. Once confirmed, a profile is unlockable: open it for 5, 15 or 30 minutes, or for good.
 - Desktop and phone paired by scanning a QR code, then synced directly and encrypted (built, not yet proven on a real phone).
 - Two strengths: Medium (survives a reboot) and Hard (also resists stop and uninstall).
 - AFE color palettes, light and dark.
@@ -30,7 +30,7 @@ Then open afe-lock from the app menu. The service keeps locking with the window 
 
 ## Pair a phone
 
-On the computer, open Settings and click "Pair a phone". On the phone, open Settings, tap "Pair with a computer" and scan the code. The two then share profiles, groups, time used and locks.
+On the computer, open Settings and click "Pair a phone". On the phone, open Settings, tap "Pair with a computer" and scan the code. The two then share profiles, groups, time used and locks. One phone pairs with one computer; run the same version on both.
 
 There is no account and no server holds your data. The connection is encrypted end to end; to find each other, the devices use the public lookup and relay servers of [iroh](https://www.iroh.computer), only while paired or pairing.
 

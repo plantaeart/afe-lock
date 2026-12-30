@@ -66,9 +66,13 @@ windows:
 phone *args:
     nix develop .#emulator --command bash scripts/phone.sh {{args}}
 
-# The phone app: x86_64 for the virtual phone, aarch64 for real ones
+# The phone app for tests: x86_64 for the virtual phone, aarch64 for real ones
 android target="x86_64":
     cd crates/android && cargo tauri android build --debug --target {{target}} --apk
+
+# The phone app to use: optimised, and nobody can read its data over USB
+android-release target="aarch64":
+    cd crates/android && cargo tauri android build --target {{target}} --apk
 
 # On the running virtual phone (`just phone`): a lock is kept, also after a restart
 android-e2e: android

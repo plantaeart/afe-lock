@@ -48,6 +48,9 @@ impl System for Fake {
     fn name(&self) -> String {
         if self.phone { "Phone" } else { "Laptop" }.into()
     }
+    fn about(&self) -> (String, String) {
+        ("Maker".into(), "Model".into())
+    }
     fn config(&self) -> afe_lock_core::Config {
         let mut config = afe_lock_desktop::config("desktop");
         if self.phone {

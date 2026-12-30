@@ -8,7 +8,7 @@ use afe_lock_desktop::{SeenProfile, SeenSession, State};
 use afe_lock_ui::complex::{AppFace, AppView};
 use afe_lock_ui::design::{Look, Mode as Shade, PALETTES};
 use afe_lock_ui::screens::{
-    AppItem, Brand, Daily, Lock, Model, Next, Paired, Running, Unlocked, Way,
+    AppItem, Brand, Daily, Lock, Model, Next, Opening, Paired, Running, Unlocked, Way, hour_words,
 };
 use chrono::{DateTime, Local, TimeDelta, Timelike};
 
@@ -55,10 +55,19 @@ pub fn look(settings: &BTreeMap<String, String>) -> Look {
     }
 }
 
+/// Whether the saved settings read hours on a 12 hour clock.
+pub fn twelve(settings: &BTreeMap<String, String>) -> bool {
+    settings.get("hours").is_some_and(|hours| hours == "12")
+}
+
+/// The longest an unlockable profile is opened for, which a full ring stands for.
+const LONGEST_OPEN: u64 = OPEN_MINUTES[2] as u64 * 60;
+
 /// The clock of the user, set against the time the service counts.
 struct Clock {
     now: DateTime<Local>,
     counted: i64,
+    twelve: bool,
 }
 
 impl Clock {
@@ -69,12 +78,12 @@ impl Clock {
     /// The hour, with the day when it is not today.
     fn hour(&self, utc: i64) -> String {
         let at = self.local(utc);
-        let format = if at.date_naive() == self.now.date_naive() {
-            "%H:%M"
+        let hour = hour_words(at.time(), self.twelve);
+        if at.date_naive() == self.now.date_naive() {
+            hour
         } else {
-            "%a %H:%M"
-        };
-        at.format(format).to_string()
+            format!("{} {hour}", at.format("%a"))
+        }
     }
 
     /// When a lock comes: "Tonight 23:00".
@@ -86,7 +95,7 @@ impl Clock {
             1 => "Tomorrow".to_owned(),
             _ => at.format("%a").to_string(),
         };
-        format!("{day} {}", at.format("%H:%M"))
+        format!("{day} {}", hour_words(at.time(), self.twelve))
     }
 }
 
@@ -105,14 +114,14 @@ fn part(left: u64, whole: u64) -> f32 {
     left as f32 / whole.max(1) as f32
 }
 
-fn waiting(wait: Wait, total: u64, minutes: u32) -> Way {
+fn waiting(wait: Wait, total: u64) -> Way {
     match wait {
         Wait::Waiting { left, emergency } => Way::Waiting {
             left,
             part: part(left, total),
             emergency,
         },
-        Wait::Ready { left } => Way::Ready { left, minutes },
+        Wait::Ready { left } => Way::Ready { left },
     }
 }
 
@@ -126,7 +135,10 @@ fn profile_way(seen: &SeenProfile, keys: &BTreeSet<Method>, clock: &Clock) -> Wa
             } => EMERGENCY_WAIT,
             _ => u64::from(unlock.gate.wait_minutes) * 60,
         };
-        return waiting(wait, total, unlock.minutes);
+        return waiting(wait, total);
+    }
+    if seen.status.unlockable {
+        return Way::Unlockable;
     }
     // Used-up time alone leaves only the emergency unlock.
     let open = !seen.status.used_up_only;
@@ -150,7 +162,7 @@ fn session_way(seen: &SeenSession) -> Way {
     let stop = seen.session.stop.as_ref();
     if let Some(wait) = seen.wait {
         let total = stop.map_or(0, |gate| u64::from(gate.wait_minutes) * 60);
-        return waiting(wait, total, 0);
+        return waiting(wait, total);
     }
     match stop {
         _ if seen.session.mode == afe_lock_core::Mode::Stopwatch => Way::Free,
@@ -184,12 +196,15 @@ fn running(seen: SeenSession) -> Running {
 }
 
 /// When a blocked app is free, in words.
-pub fn free_words(free_at: Option<i64>) -> String {
+pub fn free_words(free_at: Option<i64>, twelve: bool) -> String {
     free_at
         .and_then(|at| DateTime::from_timestamp(at, 0))
         .map_or_else(
             || "until the session is stopped".to_owned(),
-            |at| format!("free at {}", at.with_timezone(&Local).format("%H:%M")),
+            |at| {
+                let at = at.with_timezone(&Local).time();
+                format!("free at {}", hour_words(at, twelve))
+            },
         )
 }
 
@@ -200,9 +215,11 @@ pub fn view(state: State) -> Model {
     } else {
         BTreeSet::new()
     };
+    let twelve = twelve(&state.settings);
     let clock = Clock {
         now: Local::now(),
         counted: state.now,
+        twelve,
     };
     let mut apps: Vec<AppItem> = state
         .apps
@@ -227,7 +244,7 @@ pub fn view(state: State) -> Model {
                 id: o.id,
                 name: o.name,
                 open: false,
-                icon: None,
+                icon: o.icon,
                 device: Some(o.device),
             })
     }));
@@ -238,26 +255,31 @@ pub fn view(state: State) -> Model {
     let mut next = Vec::new();
     for seen in &state.profiles {
         let (profile, status) = (&seen.profile, &seen.status);
-        if let Some(opened) = status.open {
-            let left = match opened {
-                Opened::Until(at) => {
-                    let left = u64::try_from(at - state.now).unwrap_or(0);
-                    Some((left, part(left, u64::from(profile.unlock.minutes) * 60)))
-                }
-                Opened::UntilNextLock => None,
-            };
+        let opening = match status.open {
+            Some(Opened::Until(at)) => {
+                let left = u64::try_from(at - state.now).unwrap_or(0);
+                Some(Opening::Until {
+                    hour: clock.hour(at),
+                    left,
+                    part: part(left, LONGEST_OPEN),
+                })
+            }
+            Some(Opened::UntilNextLock) => Some(Opening::NextLock),
+            Some(Opened::Off) => Some(Opening::Off),
+            None => {
+                (status.unlockable && status.locked_until.is_none()).then_some(Opening::Unlockable)
+            }
+        };
+        if let Some(state) = opening {
             open.push(Unlocked {
-                left,
                 profile: profile.id.clone(),
                 name: profile.name.clone(),
-                until: match opened {
-                    Opened::Until(at) => Some(clock.hour(at)),
-                    Opened::UntilNextLock => None,
-                },
+                state,
             });
         }
         let Some(end) = status.locked_until else {
-            if let Some(start) = status.next_start {
+            let off = status.open == Some(Opened::Off);
+            if let Some(start) = status.next_start.filter(|_| !off) {
                 next.push((start, profile.id.clone()));
             }
             continue;
@@ -304,9 +326,15 @@ pub fn view(state: State) -> Model {
             .map(|d| Paired {
                 id: d.id,
                 name: d.name,
+                platform: d.platform,
+                brand: d.brand,
+                model: d.model,
+                version: d.version,
             })
             .collect(),
         code: state.code,
+        unpairing: state.unpairing,
+        twelve,
         daily: state
             .daily
             .into_iter()

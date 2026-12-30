@@ -47,6 +47,7 @@ pub struct BaseDialog {
     text: SharedString,
     action: SharedString,
     danger: bool,
+    alone: bool,
     preview: Option<State>,
     body: Vec<AnyElement>,
     error: Option<SharedString>,
@@ -67,6 +68,7 @@ impl BaseDialog {
             text: text.into(),
             action: action.into(),
             danger: false,
+            alone: false,
             preview: None,
             body: Vec::new(),
             error: None,
@@ -77,6 +79,12 @@ impl BaseDialog {
 
     pub fn danger(mut self) -> Self {
         self.danger = true;
+        self
+    }
+
+    /// With its one button: there is nothing to say no to.
+    pub fn alone(mut self) -> Self {
+        self.alone = true;
         self
     }
 
@@ -172,7 +180,7 @@ impl RenderOnce for BaseDialog {
                     .flex()
                     .justify_end()
                     .gap_2()
-                    .child(cancel)
+                    .children((!self.alone).then_some(cancel))
                     .child(confirm),
             )
     }

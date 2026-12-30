@@ -115,17 +115,18 @@ impl Sim {
         self.core.save_profile(changed).unwrap();
     }
 
-    /// A profile on those groups, with the wait method (1 minute) and 15 minute unlocks.
+    /// A profile on those groups, with the wait method (1 minute).
     pub fn profile(&mut self, id: &str, groups: &[&str]) {
         self.core.save_profile(profile(id, groups)).unwrap();
     }
 
-    /// Waits out the profile's wait method and confirms.
-    pub fn unlock(&mut self, id: &str, until: Until) {
+    /// Waits out the profile's wait method, confirms and takes the choice.
+    pub fn unlock(&mut self, id: &str, choice: Choice) {
         let target = Target::Profile(id.into());
         self.core.request(&target, false).unwrap();
         self.minutes(1);
-        self.core.confirm(&target, until).unwrap();
+        self.core.confirm(&target).unwrap();
+        self.core.open(id, choice).unwrap();
     }
 }
 
@@ -187,7 +188,8 @@ pub fn gate(methods: &[Method], wait_minutes: u32) -> Gate {
     Gate {
         methods: methods.iter().copied().collect(),
         wait_minutes,
-        confirm: Confirm::WithinFiveMinutes,
+        confirm: Confirm::Within,
+        confirm_minutes: 5,
     }
 }
 
@@ -198,7 +200,6 @@ pub fn profile(id: &str, groups: &[&str]) -> Profile {
         groups: rules(groups),
         unlock: Unlock {
             gate: gate(&[Method::Wait], 1),
-            minutes: 15,
             emergency: false,
         },
         ..Profile::default()

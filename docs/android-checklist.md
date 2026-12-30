@@ -50,12 +50,13 @@ nix develop --command just phone-shots   # every screen on made-up data, dark an
 | Phone, home screen, Settings, keyboard and afe-lock in the locked group | none is ever left | | |
 | Settings, "Pair with a computer", scan the code on the computer | each lists the other in Settings | | |
 | Paired: "Lock now" on the computer, then open Calculator on the phone | left within 10 seconds; unlocking on either opens both | | |
-| Unlock by waiting | wait, confirm, the app opens and locks again after the minutes | | |
+| Unlock by waiting | wait, confirm: unlockable, still blocked; pick 5 min: the app opens and locks again after | | |
+| "Unlock for good", then "Relock" on another run | for good: stays open; Relock: blocked again at once | | |
 | Emergency unlock | offered to confirm 1 hour after asking; refused again within 7 days | | |
 | Register a barcode | the camera opens upright and reads a product | | |
-| Unlock with the barcode | another barcode is refused, the registered one asks until when | | |
+| Unlock with the barcode | another barcode is refused, the registered one makes the profile unlockable | | |
 | Register an NFC tag | held to the phone, it is kept; a bank card is refused | | |
-| Unlock with the tag | with NFC off it says so; the registered tag asks until when | | |
+| Unlock with the tag | with NFC off it says so; the registered tag makes the profile unlockable | | |
 | Swipe the app away from recents, during a lock | still left | | |
 | 30 minutes with the screen off, then open Calculator | still left | | |
 | A night unused, then open Calculator | still left | | |

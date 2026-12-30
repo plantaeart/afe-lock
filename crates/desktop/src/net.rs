@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::io;
+use std::pin::pin;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
@@ -23,6 +24,8 @@ const LOOK: Duration = Duration::from_secs(1);
 /// Between two calls to a paired device.
 const EVERY: Duration = Duration::from_secs(5);
 const PATIENCE: Duration = Duration::from_secs(20);
+/// How long a relay is waited for before the address is given without one.
+const ONLINE: Duration = Duration::from_secs(8);
 
 /// Where the service is: it may not have started yet.
 pub trait Host: Send + Sync + 'static {
@@ -111,7 +114,7 @@ async fn run<H: Host>(
     tokio::select! {
         _ = stopped => {}
         () = listen(&endpoint, &host) => {}
-        () = call(&endpoint, &host) => {}
+        () = call(&endpoint, &host, reach) => {}
     }
     // Said to the others, so that they do not wait for this one.
     let _ = timeout(LOOK, endpoint.close()).await;
@@ -175,17 +178,23 @@ async fn ask(
 }
 
 /// Says where this device is reached, and calls the devices joined from here.
-async fn call<H: Host>(endpoint: &Endpoint, host: &Arc<H>) {
+async fn call<H: Host>(endpoint: &Endpoint, host: &Arc<H>, reach: Reach) {
     let mut open = BTreeMap::new();
     let mut called: Option<Instant> = None;
+    // A code shown before the relay is known only works on the same network.
+    let since = Instant::now();
+    let mut online = pin!(endpoint.online());
+    let mut told = matches!(reach, Reach::Local);
     loop {
-        if let Ok(address) = serde_json::to_value(endpoint.addr()) {
+        told =
+            told || timeout(Duration::ZERO, &mut online).await.is_ok() || since.elapsed() >= ONLINE;
+        if told && let Ok(address) = serde_json::to_value(endpoint.addr()) {
             host.with(|service| service.set_address(address));
         }
-        let (calls, joining) = host
-            .with(|service| (service.calls(), service.joining()))
+        let (calls, hurry) = host
+            .with(|service| (service.calls(), service.hurry()))
             .unwrap_or_default();
-        if joining || called.is_none_or(|at| at.elapsed() >= EVERY) {
+        if hurry || called.is_none_or(|at| at.elapsed() >= EVERY) {
             called = Some(Instant::now());
             for to in calls {
                 let Some(message) = host.with(|service| service.message(&to.peer)) else {

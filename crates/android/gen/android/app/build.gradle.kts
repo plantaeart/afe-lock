@@ -14,6 +14,11 @@ val tauriProperties = Properties().apply {
     }
 }
 
+// The one version of the project, in the workspace's Cargo.toml.
+val appVersion = Regex("(?m)^version = \"(\\d+)\\.(\\d+)\\.(\\d+)\"")
+    .find(rootProject.file("../../../../Cargo.toml").readText())!!
+val (major, minor, patch) = appVersion.destructured
+
 android {
     compileSdk = 37
     namespace = "io.github.plantaeart.afelock"
@@ -22,8 +27,8 @@ android {
         applicationId = "io.github.plantaeart.afelock"
         minSdk = 24
         targetSdk = 37
-        versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
-        versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+        versionCode = major.toInt() * 1_000_000 + minor.toInt() * 1_000 + patch.toInt()
+        versionName = "$major.$minor.$patch"
     }
     buildTypes {
         getByName("debug") {
@@ -39,8 +44,12 @@ android {
             }
         }
         getByName("release") {
+            // shortcut: signed with this computer's debug key, so that it updates the
+            // installed app in place; a release key before the app is published.
+            signingConfig = signingConfigs.getByName("debug")
+            // Kept whole: the core calls the Kotlin by name, and the speed is in the Rust.
             optimization {
-               enable = true
+               enable = false
             }
             proguardFiles(
                 *fileTree(".") {

@@ -231,6 +231,20 @@ impl System for Windows {
     fn name(&self) -> String {
         std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Computer".into())
     }
+    fn about(&self) -> (String, String) {
+        let read = |name: &str| {
+            let value = w::HKEY::LOCAL_MACHINE.RegGetValue(
+                Some(r"HARDWARE\DESCRIPTION\System\BIOS"),
+                Some(name),
+                co::RRF::RT_REG_SZ,
+            );
+            match value {
+                Ok(w::RegistryValue::Sz(text)) => text.trim().to_owned(),
+                _ => String::new(),
+            }
+        };
+        (read("SystemManufacturer"), read("SystemProductName"))
+    }
     fn entries(&mut self) -> Vec<Entry> {
         // Shortcuts are read through COM, which each thread starts for itself.
         let _com = w::CoInitializeEx(co::COINIT::APARTMENTTHREADED);

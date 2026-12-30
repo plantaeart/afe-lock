@@ -10,9 +10,9 @@ use gpui_kit::{
 };
 
 use crate::base::{
-    BaseButton, BaseCheckbox, BaseDropdown, BaseIconButton, BaseInput, BaseProgressRing,
-    BaseSegmented, BaseSwitch, BaseTile, TextState, app_icon, heading, hex, hue, icon, note,
-    tokens,
+    BaseButton, BaseCheckbox, BaseDropdown, BaseIconButton, BaseInput, BaseLazyGrid,
+    BaseProgressRing, BaseSegmented, BaseSwitch, BaseTile, Columns, TextState, app_icon, heading,
+    hex, hue, icon, note, tokens,
 };
 use crate::design::{Hue, Tone};
 
@@ -275,6 +275,8 @@ pub struct PickApp {
     pub on: bool,
     /// Cannot be changed now.
     pub fixed: bool,
+    /// Says whether it is a phone's or a computer's app, once both are listed.
+    pub mark: Option<IconName>,
 }
 
 /// How the apps are laid out.
@@ -379,6 +381,14 @@ fn app_tile(
         app.name.clone()
     };
     let tile = BaseTile::new((id, index), spoken, app.on).disabled(app.fixed);
+    let muted = hex(c.muted);
+    let kind = app.mark.map(|mark| {
+        div()
+            .debug_selector(move || format!("{id}-mark-{index}"))
+            .flex_none()
+            .text_color(muted)
+            .child(icon(mark, 14.))
+    });
     match view {
         AppView::List => {
             let mark = div()
@@ -402,16 +412,28 @@ fn app_tile(
                 .child(mark)
                 .child(app_icon(file, 24.))
                 .child(div().flex_1().min_w_0().truncate().child(app.name))
-                .child(note(open, cx).text_xs());
+                .child(note(open, cx).text_xs())
+                .children(kind);
             (tile, div().w_full())
         }
         AppView::Grid => {
-            let name = div().w_full().truncate().text_center().text_xs();
-            let tile = tile.child(app_icon(file, 44.)).child(name.child(app.name));
+            let name = div().min_w_0().truncate().text_center().text_xs();
+            let name = div()
+                .flex()
+                .w_full()
+                .justify_center()
+                .items_center()
+                .gap_1()
+                .children(kind)
+                .child(name.child(app.name));
+            let tile = tile.child(app_icon(file, 44.)).child(name);
             (tile, div().flex().flex_col().w(px(108.)).max_w_full())
         }
         AppView::Icons => {
-            let tile = tile.named_on_hover().child(app_icon(file, 40.));
+            let tile = tile
+                .named_on_hover()
+                .child(app_icon(file, 40.))
+                .children(kind);
             (tile, div())
         }
     }
@@ -449,29 +471,43 @@ impl RenderOnce for ComplexAppPicker {
         } else if self.apps.is_empty() {
             note("No app found.", cx).into_any_element()
         } else {
-            let tiles: Vec<_> = self
-                .apps
-                .into_iter()
-                .enumerate()
-                .map(|(index, app)| {
-                    let (tile, frame) = app_tile(self.id, index, app, view, cx);
-                    let tile = match &self.on_pick {
-                        Some(pick) => {
-                            let pick = pick.clone();
-                            tile.on_click(move |_, window, cx| pick(&index, window, cx))
-                        }
-                        None => tile,
+            let marked = self.apps.iter().any(|a| a.mark.is_some());
+            let (columns, height) = match view {
+                AppView::List => (Columns::One, 44.),
+                AppView::Grid if self.phone => (Columns::Shared(3), 88.),
+                AppView::Grid => (Columns::Fitting(108.), 88.),
+                AppView::Icons => {
+                    let height = if marked { 68. } else { 52. };
+                    let columns = if self.phone {
+                        Columns::Shared(5)
+                    } else {
+                        Columns::Fitting(48.)
                     };
-                    frame.child(tile)
-                })
-                .collect();
-            let body = div().flex().w_full().gap_1();
-            match view {
-                AppView::List => body.flex_col().children(tiles),
-                AppView::Grid if self.phone => super::centred_grid(3, tiles),
-                AppView::Icons if self.phone => super::centred_grid(5, tiles),
-                AppView::Grid | AppView::Icons => body.flex_wrap().children(tiles),
-            }
+                    (columns, height)
+                }
+            };
+            let (id, apps, on_pick) = (self.id, self.apps, self.on_pick);
+            BaseLazyGrid::new(apps.len(), columns, height, 4., move |index, _, cx| {
+                let (tile, frame) = app_tile(id, index, apps[index].clone(), view, cx);
+                let tile = match &on_pick {
+                    Some(pick) => {
+                        let pick = pick.clone();
+                        tile.on_click(move |_, window, cx| pick(&index, window, cx))
+                    }
+                    None => tile,
+                };
+                let frame = frame.child(tile);
+                match view {
+                    AppView::List => frame.into_any_element(),
+                    // In the middle of its share of the width.
+                    _ => div()
+                        .flex()
+                        .justify_center()
+                        .w_full()
+                        .child(frame)
+                        .into_any_element(),
+                }
+            })
             .into_any_element()
         };
         let card = if self.bare {
@@ -498,6 +534,8 @@ pub struct ComplexIntervalEditor {
     days_only: bool,
     fields: Option<(Entity<TextState>, Entity<TextState>)>,
     on_day: Option<Pick>,
+    /// Told which time was tapped: 0 for the first, 1 for the second.
+    on_time: Option<Pick>,
 }
 
 impl ComplexIntervalEditor {
@@ -526,6 +564,7 @@ impl ComplexIntervalEditor {
             days_only: false,
             fields: None,
             on_day: None,
+            on_time: None,
         }
     }
 
@@ -568,6 +607,11 @@ impl ComplexIntervalEditor {
         self.on_day = Some(Rc::new(handler));
         self
     }
+
+    pub fn on_time(mut self, handler: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_time = Some(Rc::new(handler));
+        self
+    }
 }
 
 impl RenderOnce for ComplexIntervalEditor {
@@ -581,9 +625,16 @@ impl RenderOnce for ComplexIntervalEditor {
             None => days,
         };
         let time = |part: usize, text: SharedString| {
-            BaseButton::new((self.id, part + 10), text)
+            let button = BaseButton::new((self.id, part + 10), text)
                 .icon(IconName::Clock)
-                .disabled(self.locked)
+                .disabled(self.locked || self.frozen_times);
+            match &self.on_time {
+                Some(pick) => {
+                    let pick = pick.clone();
+                    button.on_click(move |_, window, cx| pick(&part, window, cx))
+                }
+                None => button,
+            }
         };
         let (from, to) = match &self.fields {
             Some((from, to)) => (

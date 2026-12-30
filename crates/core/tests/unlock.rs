@@ -42,7 +42,7 @@ fn test_t_unit_015_unlock_opens_that_profile_only() {
     s.group("chat", &["talk"]);
     s.profile("q", &["chat"]);
     s.core.lock_now("q", 60, false).unwrap();
-    s.unlock("p", Until::NextPeriod);
+    s.unlock("p", Choice::Minutes(5));
     assert!(!s.blocked("game"));
     assert!(s.blocked("talk"));
 }
@@ -60,25 +60,32 @@ fn test_t_unit_016_wait_then_confirm_in_time() {
         s.core.request(&p(), false).unwrap();
         s
     };
-    let mut s = waiting(Confirm::WithinFiveMinutes);
+    let mut s = waiting(Confirm::Within);
     s.minutes(9);
-    assert_eq!(
-        s.core.confirm(&p(), Until::NextPeriod),
-        Err(Refusal::NotYet)
-    );
+    assert_eq!(s.core.confirm(&p()), Err(Refusal::NotYet));
     s.minutes(7);
-    assert_eq!(
-        s.core.confirm(&p(), Until::NextPeriod),
-        Err(Refusal::TooLate)
-    );
+    assert_eq!(s.core.confirm(&p()), Err(Refusal::TooLate));
 
-    let mut s = waiting(Confirm::WithinFiveMinutes);
+    let mut s = waiting(Confirm::Within);
     s.minutes(12);
-    assert_eq!(s.core.confirm(&p(), Until::NextPeriod), Ok(()));
+    assert_eq!(s.core.confirm(&p()), Ok(()));
 
     let mut s = waiting(Confirm::UntilLockEnds);
     s.minutes(16);
-    assert_eq!(s.core.confirm(&p(), Until::NextPeriod), Ok(()));
+    assert_eq!(s.core.confirm(&p()), Ok(()));
+
+    // The window is the gate's own.
+    let mut s = waiting(Confirm::Within);
+    let mut longer = s.core.profile("p").unwrap().value.clone();
+    longer.unlock.gate.confirm_minutes = 10;
+    s.core.delete_profile("p").unwrap_err();
+    assert_eq!(s.core.save_profile(longer.clone()), Err(Refusal::Locked));
+    s.minutes(61);
+    s.core.save_profile(longer).unwrap();
+    s.core.lock_now("p", 60, false).unwrap();
+    s.core.request(&p(), false).unwrap();
+    s.minutes(19);
+    assert_eq!(s.core.confirm(&p()), Ok(()));
 }
 
 #[test]
@@ -92,10 +99,11 @@ fn test_t_unit_017_each_registered_object_unlocks() {
         s.core.save_profile(profile).unwrap();
         s.core.lock_now("p", 60, false).unwrap();
 
-        assert_eq!(
-            s.core.present(&p(), method, "key-123", Until::NextPeriod),
-            Ok(())
-        );
+        assert_eq!(s.core.present(&p(), method, "key-123"), Ok(()));
+        // Straight to unlockable: blocked until a choice is made.
+        assert!(s.core.status("p").unwrap().unlockable);
+        assert!(s.blocked("game"));
+        assert_eq!(s.core.open("p", Choice::Minutes(5)), Ok(()));
         assert!(!s.blocked("game"));
     }
 }
@@ -111,28 +119,35 @@ fn test_t_unit_018_wrong_key_or_disabled_method_is_refused() {
     s.core.save_profile(profile).unwrap();
     s.core.lock_now("p", 60, false).unwrap();
 
-    let code = s
-        .core
-        .present(&p(), Method::Code, "wrong", Until::NextPeriod);
+    let code = s.core.present(&p(), Method::Code, "wrong");
     assert_eq!(code, Err(Refusal::WrongKey));
-    let tag = s.core.present(&p(), Method::Nfc, "tag", Until::NextPeriod);
+    let tag = s.core.present(&p(), Method::Nfc, "tag");
     assert_eq!(tag, Err(Refusal::MethodNotAllowed));
     assert!(s.blocked("game"));
 }
 
 #[test]
-fn test_t_unit_019_unlock_for_some_minutes_then_relock() {
+fn test_t_unit_019_open_for_some_minutes_then_unlockable_again() {
     let mut s = locked();
-    s.unlock("p", Until::Minutes);
+    assert_eq!(s.core.open("p", Choice::Minutes(15)), Err(Refusal::Locked));
+    s.unlock("p", Choice::Minutes(15));
     assert!(!s.blocked("game"));
+    assert_eq!(s.core.open("p", Choice::Off), Err(Refusal::Locked));
     s.minutes(14);
     assert!(!s.blocked("game"));
     s.minutes(1);
     assert!(s.blocked("game"));
+    for minutes in [0, 10, 60] {
+        let refused = s.core.open("p", Choice::Minutes(minutes));
+        assert_eq!(refused, Err(Refusal::MethodNotAllowed));
+    }
+    // No new wait.
+    assert_eq!(s.core.open("p", Choice::Minutes(30)), Ok(()));
+    assert!(!s.blocked("game"));
 }
 
 #[test]
-fn test_t_unit_020_until_next_period_depends_on_the_lock() {
+fn test_t_unit_020_an_emergency_unlock_opens_until_the_next_lock() {
     let mut s = Sim::at(&monday("09:30"));
     s.group("fun", &["game"]);
     let mut profile = profile("p", &["fun"]);
@@ -140,12 +155,15 @@ fn test_t_unit_020_until_next_period_depends_on_the_lock() {
         weekly(&[Mon], "09:00", "12:00"),
         weekly(&[Mon], "14:00", "15:00"),
     ];
+    profile.unlock.emergency = true;
     s.core.save_profile(profile).unwrap();
-    s.core.lock_now("p", 60, false).unwrap();
-    s.unlock("p", Until::NextPeriod);
+    s.core.lock_now("p", 2 * 60, false).unwrap();
+    emergency(&mut s, "p");
 
     assert!(!s.blocked("game"));
-    s.minutes(4 * 60);
+    let open = s.core.status("p").unwrap().open;
+    assert_eq!(open, Some(Opened::UntilNextLock));
+    s.minutes(3 * 60);
     assert!(!s.blocked("game"), "open between the two intervals");
     s.minutes(30);
     assert!(s.blocked("game"), "the next interval locks again");
@@ -161,7 +179,7 @@ fn test_t_unit_021_used_up_time_survives_an_unlock() {
     s.core.delete_profile("p").unwrap_err();
     s.core.save_profile(profile).unwrap();
     s.core.lock_now("p", 60, false).unwrap();
-    s.unlock("p", Until::NextPeriod);
+    s.unlock("p", Choice::Minutes(15));
     assert!(s.blocked("game"));
     assert!(!s.blocked("talk"));
 }
@@ -177,9 +195,10 @@ fn test_t_unit_022_emergency_waits_an_hour_once_a_week() {
 
     s.core.request(&p(), true).unwrap();
     s.minutes(59);
-    assert_eq!(s.core.confirm(&p(), Until::Minutes), Err(Refusal::NotYet));
+    assert_eq!(s.core.confirm(&p()), Err(Refusal::NotYet));
     s.minutes(1);
-    assert_eq!(s.core.confirm(&p(), Until::Minutes), Ok(()));
+    assert_eq!(s.core.confirm(&p()), Ok(()));
+    s.core.lock_now("p", 14 * 24 * 60, true).unwrap();
     s.minutes(6 * 24 * 60);
     assert_eq!(
         s.core.request(&p(), true),
@@ -194,7 +213,7 @@ fn test_t_unit_023_emergency_opens_used_up_time() {
     let mut s = used_up(true);
     s.core.request(&p(), true).unwrap();
     s.minutes(60);
-    s.core.confirm(&p(), Until::NextPeriod).unwrap();
+    s.core.confirm(&p()).unwrap();
     assert!(!s.blocked("game"));
 }
 
@@ -210,7 +229,7 @@ fn test_t_unit_024_no_method_and_no_emergency_means_waiting() {
 
     assert_eq!(s.core.request(&p(), false), Err(Refusal::MethodNotAllowed));
     assert_eq!(s.core.request(&p(), true), Err(Refusal::MethodNotAllowed));
-    let code = s.core.present(&p(), Method::Code, "key", Until::Minutes);
+    let code = s.core.present(&p(), Method::Code, "key");
     assert_eq!(code, Err(Refusal::MethodNotAllowed));
     s.minutes(59);
     assert!(s.blocked("game"));
@@ -246,7 +265,7 @@ fn test_t_unit_095_used_up_time_alone_has_only_the_emergency_way_out() {
     s.core.lock_now("p", 60, false).unwrap();
     assert!(!s.core.status("p").unwrap().used_up_only);
     assert!(s.core.block("game").unwrap().unlockable);
-    s.unlock("p", Until::NextPeriod);
+    s.unlock("p", Choice::Minutes(15));
     assert!(s.blocked("game"));
 }
 
@@ -270,7 +289,7 @@ fn emergency(s: &mut Sim, profile: &str) {
     let target = Target::Profile(profile.into());
     s.core.request(&target, true).unwrap();
     s.minutes(60);
-    s.core.confirm(&target, Until::NextPeriod).unwrap();
+    s.core.confirm(&target).unwrap();
 }
 
 /// A Schedule profile with an interval, Medium, locked by lock now.
@@ -356,7 +375,7 @@ fn test_t_unit_027_unlock_settings_are_frozen_while_locked() {
     let edits: [&dyn Fn(&mut Profile); 4] = [
         &|p| p.unlock.gate.wait_minutes = 0,
         &|p| p.unlock.gate.methods.clear(),
-        &|p| p.unlock.minutes = 60,
+        &|p| p.unlock.gate.confirm_minutes = 60,
         &|p| p.unlock.emergency = true,
     ];
     for edit in edits {
@@ -381,24 +400,20 @@ fn test_t_unit_028_keys_cannot_change_during_a_lock() {
         Err(Refusal::Locked)
     );
     assert_eq!(s.core.remove_key(Method::Barcode), Err(Refusal::Locked));
-    assert_eq!(
-        s.core
-            .present(&p(), Method::Barcode, "old", Until::NextPeriod),
-        Ok(())
-    );
+    assert_eq!(s.core.present(&p(), Method::Barcode, "old"), Ok(()));
 }
 
 #[test]
 fn test_t_unit_029_temporary_unlock_still_counts_as_locked() {
     let mut s = locked();
-    s.unlock("p", Until::Minutes);
+    s.unlock("p", Choice::Minutes(15));
     assert_eq!(s.core.delete_profile("p"), Err(Refusal::Locked));
 }
 
 #[test]
 fn test_t_unit_030_full_unlock_allows_any_change() {
     let mut s = locked();
-    s.unlock("p", Until::NextPeriod);
+    s.unlock("p", Choice::Off);
     s.group("chat", &["talk"]);
     assert!(s.core.save_profile(profile("p", &["chat"])).is_ok());
     assert_eq!(s.core.delete_profile("p"), Ok(()));
@@ -430,9 +445,7 @@ fn test_t_unit_073_keys_cannot_change_during_a_guarded_session() {
     assert_eq!(replaced, Err(Refusal::Locked));
     assert_eq!(s.core.remove_key(Method::Barcode), Err(Refusal::Locked));
     let target = Target::Session("f".into());
-    let stopped = s
-        .core
-        .present(&target, Method::Barcode, "old", Until::NextPeriod);
+    let stopped = s.core.present(&target, Method::Barcode, "old");
     assert_eq!(stopped, Ok(()));
     assert_eq!(s.core.register_key(Method::Barcode, "new"), Ok(()));
 }

@@ -8,7 +8,7 @@ use gpui_kit::{
 };
 
 use super::{Backend, Page, Question, Screens, Section, Then, focus, groups, profiles};
-use crate::base::{BaseButton, focus_all, icon_tile};
+use crate::base::{BaseButton, icon_tile};
 use crate::complex::{
     ComplexActions, ComplexCard, ComplexPageHeader, ComplexSection, ComplexSteps,
 };
@@ -101,7 +101,7 @@ impl<B: Backend> Screens<B> {
         cx.notify();
     }
 
-    fn next(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn next(&mut self, cx: &mut Context<Self>) {
         let Some(at) = self.stepper() else {
             return;
         };
@@ -112,10 +112,6 @@ impl<B: Backend> Screens<B> {
                     stepper.go(at.step + 1);
                 }
                 self.error = None;
-                // Typing replaces the name a new profile was given.
-                if self.editor() == Some(Editor::Profile) && at.step + 1 == profiles::NAMED {
-                    focus_all(&self.fields.name, window, cx);
-                }
             }
         }
         cx.notify();
@@ -160,6 +156,9 @@ impl<B: Backend> Screens<B> {
             self.close_checklist(cx);
         } else if self.menu.take().is_some()
             || self.question.take().is_some()
+            || self.paired.take().is_some()
+            || self.wheel.take().is_some()
+            || self.renaming.take().is_some()
             || self.lock.take().is_some()
         {
             cx.notify();
@@ -236,10 +235,7 @@ impl<B: Backend> Screens<B> {
                 }));
             }
             actions = if at.step + 1 < names.len() {
-                actions.primary(
-                    "Next",
-                    cx.listener(|this, _, window, cx| this.next(window, cx)),
-                )
+                actions.primary("Next", cx.listener(|this, _, _, cx| this.next(cx)))
             } else if editor == Editor::Focus {
                 actions.other("Create", save).primary(
                     "Start now",

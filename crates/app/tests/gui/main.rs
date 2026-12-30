@@ -15,7 +15,7 @@ use afe_lock_core::*;
 use afe_lock_desktop::*;
 use afe_lock_ui::base;
 use afe_lock_ui::design::Look;
-use afe_lock_ui::screens::{Action, Backend as _, Section, Way};
+use afe_lock_ui::screens::{Action, Backend as _, Opening, Section, Way};
 use chrono::NaiveTime;
 use gpui_kit::{AppContext as _, Modifiers, TestAppContext, VisualTestContext, px, size};
 use ui::*;
@@ -92,16 +92,18 @@ fn test_t_gui_016_unlocking_waits_then_confirms_and_a_missed_one_is_asked_again(
         ui.model().locks[0].way,
         Way::Waiting { left: 1, .. }
     ));
-    assert!(!ui.shows("some-0"));
+    assert!(!ui.shows("confirm-0"));
     ui.pass(1);
-    assert!(ui.shows("some-0") && ui.shows("next-0"));
+    assert!(ui.shows("confirm-0"));
 
     ui.pass(301);
     assert!(matches!(ui.model().locks[0].way, Way::Ask { .. }));
     ui.click("unlock-0");
     ui.pass(300);
-    ui.click("some-0");
-    assert!(ui.model().open[0].until.is_some());
+    ui.click("confirm-0");
+    assert!(matches!(ui.model().locks[0].way, Way::Unlockable));
+    ui.click("open-15-0");
+    assert!(matches!(ui.model().open[0].state, Opening::Until { .. }));
     assert!(!ui.shows("unlock-0"), "no longer a running lock");
 }
 
@@ -118,8 +120,11 @@ fn test_t_gui_017_an_emergency_waits_an_hour_then_says_when_it_returns() {
         }
     ));
     ui.pass(3600);
-    ui.click("some-0");
-    ui.pass(15 * 60);
+    ui.click("confirm-0");
+    // The lock now it opened is over: a new one is asked for.
+    assert!(ui.model().locks.is_empty());
+    ui.click("lock-now-0");
+    ui.click("lock-1");
     let Way::Ask { emergency, .. } = ui.model().locks[0].way.clone() else {
         panic!("locked again");
     };
@@ -320,7 +325,8 @@ fn test_t_gui_028_stopping_a_guarded_focus_waits_first() {
         stop: Some(Gate {
             methods: [Method::Wait].into(),
             wait_minutes: 5,
-            confirm: Confirm::WithinFiveMinutes,
+            confirm: Confirm::Within,
+            confirm_minutes: 5,
         }),
         devices: Devices::This,
         on_open: OnOpen::Close,
@@ -333,10 +339,10 @@ fn test_t_gui_028_stopping_a_guarded_focus_waits_first() {
         ui.model().running.unwrap().way,
         Way::Waiting { left: 300, .. }
     ));
-    assert!(!ui.shows("some-100"));
+    assert!(!ui.shows("confirm-100"));
     ui.pass(300);
     assert_eq!(ui.model().running.unwrap().time, "40:00");
-    ui.click("some-100");
+    ui.click("confirm-100");
     assert!(ui.model().running.is_none());
 }
 
@@ -469,7 +475,7 @@ fn test_t_gui_019_unlock_on_a_block_screen_opens_the_window() {
                 unlockable,
             };
             let unlock = move || count.set(count.get() + 1);
-            let view = cx.new(|_| BlockView::new(blocked, unlock));
+            let view = cx.new(|_| BlockView::new(blocked, false, unlock));
             gpui_kit::base::Root::new(view, window, cx)
         });
         let mut cx = VisualTestContext::from_window(window.into(), &cx);
@@ -501,6 +507,9 @@ fn test_t_gui_054_going_back_in_the_guide_keeps_what_was_entered() {
     let mut ui = Ui::new(&[group("games", "Games", &["game"])]);
     ui.click("first-profile");
     ui.click("next");
+    // The name is changed only when tapped.
+    ui.click("Profile name");
+    ui.cx.simulate_keystrokes("ctrl-a");
     ui.typed("Deep");
     ui.click("next");
     ui.click("profile-groups-0");

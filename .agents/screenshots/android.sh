@@ -19,12 +19,17 @@ scenes() {
 	done
 }
 
-shot_home() { scenes 01-home-locked 02-home-waiting 03-home-ready 04-home-first-run 23-home-lock 25-home-unlocked; }
-shot_groups() { scenes 05-groups 06-group-name 07-group-list 08-group-grid 09-group-icons 10-group-review; }
+shot_home() {
+	scenes 01-home-locked 02-home-waiting 03-home-ready 04-home-first-run 23-home-lock 25-home-unlocked \
+		30-home-unlockable
+}
+shot_groups() {
+	scenes 05-groups 06-group-name 07-group-list 08-group-grid 09-group-icons 10-group-review 33-group-list-paired
+}
 shot_profiles() {
 	scenes 11-profiles 12-guide-name 13-guide-groups 14-guide-blocking 15-guide-unlock 16-guide-summary \
-		17-profile-review 18-profile-edit 28-guide-type 29-guide-limits
+		17-profile-review 18-profile-edit 28-guide-type 29-guide-limits 34-profiles-paired 36-profile-wheel
 }
 shot_focus() { scenes 19-focus 20-focus-new 21-focus-review 22-focus-running; }
-shot_settings() { scenes 24-settings; }
+shot_settings() { scenes 24-settings 31-settings-paired 32-settings-code 35-settings-success; }
 shot_phone() { scenes 26-block 27-permissions; }

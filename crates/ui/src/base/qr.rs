@@ -6,8 +6,8 @@ use gpui_kit::{
 };
 use qrcode::{Color, QrCode};
 
-/// The widest it is drawn.
-const SIDE: f32 = 320.;
+/// The side of the white square it is drawn on, whatever the code holds.
+const SIDE: f32 = 280.;
 /// The white margin a reader needs, in modules.
 const QUIET: usize = 4;
 
@@ -30,15 +30,16 @@ impl RenderOnce for BaseQr {
         };
         let across = code.width();
         let dark = code.to_colors();
-        // Whole points a module, so that no seam shows between two.
-        let module = (SIDE / (across + 2 * QUIET) as f32).floor().max(1.);
-        let side = px(module * (across + 2 * QUIET) as f32);
         let drawing = canvas(
             |_, _, _| (),
             move |bounds, (), window, _| {
                 window.paint_quad(fill(bounds, white()));
+                // Whole points a module, so that no seam shows between two: what is left
+                // over widens the margin, and the square keeps its size.
+                let module = (SIDE / (across + 2 * QUIET) as f32).floor().max(1.);
+                let margin = (SIDE - module * across as f32) / 2.;
                 for (at, _) in dark.iter().enumerate().filter(|(_, c)| **c == Color::Dark) {
-                    let corner = |n: usize| px(module * (n + QUIET) as f32);
+                    let corner = |n: usize| px(margin + module * n as f32);
                     let origin = bounds.origin + point(corner(at % across), corner(at / across));
                     let square = Bounds::new(origin, size(px(module), px(module)));
                     window.paint_quad(fill(square, black()));
@@ -47,6 +48,7 @@ impl RenderOnce for BaseQr {
         );
         div()
             .debug_selector(|| "pairing-code".into())
-            .child(drawing.size(side))
+            .max_w_full()
+            .child(drawing.size(px(SIDE)))
     }
 }

@@ -1,12 +1,13 @@
 //! What paired devices give each other, and how it is taken in (S-SYNC-002).
 
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 
-use crate::core::{Core, Data, Pause, Running, length};
+use crate::core::{Core, Data, Running, length};
 use crate::edit::stricter;
 use crate::model::*;
 use crate::saved::{Stored, stored};
@@ -30,12 +31,17 @@ pub(crate) enum What {
     Stop {
         session: Id,
     },
+    /// A way out taken (`choice` absent), or what was then chosen.
     Open {
         profile: Id,
-        until: Until,
+        #[serde(default)]
+        choice: Option<Choice>,
         emergency: bool,
         /// The way out as it was set on the device that took it.
         unlock: Unlock,
+    },
+    Relock {
+        profile: Id,
     },
 }
 
@@ -45,7 +51,7 @@ impl What {
         match self {
             Self::LockNow { seconds, .. } => (*seconds).max(KEPT),
             Self::Start { session } => length(&session.mode).map_or(u64::MAX, |s| s.max(KEPT)),
-            Self::Stop { .. } | Self::Open { .. } => KEPT,
+            Self::Stop { .. } | Self::Open { .. } | Self::Relock { .. } => KEPT,
         }
     }
 }
@@ -117,27 +123,6 @@ impl Core {
             .retain(|d| run.saturating_sub(d.at) < d.what.span());
     }
 
-    /// Remembers an unlock of this device: a stopped Focus, or an opened profile.
-    pub(crate) fn opened(&mut self, target: &Target, until: Until, emergency: bool) {
-        let what = match target {
-            Target::Session(id) => What::Stop {
-                session: id.clone(),
-            },
-            Target::Profile(id) => {
-                let Some(profile) = self.data.profiles.get(id) else {
-                    return;
-                };
-                What::Open {
-                    profile: id.clone(),
-                    until,
-                    emergency,
-                    unlock: profile.value.unlock.clone(),
-                }
-            }
-        };
-        self.did(what);
-    }
-
     /// Everything to give a paired device; `me` is this one's id among them.
     pub fn share(&self, me: &str) -> Bundle {
         let run = self.clock.run;
@@ -171,8 +156,11 @@ impl Core {
 
     /// Takes in what the device `from` gives. `false`: a lock running here holds some of
     /// its changes back, so it is to give them again later.
-    pub fn receive(&mut self, me: &str, from: &str, bundle: &Bundle) -> bool {
-        self.take_records(&bundle.records);
+    ///
+    /// `first`: the first exchange after pairing, which removes nothing: apps and groups
+    /// of an item both have are put together, and a deletion of one still here is ignored.
+    pub fn receive(&mut self, me: &str, from: &str, bundle: &Bundle, first: bool) -> bool {
+        self.take_records(&bundle.records, first);
         for used in &bundle.usage {
             self.add_usage(&used.key, from, used.date, used.seconds);
         }
@@ -201,7 +189,7 @@ impl Core {
             });
         }
         // Once more: what was just unlocked holds nothing back.
-        let all = self.take_records(&bundle.records);
+        let all = self.take_records(&bundle.records, first);
         self.settle();
         all
     }
@@ -212,21 +200,24 @@ impl Core {
         let run = self.clock.run;
         match &told.what {
             What::LockNow { profile, seconds } => {
+                if self.data.profiles.get(profile).is_none_or(|p| p.deleted) {
+                    return;
+                }
+                let opened_after = self.live.deeds.iter().any(|d| {
+                    matches!(&d.what, What::Open { profile: p, .. } if p == profile)
+                        && run.saturating_sub(d.at) < age
+                });
+                if !opened_after {
+                    self.lock_again(profile);
+                }
                 let left = seconds.saturating_sub(age);
-                if left == 0 || self.data.profiles.get(profile).is_none_or(|p| p.deleted) {
+                if left == 0 {
                     return;
                 }
                 let end = self.live.lock_now.entry(profile.clone()).or_default();
                 *end = (*end).max(run + left);
                 let since = self.live.since.entry(profile.clone()).or_insert(run);
                 *since = (*since).min(run.saturating_sub(age));
-                let opened_after = self.live.deeds.iter().any(|d| {
-                    matches!(&d.what, What::Open { profile: p, .. } if p == profile)
-                        && run.saturating_sub(d.at) < age
-                });
-                if !opened_after {
-                    self.live.pause.remove(profile);
-                }
             }
             What::Start { session } => {
                 let over = length(&session.mode).is_some_and(|length| age >= length);
@@ -254,16 +245,43 @@ impl Core {
             }
             What::Open {
                 profile,
-                until,
-                emergency,
+                choice,
+                emergency: false,
                 unlock,
-            } => self.open_as(profile, *until, *emergency, unlock, age),
+            } => self.unlock_as(profile, *choice, unlock, age),
+            What::Open {
+                profile, unlock, ..
+            } => self.emergency_as(profile, unlock, age),
+            What::Relock { profile } => self.lock_again(profile),
         }
     }
 
-    /// Opens a lock as another device did, unless it is locked otherwise here: another way
-    /// out, or a lock that began after that unlock.
-    fn open_as(&mut self, id: &str, until: Until, emergency: bool, unlock: &Unlock, age: u64) {
+    /// Takes a way out, or a choice, as another device did, unless the way out is set
+    /// otherwise here or the profile was locked again since.
+    fn unlock_as(&mut self, id: &str, choice: Option<Choice>, unlock: &Unlock, age: u64) {
+        let profile = self.data.profiles.get(id).filter(|p| !p.deleted);
+        if profile.is_none_or(|p| &p.value.unlock != unlock) {
+            return;
+        }
+        let run = self.clock.run;
+        let locked_since = self.live.deeds.iter().any(|d| {
+            matches!(&d.what, What::LockNow { profile, .. } | What::Relock { profile } if profile == id)
+                && run.saturating_sub(d.at) < age
+        });
+        if locked_since {
+            return;
+        }
+        match choice {
+            Some(choice) => self.choose(id, choice, age),
+            None => {
+                self.live.unlocked.insert(id.into());
+            }
+        }
+    }
+
+    /// Opens a lock as another device's emergency unlock did, unless it is locked
+    /// otherwise here: another way out, or a lock that began after that unlock.
+    fn emergency_as(&mut self, id: &str, unlock: &Unlock, age: u64) {
         let now = self.moment(0);
         let Some(profile) = self.data.profiles.get(id).filter(|p| !p.deleted) else {
             return;
@@ -285,29 +303,32 @@ impl Core {
         if newer_interval || newer_lock_now {
             return;
         }
-        if emergency {
-            let used = now.utc.saturating_sub_unsigned(age);
-            let last = self.data.emergency.entry(id.into()).or_insert(used);
-            *last = (*last).max(used);
-        }
-        match until {
-            Until::NextPeriod => self.open_lock(&Target::Profile(id.into()), until, emergency),
-            Until::Minutes => {
-                let left = (u64::from(unlock.minutes) * 60).saturating_sub(age);
-                if left > 0 {
-                    let end = now.run + left;
-                    self.live.pause.insert(id.into(), Pause { end, emergency });
-                }
-            }
-        }
+        let used = now.utc.saturating_sub_unsigned(age);
+        let last = self.data.emergency.entry(id.into()).or_insert(used);
+        *last = (*last).max(used);
+        self.open_until_next_lock(id);
     }
 
     /// Keeps the newer of each record, unless it would loosen a lock running here.
-    fn take_records(&mut self, records: &[Stored]) -> bool {
+    fn take_records(&mut self, records: &[Stored], first: bool) -> bool {
         let mut given = Data::default();
         for record in records {
             // One that cannot be read is left out.
             let _ = record.put_in(&mut given);
+        }
+        if first {
+            keep_both(&mut given.groups, &self.data.groups, |into, other| {
+                let before = into.apps.len();
+                into.apps.extend(other.apps.iter().cloned());
+                into.apps.len() > before
+            });
+            keep_both(&mut given.profiles, &self.data.profiles, join_profiles);
+            keep_both(&mut given.sessions, &self.data.sessions, |into, other| {
+                let before = into.groups.len();
+                into.groups.extend(other.groups.iter().cloned());
+                into.groups.len() > before
+            });
+            keep_both(&mut given.keys, &self.data.keys, |_, _| false);
         }
         let mut all = true;
         // Groups come first for the profiles that use them, and go last.
@@ -393,4 +414,81 @@ impl Core {
 
 fn newer<T>(given: &Record<T>, own: Option<&Record<T>>) -> bool {
     own.is_none_or(|own| given.changed > own.changed)
+}
+
+/// Turns each given record into what both devices hold after their first exchange: nothing
+/// removed, the other fields from the newer. `union` adds to the first what only the second
+/// has, and says whether it did. Both devices compute the same record and change time, and
+/// it is newer than a side that must take it.
+fn keep_both<K: Ord, T: Clone + Eq + Serialize>(
+    given: &mut BTreeMap<K, Record<T>>,
+    own: &BTreeMap<K, Record<T>>,
+    union: impl Fn(&mut T, &T) -> bool,
+) {
+    for (key, given) in given {
+        let Some(own) = own.get(key) else { continue };
+        let latest = given.changed.max(own.changed);
+        match (given.deleted, own.deleted) {
+            (true, true) => {}
+            // The deletion is ignored.
+            (true, false) | (false, true) => {
+                let (live, dead) = if given.deleted {
+                    (own.changed, given.changed)
+                } else {
+                    (given.changed, own.changed)
+                };
+                if given.deleted {
+                    given.value = own.value.clone();
+                    given.deleted = false;
+                }
+                given.changed = if live > dead {
+                    live
+                } else {
+                    dead.saturating_add(1)
+                };
+            }
+            (false, false) => {
+                let same = given.value == own.value;
+                let tie = given.changed == own.changed;
+                // Equal times are settled the same way on both sides.
+                let text = |value: &T| serde_json::to_string(value).unwrap_or_default();
+                let given_wins =
+                    given.changed > own.changed || tie && text(&given.value) > text(&own.value);
+                let added = if given_wins {
+                    union(&mut given.value, &own.value)
+                } else {
+                    let mut value = own.value.clone();
+                    let added = union(&mut value, &given.value);
+                    given.value = value;
+                    added
+                };
+                given.changed = if same || !tie && !added {
+                    latest
+                } else {
+                    latest.saturating_add(1)
+                };
+            }
+        }
+    }
+}
+
+fn join_profiles(into: &mut Profile, other: &Profile) -> bool {
+    let mut added = false;
+    for (group, rule) in &other.groups {
+        match into.groups.entry(group.clone()) {
+            Entry::Vacant(free) => {
+                free.insert(rule.clone());
+                added = true;
+            }
+            Entry::Occupied(mut own) => {
+                for (app, &minutes) in &rule.app_minutes {
+                    if let Entry::Vacant(free) = own.get_mut().app_minutes.entry(app.clone()) {
+                        free.insert(minutes);
+                        added = true;
+                    }
+                }
+            }
+        }
+    }
+    added
 }

@@ -47,7 +47,7 @@ The installed program is in `%LOCALAPPDATA%\Programs\afe-lock`, the data in `%LO
 | Open Calculator during the lock | closed at once and the block screen is shown | |
 | Block screen "Unlock..." | the window opens on the lock | |
 | Fold profile | the app is minimised and keeps running | |
-| Unlock by waiting | wait, confirm, app opens again; locks again after the minutes | |
+| Unlock by waiting | wait, confirm: unlockable, still blocked; pick 5 min: app opens, locks again after | |
 | Daily time | counts only while the app is in front; not while the session is locked (Win+L) or asleep | |
 | Window closed | blocking and counting go on | |
 | Task Manager, end the service `afe-lock.exe` | back within 10 seconds, the lock still there | |

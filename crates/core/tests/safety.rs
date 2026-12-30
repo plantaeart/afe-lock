@@ -158,8 +158,9 @@ fn test_t_unit_037_restart_keeps_everything() {
     let target = Target::Profile("p".into());
     s.core.request(&target, true).unwrap();
     s.minutes(60);
-    s.core.confirm(&target, Until::Minutes).unwrap();
+    s.core.confirm(&target).unwrap();
     s.minutes(15);
+    s.core.lock_now("p", 600, false).unwrap();
     s.core.request(&target, false).unwrap();
 
     s.restart(&monday("09:25"));
@@ -170,7 +171,7 @@ fn test_t_unit_037_restart_keeps_everything() {
         Err(Refusal::EmergencyAlreadyUsed)
     );
     s.minutes(10);
-    assert_eq!(s.core.confirm(&target, Until::NextPeriod), Ok(()));
+    assert_eq!(s.core.confirm(&target), Ok(()));
 }
 
 #[test]
@@ -187,10 +188,7 @@ fn test_t_unit_038_setting_the_clock_forward_shortens_nothing() {
     s.clock.utc += 2 * 3600;
     s.tick();
     assert!(s.blocked("game"));
-    assert_eq!(
-        s.core.confirm(&target, Until::NextPeriod),
-        Err(Refusal::NotYet)
-    );
+    assert_eq!(s.core.confirm(&target), Err(Refusal::NotYet));
     s.minutes(59);
     assert!(s.blocked("game"));
     s.minutes(1);

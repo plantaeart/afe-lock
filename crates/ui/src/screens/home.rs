@@ -1,6 +1,6 @@
 //! What is locked now, today's time and a lock in one press (S-UI-003).
 
-use afe_lock_core::{Id, Method, Profile, Target, Until, parse_minutes};
+use afe_lock_core::{Choice, Id, Method, OPEN_MINUTES, Profile, Target, parse_minutes};
 use gpui_kit::assets::IconName;
 use gpui_kit::{
     AnyElement, App, ClickEvent, Context, FontWeight, InteractiveElement as _, IntoElement,
@@ -9,8 +9,8 @@ use gpui_kit::{
 
 use super::model::said;
 use super::{
-    Action, Backend, Lock, Page, Permission, Question, Screens, Section, Then, Unlocked, Way,
-    groups, profiles,
+    Action, Backend, Lock, Opening, Page, Permission, Question, Screens, Section, Then, Unlocked,
+    Way, groups, profiles,
 };
 use crate::base::{
     BaseButton, BaseDialog, BaseInput, BaseProgressRing, BaseSegmented, focus_all, note,
@@ -20,7 +20,6 @@ use crate::complex::{
     ComplexSection, ComplexStatCard,
 };
 use crate::design::{Hue, glyph, time_words};
-use crate::face::{Face, face};
 
 const DURATIONS: [(&str, u32); 3] = [("30m", 30), ("1h", 60), ("2h", 120)];
 /// One hour, until another is picked.
@@ -50,13 +49,7 @@ impl<B: Backend> Screens<B> {
         });
         // A phone's ring of an unlocked profile says it already.
         let header = if calm && !(self.model.phone && !self.model.open.is_empty()) {
-            let action = div()
-                .flex()
-                .items_center()
-                .gap_3()
-                .child(face(Face::Happy, 48.))
-                .children(new);
-            Self::header("Home", "Nothing is locked.").action(action)
+            Self::header("Home", "Nothing is locked.")
         } else {
             // A phone's ring says it: the room goes to what follows.
             let about = if self.model.phone {
@@ -64,11 +57,11 @@ impl<B: Backend> Screens<B> {
             } else {
                 "What is locked now."
             };
-            let header = Self::header("Home", about);
-            match new {
-                Some(new) => header.action(new),
-                None => header,
-            }
+            Self::header("Home", about)
+        };
+        let header = match new {
+            Some(new) => header.action(new),
+            None => header,
         };
         let mut page = div().flex().flex_col().gap_6();
 
@@ -156,28 +149,34 @@ impl<B: Backend> Screens<B> {
         ComplexCard::new("blocking").child(said)
     }
 
-    /// An unlocked profile, in the panel a lock has: until when, and locking it again.
+    /// An unlocked profile, in the panel a lock has: how it was left, and locking it again.
     fn unlocked(&self, index: usize, open: &Unlocked, cx: &mut Context<Self>) -> AnyElement {
-        let about = match &open.until {
-            Some(hour) => format!("Locks again at {hour}"),
-            None => "Locks again at the next lock".to_owned(),
+        let (word, about) = match &open.state {
+            Opening::Until { hour, .. } => ("open", format!("Open until {hour}")),
+            Opening::NextLock => ("open", "Open until the next lock".to_owned()),
+            Opening::Off => ("off", "Off until you relock it".to_owned()),
+            Opening::Unlockable => ("unlockable", "You choose at the next lock".to_owned()),
         };
         let profile = self.model.profiles.iter().find(|p| p.id == open.profile);
         let apps = profile.map_or_else(Vec::new, |p| self.faces(p.groups.keys()));
-        let id = open.profile.clone();
-        let again = BaseButton::new(("relock", index), "Lock now")
-            .secondary()
-            .icon(IconName::Lock)
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.ask_lock(id.clone(), window, cx);
-            }));
+        // An emergency unlock leaves no lock to bring back: a new one is asked for.
+        let again = if matches!(open.state, Opening::NextLock) {
+            let id = open.profile.clone();
+            BaseButton::new(("relock", index), "Lock now").on_click(
+                cx.listener(move |this, _, window, cx| this.ask_lock(id.clone(), window, cx)),
+            )
+        } else {
+            BaseButton::new(("relock", index), "Relock")
+                .on_click(self.on(Action::Relock(open.profile.clone()), cx))
+        };
+        let again = again.secondary().icon(IconName::Lock);
         let opened = profile.map(|profile| Self::open_profile(profile.clone(), cx));
         if self.model.phone {
-            let mut panel = ComplexRingPanel::new(format!("{} is open", open.name), about)
+            let mut panel = ComplexRingPanel::new(format!("{} is {word}", open.name), about)
                 .unlocked()
                 .apps(apps)
                 .way(again);
-            if let Some((left, part)) = open.left {
+            if let Opening::Until { left, part, .. } = open.state {
                 panel = panel.left(part, clock(left));
             }
             match opened {
@@ -414,42 +413,81 @@ impl<B: Backend> Screens<B> {
                     .child(note(about, cx))
                     .into_any_element()
             }
-            Way::Ready { left, minutes } => {
+            Way::Ready { left } => {
                 let within = left.map_or_else(
                     || "Confirm before the lock ends".to_owned(),
                     |left| format!("Confirm within {}", clock(left)),
                 );
-                let confirm = |until| Action::Confirm {
-                    target: target.clone(),
-                    until,
+                // A session just stops.
+                let label = match target {
+                    Target::Profile(_) => "Confirm",
+                    Target::Session(_) => "Stop now",
                 };
-                // A session just stops: there is no next lock to wait for.
-                if matches!(target, Target::Session(_)) {
-                    let stop = BaseButton::new(("some", index), "Stop now")
-                        .primary()
-                        .on_click(self.on(confirm(Until::NextPeriod), cx));
-                    return div()
-                        .flex()
-                        .flex_col()
-                        .gap_2()
-                        .child(row.child(stop))
-                        .child(note(within, cx))
-                        .into_any_element();
-                }
-                let next = BaseButton::new(("next", index), "Unlock until the next lock")
-                    .secondary()
-                    .on_click(self.on(confirm(Until::NextPeriod), cx));
-                let some = BaseButton::new(("some", index), format!("Unlock for {minutes} min"))
+                let confirm = BaseButton::new(("confirm", index), label)
                     .primary()
-                    .on_click(self.on(confirm(Until::Minutes), cx));
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .child(row.child(some).child(next))
+                    .on_click(self.on(
+                        Action::Confirm {
+                            target: target.clone(),
+                        },
+                        cx,
+                    ));
+                self.centred_column()
+                    .child(row.child(confirm))
                     .child(note(within, cx))
                     .into_any_element()
             }
+            Way::Unlockable => {
+                let Target::Profile(profile) = target.clone() else {
+                    return row.into_any_element();
+                };
+                let mut open = |id: &'static str, label: String, choice: Choice| {
+                    let button = BaseButton::new((id, index), label);
+                    let button = match choice {
+                        Choice::Minutes(15) => button.primary(),
+                        _ => button.secondary(),
+                    };
+                    let profile = profile.clone();
+                    button.on_click(self.on(Action::Open { profile, choice }, cx))
+                };
+                let choices: Vec<_> = ["open-5", "open-15", "open-30"]
+                    .into_iter()
+                    .zip(OPEN_MINUTES)
+                    .map(|(id, m)| open(id, format!("{m} min"), Choice::Minutes(m)))
+                    .collect();
+                let off = open("open-off", "Unlock for good".to_owned(), Choice::Off);
+                let relock = BaseButton::new(("relock-lock", index), "Relock")
+                    .quiet()
+                    .icon(IconName::Lock)
+                    .on_click(self.on(Action::Relock(profile.clone()), cx));
+                let about = "Unlockable: still locked. Pick how long to open it.";
+                let about = div()
+                    .debug_selector(|| "unlockable-note".into())
+                    .child(note(about, cx));
+                self.centred_column()
+                    .child(row.children(choices))
+                    .child(self.centred_row().child(off).child(relock))
+                    .child(about)
+                    .into_any_element()
+            }
+        }
+    }
+
+    fn centred_row(&self) -> gpui_kit::Div {
+        let row = div().flex().flex_wrap().items_center().gap_2();
+        if self.model.phone {
+            row.justify_center()
+        } else {
+            row
+        }
+    }
+
+    /// Buttons over their note, in the middle under a phone's ring.
+    fn centred_column(&self) -> gpui_kit::Div {
+        let column = div().flex().flex_col().gap_2();
+        if self.model.phone {
+            column.items_center()
+        } else {
+            column
         }
     }
 

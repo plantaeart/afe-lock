@@ -53,15 +53,16 @@ impl RenderOnce for ComplexPageHeader {
             .flex()
             .flex_wrap()
             .items_start()
-            .justify_between()
             .gap_4()
             .w_full()
             .child(
+                // Takes what the guard leaves, so only the page's button wraps on a phone.
                 div()
                     .flex()
                     .items_center()
                     .gap_3()
-                    .min_w_0()
+                    .flex_1()
+                    .min_w(px(200.))
                     .children(self.back.map(|(label, handler)| {
                         BaseButton::new("way-back", label)
                             .way_back()
@@ -83,6 +84,12 @@ impl RenderOnce for ComplexPageHeader {
                             )
                             .children((!self.about.is_empty()).then(|| note(self.about, cx))),
                     ),
+            )
+            // The guard is on every page, before the page's own button.
+            .child(
+                div()
+                    .debug_selector(|| "header-guard".into())
+                    .child(face(Face::Happy, 44.)),
             )
             .children(self.action)
     }

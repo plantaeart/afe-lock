@@ -550,7 +550,7 @@ fn test_t_unit_084_another_profile_cannot_loosen_a_locked_daily_time() {
     let b = Target::Profile("b".into());
     s.core.request(&b, true).unwrap();
     s.minutes(60);
-    s.core.confirm(&b, Until::NextPeriod).unwrap();
+    s.core.confirm(&b).unwrap();
     assert!(s.blocked("game"), "a still holds it, at the lowest time");
 
     let mut looser = s.core.profile("b").unwrap().value.clone();

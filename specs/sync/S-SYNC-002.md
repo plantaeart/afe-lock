@@ -23,7 +23,13 @@ tests:
   - T-UNIT-103
   - T-UNIT-104
   - T-UNIT-105
+  - T-UNIT-110
+  - T-UNIT-111
+  - T-UNIT-112
+  - T-UNIT-113
   - T-DESK-049
+  - T-DESK-056
+  - T-DESK-057
   - T-GUI-083
   - T-GUI-084
   - T-AND-031
@@ -40,11 +46,13 @@ A profile made once blocks on every device of the user, and a lock holds on all 
 - R2 If a change from the other device would loosen what is locked here (S-CORE-004), the system shall keep its own version, and take the change once unlocked.
 - R3 The system shall count time used on either device against the same daily time, and keep the later emergency use.
 - R4 When lock now starts on one device, the system shall lock the same profile on the other for the same time left.
-- R5 When a lock is opened on one device, the system shall open it the same way on the other, if it was locked there then and the profile's unlock settings are the same.
+- R5 When a profile is confirmed, opened or turned off on one device, the system shall do the same on the other if its unlock settings are the same there, and relocking on one shall always relock both.
 - R6 When a Focus starts for the other device or both, the system shall run it there, and stopping it shall stop it on both.
 - R7 When a new device pairs, the system shall give it all of this, running locks included.
 - R8 While apps are chosen for a group, the system shall also list the apps of each paired device, marked with its name.
 - R9 When a Focus is set up with a paired device, the system shall let the user choose this device, the others or both, with both chosen first.
+- R10 The system shall give each paired device the icon of each app once, keep only pictures of at most 256 KiB that are what they claim to be, and delete them with the device.
+- R11 In the first exchange after pairing, the system shall only add: apps and groups of both are kept, and nothing is removed.
 
 ## Invariants
 
@@ -65,7 +73,12 @@ A profile made once blocks on every device of the user, and a lock holds on all 
 - A10 (R1) Given two services, when one saves a group and they exchange, then the other has it, and nothing is sent again while nothing changes. [T-DESK-049]
 - A11 (R8) Given a paired phone, when a group's apps are chosen, then its apps are listed with its name, and saving keeps both. [T-GUI-083]
 - A12 (R9) Given a paired device, when a Focus is set up, then where it blocks can be chosen; without one it is not asked. [T-GUI-084]
-- A13 (R1, R4) Given the virtual phone paired with a computer that runs a lock now, then the phone leaves the locked app. [T-AND-031]
+- A13 (R1, R4) Given the virtual phone paired with a computer that runs a lock now, then the phone leaves the locked app, and the computer gets its icons and version. [T-AND-031]
+- A14 (R5) Given a confirm, an opening and a relock on one device, when exchanged, then each happens once on the other and a newer relock is not undone. [T-UNIT-110]
+- A15 (R11) Given apps of two kinds, when one kind is forgotten, then only those and what they alone filled go, with no mark of a removal. [T-UNIT-111]
+- A16 (R11) Given two halves of a group, each device having forgotten the other's apps, when first exchanged, then both have the whole group and stay so. [T-UNIT-112]
+- A17 (R11) Given a record removed on one, when first exchanged, then the other keeps it; a later removal is passed on. [T-UNIT-113]
+- A18 (R10) Given a paired phone's apps, then each icon arrives once and goes when the phone is removed; a file too big or no picture is not taken. [T-DESK-056, T-DESK-057]
 
 ## Decisions
 

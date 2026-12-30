@@ -1,0 +1,32 @@
+# Changelog
+
+The format is [Keep a Changelog](https://keepachangelog.com); versions follow
+[semver](https://semver.org). Settings shows the version on each device.
+
+## [Unreleased]
+
+## [0.2.0] - 2026-12-30
+
+### Added
+
+- Pair a phone with a computer by QR code, and share profiles, groups, locks and app icons.
+- A card for the paired device with its name, maker, model and version; it can be renamed.
+- Phone and computer marks on apps and groups, and an All / Phone / Computer filter.
+- Hour wheels on the phone, and a 12 or 24 hour clock setting.
+- The version in Settings.
+
+### Changed
+
+- Unlocking: after the wait and the confirm, the profile is "Unlockable": still locked
+  until you open it for 5, 15 or 30 minutes, unlock it for good, or relock it. "Unlock
+  until the next lock" and the profile's unlock time are gone.
+- The time to confirm within can be your own.
+- Removing a paired device removes its apps from your groups; only one phone and one
+  computer can be paired.
+- New groups, profiles and Focus no longer put the keyboard in their name.
+- The guard is at the top of every page.
+- The phone app is an optimised build, and its long app list scrolls much faster.
+
+### Fixed
+
+- The logo shows in the app menu even when another app left an old icon index.

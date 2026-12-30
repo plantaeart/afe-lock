@@ -97,7 +97,13 @@ pub(crate) struct Running {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub(crate) struct Pause {
     pub end: u64,
-    pub emergency: bool,
+}
+
+/// A profile turned off: what was already used up then stays blocked that day.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct Off {
+    pub date: NaiveDate,
+    pub used_up: BTreeSet<Id>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -119,7 +125,14 @@ pub(crate) struct Live {
     /// Per profile, the run second at which lock now ends.
     pub lock_now: BTreeMap<Id, u64>,
     pub running: BTreeMap<Id, Running>,
+    /// Profiles open for some minutes.
     pub pause: BTreeMap<Id, Pause>,
+    /// Profiles whose way out was taken, until they are locked again.
+    #[serde(default)]
+    pub unlocked: BTreeSet<Id>,
+    /// Among them, those turned off.
+    #[serde(default)]
+    pub off: BTreeMap<Id, Off>,
     pub pending: Vec<(Target, Pending)>,
     pub windows: BTreeMap<Id, BTreeMap<NaiveDateTime, Window>>,
     /// Intervals unlocked until the next one.

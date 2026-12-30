@@ -2,13 +2,17 @@
 //! network here: [`crate::net`] only carries these messages.
 
 use std::collections::BTreeMap;
+use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use afe_lock_core::{Bundle, Platform};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::desk::System;
+use crate::icons::{self, Icon};
 use crate::service::Service;
 
 /// What a code starts with.
@@ -17,12 +21,17 @@ const PREFIX: &str = "afelock1:";
 const CODE_SECONDS: u64 = 5 * 60;
 /// How long a phone tries to reach the computer whose code it scanned.
 const JOIN_SECONDS: u64 = 30;
+/// The longest name a paired device can be given here.
+const NAME: usize = 40;
 
 /// An app of a paired device.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct PeerApp {
     pub id: String,
     pub name: String,
+    /// The digest of its icon.
+    #[serde(default)]
+    pub icon: Option<String>,
 }
 
 /// A paired device, as the screens list it.
@@ -32,6 +41,13 @@ pub struct Device {
     pub id: String,
     pub name: String,
     pub platform: Platform,
+    #[serde(default)]
+    pub brand: String,
+    #[serde(default)]
+    pub model: String,
+    /// The version of afe-lock it runs.
+    #[serde(default)]
+    pub version: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -44,6 +60,12 @@ pub(crate) struct Peer {
     held: String,
     /// Removed here: it is told so at the next call.
     leaving: bool,
+    /// Nothing was taken from it yet: the first exchange removes nothing.
+    #[serde(default)]
+    fresh: bool,
+    /// What it is called here, when the user has said.
+    #[serde(default)]
+    alias: Option<String>,
 }
 
 /// What is kept: never part of a backup, nor shown to a window.
@@ -72,6 +94,10 @@ pub(crate) struct Pairing {
     joining: Option<Joining>,
     /// What each peer says it holds of this device.
     theirs: BTreeMap<String, String>,
+    /// The icons each peer asked for, to go with the next message.
+    wanted: BTreeMap<String, Vec<String>>,
+    /// The digest of each icon file of this device, as of when it was read.
+    digests: BTreeMap<PathBuf, (SystemTime, Option<String>)>,
     pub trouble: Option<String>,
 }
 
@@ -92,6 +118,8 @@ struct Content {
 enum Refused {
     Code,
     Unpaired,
+    /// Paired with another one already.
+    Taken,
 }
 
 /// What one device says to another, in either direction.
@@ -101,6 +129,17 @@ pub struct Message {
     secret: Option<String>,
     name: String,
     platform: Platform,
+    #[serde(default)]
+    brand: String,
+    #[serde(default)]
+    model: String,
+    #[serde(default)]
+    version: String,
+    /// The icons of the other's apps that are not held yet.
+    #[serde(default)]
+    want: Vec<String>,
+    #[serde(default)]
+    icons: Vec<Icon>,
     /// The digest of what was last taken from the other.
     held: String,
     /// The digest of what this side has now.
@@ -120,6 +159,10 @@ impl Message {
 
     pub fn refused(&self) -> bool {
         self.refused.is_some()
+    }
+
+    pub fn carries_icons(&self) -> bool {
+        !self.icons.is_empty()
     }
 }
 
@@ -171,7 +214,23 @@ impl<S: System> Service<S> {
         Some(format!("{PREFIX}{}", serde_json::to_string(&code).ok()?))
     }
 
+    /// Only one device is paired at a time (S-SYNC-001 R8): refuses another than `id`.
+    fn alone(&self, id: Option<&str>) -> Result<(), String> {
+        let other = self.peers().find(|p| Some(p.device.id.as_str()) != id);
+        other.map_or(Ok(()), |peer| {
+            let kind = match peer.device.platform {
+                Platform::Phone => "phone",
+                Platform::Desktop => "computer",
+            };
+            let name = peer.alias.as_ref().unwrap_or(&peer.device.name);
+            Err(format!(
+                "Remove {name} first: one {kind} is paired at a time"
+            ))
+        })
+    }
+
     pub(crate) fn show_code(&mut self) -> Result<(), String> {
+        self.alone(None)?;
         let secret = secret().ok_or("No code could be made")?;
         self.pairing.code = Some((secret, self.mono() + CODE_SECONDS));
         self.pairing.trouble = None;
@@ -190,6 +249,11 @@ impl<S: System> Service<S> {
         if code.id == self.shelf.id {
             return Err("This is this device's own code".into());
         }
+        self.alone(Some(&code.id))?;
+        // Removed here and not told yet: it is paired anew instead.
+        self.shelf
+            .peers
+            .retain(|p| !(p.leaving && p.device.id == code.id));
         self.pairing.trouble = None;
         self.pairing.joining = Some(Joining {
             id: code.id,
@@ -201,6 +265,7 @@ impl<S: System> Service<S> {
     }
 
     pub(crate) fn unpair(&mut self, id: &str) {
+        self.lose(id);
         // The caller tells the other side; the one called refuses its next call.
         self.shelf.peers.retain_mut(|peer| {
             if peer.device.id != id {
@@ -209,13 +274,113 @@ impl<S: System> Service<S> {
             peer.leaving = peer.addr.is_some();
             peer.leaving
         });
-        self.pairing.theirs.remove(id);
         self.keep_shelf();
     }
 
+    /// What goes with a device that is no longer paired: its apps and their icons
+    /// (S-SYNC-001 R5). Nothing of it, if it was not paired.
+    fn lose(&mut self, id: &str) {
+        self.pairing.theirs.remove(id);
+        self.pairing.wanted.remove(id);
+        let Some(platform) = self
+            .peers()
+            .find(|p| p.device.id == id)
+            .map(|p| p.device.platform)
+        else {
+            return;
+        };
+        if platform != self.platform() {
+            self.core_mut().forget(platform);
+        }
+        let _ = fs::remove_dir_all(self.peer_icons());
+    }
+
+    pub(crate) fn rename(&mut self, id: &str, name: &str) {
+        let name: String = name.trim().chars().take(NAME).collect();
+        if let Some(peer) = self.shelf.peers.iter_mut().find(|p| p.device.id == id) {
+            peer.alias = (!name.is_empty()).then_some(name);
+            self.keep_shelf();
+        }
+    }
+
     pub(crate) fn devices(&self) -> Vec<Device> {
-        let peers = self.shelf.peers.iter().filter(|p| !p.leaving);
-        peers.map(|p| p.device.clone()).collect()
+        self.peers()
+            .map(|p| {
+                let mut device = p.device.clone();
+                if let Some(alias) = &p.alias {
+                    device.name.clone_from(alias);
+                }
+                device
+            })
+            .collect()
+    }
+
+    /// What removing the paired device would take away from here.
+    pub(crate) fn unpairing(&self) -> Vec<String> {
+        let other = self
+            .peers()
+            .map(|p| p.device.platform)
+            .find(|&p| p != self.platform());
+        other.map_or_else(Vec::new, |platform| self.core().would_forget(platform))
+    }
+
+    pub(crate) fn peer_icons(&self) -> PathBuf {
+        self.folder().join("peer-icons")
+    }
+
+    /// The digest of an icon file, read again only once it changes.
+    fn digest_of(&mut self, path: &Path) -> Option<String> {
+        let changed = fs::metadata(path).and_then(|m| m.modified()).ok()?;
+        match self.pairing.digests.get(path) {
+            Some((at, digest)) if *at == changed => digest.clone(),
+            _ => {
+                let digest = icons::digest(path);
+                let known = (changed, digest.clone());
+                self.pairing.digests.insert(path.into(), known);
+                digest
+            }
+        }
+    }
+
+    /// This device's apps, as a paired one is told of them, and the file of each icon.
+    fn own_apps(&mut self) -> (Vec<PeerApp>, BTreeMap<String, PathBuf>) {
+        let mut files = BTreeMap::new();
+        let listed: Vec<_> = self.listed_apps();
+        let apps = listed
+            .into_iter()
+            .map(|(id, name, icon)| {
+                let digest = icon.and_then(|path| {
+                    let digest = self.digest_of(&path)?;
+                    files.insert(digest.clone(), path);
+                    Some(digest)
+                });
+                PeerApp {
+                    id,
+                    name,
+                    icon: digest,
+                }
+            })
+            .collect();
+        (apps, files)
+    }
+
+    /// The icons of a peer's apps that are still to come.
+    fn missing(&self, from: &str) -> Vec<String> {
+        let folder = self.peer_icons();
+        let apps = self.peers().find(|p| p.device.id == from).into_iter();
+        let mut missing: Vec<String> = apps
+            .flat_map(|p| &p.apps)
+            .filter_map(|app| app.icon.clone())
+            .filter(|digest| icons::kept(&folder, digest).is_none())
+            .collect();
+        missing.sort();
+        missing.dedup();
+        missing
+    }
+
+    /// Whether the next call should not wait.
+    pub fn hurry(&self) -> bool {
+        self.pairing.joining.is_some() || !self.pairing.wanted.is_empty()
     }
 
     pub(crate) fn peers(&self) -> impl Iterator<Item = &Peer> {
@@ -251,45 +416,53 @@ impl<S: System> Service<S> {
         joining.chain(peers).collect()
     }
 
-    /// Whether a code was just scanned: the call should not wait.
-    pub fn joining(&self) -> bool {
-        self.pairing.joining.is_some()
-    }
-
-    fn content(&self) -> (String, Content) {
-        let bundle = self.core().share(&self.shelf.id);
-        let apps = self.shared_apps();
-        let mut hasher = DefaultHasher::new();
-        (self.system_name(), &apps).hash(&mut hasher);
-        let digest = format!("{}{:x}", bundle.digest(), hasher.finish());
-        (digest, Content { bundle, apps })
-    }
-
     /// What to say to a paired device, or to the one being joined.
     pub fn message(&mut self, to: &str) -> Message {
-        let (digest, content) = self.content();
+        let bundle = self.core().share(&self.shelf.id);
+        let (apps, files) = self.own_apps();
+        let mut hasher = DefaultHasher::new();
+        (self.system_name(), self.system_about(), &apps).hash(&mut hasher);
+        let digest = format!("{}{:x}", bundle.digest(), hasher.finish());
         let peer = self.shelf.peers.iter().find(|p| p.device.id == to);
         let joining = self.pairing.joining.as_ref().filter(|j| j.id == to);
         let known = self.pairing.theirs.get(to) == Some(&digest);
         let bye = peer.is_some_and(|p| p.leaving);
+        let secret = joining.map(|j| j.secret.clone());
+        let held = peer.map(|p| p.held.clone()).unwrap_or_default();
+        let mut size = 0;
+        let asked = self.pairing.wanted.remove(to).unwrap_or_default();
+        let icons = asked
+            .iter()
+            .filter_map(|digest| icons::pack(digest, files.get(digest)?))
+            .take_while(|icon| {
+                size += icon.size();
+                size <= icons::PER_MESSAGE
+            })
+            .collect();
         Message {
-            secret: joining.map(|j| j.secret.clone()),
-            name: self.system_name(),
-            platform: self.platform(),
-            held: peer.map(|p| p.held.clone()).unwrap_or_default(),
+            secret,
+            held,
             digest,
-            content: (!known && !bye).then_some(content),
+            content: (!known && !bye).then_some(Content { bundle, apps }),
             bye,
-            refused: None,
+            want: self.missing(to),
+            icons,
+            ..self.plain(None)
         }
     }
 
     /// An answer that tells nothing of this device.
     fn plain(&self, refused: Option<Refused>) -> Message {
+        let (brand, model) = self.system_about();
         Message {
             secret: None,
             name: self.system_name(),
             platform: self.platform(),
+            brand,
+            model,
+            version: env!("CARGO_PKG_VERSION").into(),
+            want: Vec::new(),
+            icons: Vec::new(),
             held: String::new(),
             digest: String::new(),
             content: None,
@@ -302,23 +475,30 @@ impl<S: System> Service<S> {
     pub fn answer(&mut self, from: &str, message: Message) -> Message {
         let known = self.peers().any(|p| p.device.id == from);
         if message.bye {
+            self.lose(from);
             self.shelf.peers.retain(|p| p.device.id != from);
-            self.pairing.theirs.remove(from);
             self.keep_shelf();
             return self.plain(None);
         }
-        if !known {
-            let Some(secret) = &message.secret else {
-                return self.plain(Some(Refused::Unpaired));
-            };
-            let now = self.mono();
-            let right = self.pairing.code.as_ref();
-            if right.is_none_or(|(code, until)| code != secret || now >= *until) {
-                return self.plain(Some(Refused::Code));
+        let now = self.mono();
+        let right = self
+            .pairing
+            .code
+            .as_ref()
+            .is_some_and(|(code, until)| message.secret.as_ref() == Some(code) && now < *until);
+        if right {
+            if self.alone(Some(from)).is_err() {
+                return self.plain(Some(Refused::Taken));
             }
             // Good once.
             self.pairing.code = None;
+            self.shelf.peers.retain(|p| p.device.id != from);
             self.add_peer(from, &message, None);
+        } else if !known {
+            return self.plain(Some(match message.secret {
+                Some(_) => Refused::Code,
+                None => Refused::Unpaired,
+            }));
         }
         self.pairing
             .theirs
@@ -336,7 +516,12 @@ impl<S: System> Service<S> {
                     "Pairing failed: this code no longer works. Ask for a new one.".into()
                 }
                 Refused::Unpaired => format!("{} no longer shares with this device", reply.name),
+                Refused::Taken => format!(
+                    "Pairing failed: {} is already paired with another phone",
+                    reply.name
+                ),
             });
+            self.lose(from);
             self.shelf.peers.retain(|p| p.device.id != from);
             self.keep_shelf();
             return;
@@ -361,34 +546,57 @@ impl<S: System> Service<S> {
     }
 
     fn add_peer(&mut self, id: &str, message: &Message, addr: Option<Value>) {
+        // What it held of this device before is gone with that pairing.
+        self.pairing.theirs.remove(id);
         self.shelf.peers.push(Peer {
             device: Device {
                 id: id.into(),
                 name: message.name.clone(),
                 platform: message.platform,
+                brand: message.brand.clone(),
+                model: message.model.clone(),
+                version: message.version.clone(),
             },
             apps: Vec::new(),
             addr,
             held: String::new(),
             leaving: false,
+            fresh: true,
+            alias: None,
         });
         self.keep_shelf();
     }
 
     fn take(&mut self, from: &str, message: Message) {
+        let Some(peer) = self.peers().find(|p| p.device.id == from) else {
+            return;
+        };
+        let fresh = peer.fresh;
+        // Only what was asked for, one of its apps' icons, is kept.
+        let folder = self.peer_icons();
+        let missing = self.missing(from);
+        for icon in &message.icons {
+            if missing.contains(&icon.digest) {
+                icons::keep(&folder, icon);
+            }
+        }
+        if !message.want.is_empty() {
+            self.pairing.wanted.insert(from.into(), message.want);
+        }
         let Some(content) = message.content else {
             return;
         };
-        if !self.peers().any(|p| p.device.id == from) {
-            return;
-        }
         let me = self.shelf.id.clone();
-        let all = self.core_mut().receive(&me, from, &content.bundle);
+        let all = self.core_mut().receive(&me, from, &content.bundle, fresh);
         if let Some(peer) = self.shelf.peers.iter_mut().find(|p| p.device.id == from) {
             peer.device.name = message.name;
+            peer.device.brand = message.brand;
+            peer.device.model = message.model;
+            peer.device.version = message.version;
             peer.apps = content.apps;
             // What a lock held back is asked for again.
             peer.held = if all { message.digest } else { String::new() };
+            peer.fresh = fresh && !all;
         }
         self.keep_shelf();
     }

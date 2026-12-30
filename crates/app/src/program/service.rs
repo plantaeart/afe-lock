@@ -38,14 +38,17 @@ impl Render for Warning {
 /// The block screen of one app.
 pub struct BlockView {
     blocked: Blocked,
+    /// Hours are read on a 12 hour clock.
+    twelve: bool,
     unlock: Rc<dyn Fn()>,
 }
 
 impl BlockView {
     /// `unlock` opens the window, where the lock that can be left is shown first.
-    pub fn new(blocked: Blocked, unlock: impl Fn() + 'static) -> BlockView {
+    pub fn new(blocked: Blocked, twelve: bool, unlock: impl Fn() + 'static) -> BlockView {
         BlockView {
             blocked,
+            twelve,
             unlock: Rc::new(unlock),
         }
     }
@@ -53,7 +56,7 @@ impl BlockView {
 
 impl Render for BlockView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let until = crate::view::free_words(self.blocked.free_at);
+        let until = crate::view::free_words(self.blocked.free_at, self.twelve);
         let screen = ComplexBlockScreen::new("blocked", &self.blocked.name, until)
             .frameless()
             .on_back(|_, window, _| window.remove_window());
@@ -132,10 +135,12 @@ fn open_window() {
     }
 }
 
-fn open_block_screen(blocked: Blocked, cx: &mut App) -> Option<WindowHandle<Root>> {
+fn open_block_screen(blocked: Blocked, twelve: bool, cx: &mut App) -> Option<WindowHandle<Root>> {
     let options = options(BLOCK_WINDOW, (340., 520.), cx);
     report_failure(cx.open_window(options, |window, cx| {
-        let view: AnyView = cx.new(|_| BlockView::new(blocked, open_window)).into();
+        let view: AnyView = cx
+            .new(|_| BlockView::new(blocked, twelve, open_window))
+            .into();
         base::root(view, window, cx)
     }))
 }
@@ -177,10 +182,11 @@ fn watch<S: System + Send + 'static>(service: Arc<Mutex<Service<S>>>) {
                     }
                     // shortcut: the desktop is asked from the window thread; move it off
                     // if the windows ever stutter.
-                    let (report, look) = {
+                    let (report, look, twelve) = {
                         let mut service = lock(&service);
                         let report = service.tick(now());
-                        (report, view::look(service.settings()))
+                        let settings = service.settings();
+                        (report, view::look(settings), view::twelve(settings))
                     };
                     cx.update(|cx| {
                         // The desktop tells its light or dark setting a little after the start.
@@ -213,7 +219,7 @@ fn watch<S: System + Send + 'static>(service: Arc<Mutex<Service<S>>>) {
                                 continue;
                             }
                             let name = blocked.name.clone();
-                            if let Some(window) = open_block_screen(blocked, cx) {
+                            if let Some(window) = open_block_screen(blocked, twelve, cx) {
                                 screens.push((name, window));
                             }
                         }

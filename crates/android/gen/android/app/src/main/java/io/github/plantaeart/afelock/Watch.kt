@@ -249,7 +249,10 @@ object Watch {
       .forEach { protected.add(it.packageName) }
 
     Core.call(
-      JSONObject().put("op", "apps").put("name", Build.MODEL)
+      JSONObject().put("op", "apps")
+        // The name the user gave the phone, else its model.
+        .put("name", Settings.Global.getString(app.contentResolver, "device_name") ?: Build.MODEL)
+        .put("brand", Build.MANUFACTURER).put("model", Build.MODEL)
         .put("dir", File(app.filesDir, "data").path)
         .put("apps", apps).put("protected", JSONArray(protected)).put("clock", clock())
         .toString()

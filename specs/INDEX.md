@@ -21,7 +21,7 @@ The rules are in `specs/spec-template.yaml`; the method is the `afe-spec` skill.
 | UI | 0 | 3 | 2 | 0 | 0 | 5 |
 | OPS | 0 | 0 | 0 | 0 | 0 | 0 |
 
-Test codes in test names: UNIT 98, GUI 84, AND 0, DESK 51.
+Test codes in test names: UNIT 106, GUI 99, AND 0, DESK 57.
 
 ## CORE
 
@@ -31,7 +31,7 @@ Profiles, schedules, locks, limits and unlock rules.
 | --- | --- | --- | --- |
 | `S-CORE-001` | Profiles and groups | implemented | Groups are sets of apps with an icon; profiles use them and say how each one locks and how to unlock. |
 | `S-CORE-002` | When apps are locked | implemented | Interval, one-off interval, lock now and daily time for a group or an app. |
-| `S-CORE-003` | Unlocking | implemented | Unlock methods, emergency unlock, and unlocking until the next lock or for some minutes. |
+| `S-CORE-003` | Unlocking | implemented | Unlock methods, then an unlockable profile opened for 5, 15 or 30 minutes or turned off until relocked, and the emergency unlock. |
 | `S-CORE-004` | Changes while a profile is locked | implemented | A locked profile can only be made stricter; its unlock settings are frozen. |
 | `S-CORE-005` | Focus sessions | implemented, high | Timer, Pomodoro and stopwatch sessions that block chosen groups on this device, the other one or both. |
 | `S-CORE-006` | Backup file | implemented, critical | Export everything to one file and restore it, without lifting a lock or revealing unlock codes. |

@@ -439,8 +439,8 @@ impl Core {
             return Err(Refusal::Locked);
         }
         self.live.lock_now.insert(profile.to_owned(), end);
-        // Asked to lock: minutes it was unlocked for are over.
-        self.live.pause.remove(profile);
+        // Asked to lock: an unlock taken before is over.
+        self.lock_again(profile);
         self.did(What::LockNow {
             profile: profile.to_owned(),
             seconds,
@@ -465,6 +465,92 @@ impl Core {
         record.changed = now;
         record.deleted = true;
         Ok(())
+    }
+
+    /// The groups, profiles and saved sessions that have apps of `platform` and no other.
+    fn only_of(&self, platform: Platform) -> (BTreeSet<Id>, BTreeSet<Id>, BTreeSet<Id>) {
+        let groups: BTreeSet<Id> = self
+            .groups()
+            .filter(|g| !g.apps.is_empty() && g.apps.iter().all(|a| a.platform == platform))
+            .map(|g| g.id.clone())
+            .collect();
+        let profiles = self
+            .profiles()
+            .filter(|p| !p.groups.is_empty() && p.groups.keys().all(|g| groups.contains(g)))
+            .map(|p| p.id.clone())
+            .collect();
+        let sessions = self
+            .saved_sessions()
+            .filter(|s| !s.groups.is_empty() && s.groups.is_subset(&groups))
+            .map(|s| s.id.clone())
+            .collect();
+        (groups, profiles, sessions)
+    }
+
+    /// The names of what [`Core::forget`] would remove: groups, profiles, then saved Focus.
+    pub fn would_forget(&self, platform: Platform) -> Vec<String> {
+        let (groups, profiles, sessions) = self.only_of(platform);
+        let groups = groups.iter().filter_map(|id| self.data.groups.get(id));
+        let profiles = profiles.iter().filter_map(|id| self.data.profiles.get(id));
+        let sessions = sessions.iter().filter_map(|id| self.data.sessions.get(id));
+        groups
+            .map(|r| r.value.name.clone())
+            .chain(profiles.map(|r| r.value.name.clone()))
+            .chain(sessions.map(|r| r.value.name.clone()))
+            .collect()
+    }
+
+    /// Removes what belongs only to apps of a device no longer paired. No deletion is
+    /// recorded: pairing again brings it back, and nothing is deleted on that device.
+    pub fn forget(&mut self, platform: Platform) {
+        let (groups, profiles, sessions) = self.only_of(platform);
+        let own_times = format!("app:{platform:?}:");
+        for id in &groups {
+            self.data.groups.remove(id);
+        }
+        self.data.profiles.retain(|id, _| !profiles.contains(id));
+        self.data.sessions.retain(|id, _| !sessions.contains(id));
+        for record in self.data.groups.values_mut().filter(|r| !r.deleted) {
+            record.value.apps.retain(|a| a.platform != platform);
+        }
+        for record in self.data.profiles.values_mut() {
+            record.value.groups.retain(|g, _| !groups.contains(g));
+            for rule in record.value.groups.values_mut() {
+                rule.app_minutes.retain(|a, _| a.platform != platform);
+            }
+        }
+        for record in self.data.sessions.values_mut() {
+            record.value.groups.retain(|g| !groups.contains(g));
+        }
+        let gone = |key: &Id| groups.contains(key) || key.starts_with(&own_times);
+        self.data.usage.retain(|key, _| !gone(key));
+        for opened in self.live.opened_time.values_mut() {
+            opened.retain(|key, _| !gone(key));
+        }
+        let mut stopped = BTreeSet::new();
+        self.live.running.retain(|id, running| {
+            let held = &mut running.session.groups;
+            let had = !held.is_empty();
+            held.retain(|g| !groups.contains(g));
+            let keep = !had || !held.is_empty();
+            if !keep {
+                stopped.insert(id.clone());
+            }
+            keep
+        });
+        for id in &profiles {
+            self.lock_again(id);
+            self.data.emergency.remove(id);
+            self.live.lock_now.remove(id);
+            self.live.windows.remove(id);
+            self.live.opened_windows.remove(id);
+            self.live.opened_time.remove(id);
+        }
+        self.live.pending.retain(|(target, _)| match target {
+            Target::Profile(id) => !profiles.contains(id),
+            Target::Session(id) => !stopped.contains(id),
+        });
+        self.settle();
     }
 
     pub fn start_session(&mut self, session: Session, confirmed: bool) -> Result<(), Refusal> {

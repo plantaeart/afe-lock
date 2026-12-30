@@ -42,6 +42,10 @@ pub trait System {
     fn name(&self) -> String {
         "Computer".into()
     }
+    /// Its maker and model, as paired devices show them.
+    fn about(&self) -> (String, String) {
+        (String::new(), String::new())
+    }
     /// What the core is told about this device.
     fn config(&self) -> Config {
         config("desktop")

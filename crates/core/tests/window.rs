@@ -74,7 +74,7 @@ fn a_used_emergency_says_when_it_comes_back() {
     let target = Target::Profile("work".into());
     sim.core.request(&target, true).unwrap();
     sim.minutes(60);
-    sim.core.confirm(&target, Until::Minutes).unwrap();
+    sim.core.confirm(&target).unwrap();
     let back = sim.clock.utc + 7 * 86_400;
     assert_eq!(sim.core.status("work").unwrap().emergency_back, Some(back));
 }
@@ -130,7 +130,7 @@ fn locking_now_ends_the_minutes_a_profile_was_unlocked_for() {
     let mut sim = fun();
     sim.profile("work", &["fun"]);
     sim.core.lock_now("work", 60, false).unwrap();
-    sim.unlock("work", Until::Minutes);
+    sim.unlock("work", Choice::Minutes(15));
     assert!(!sim.blocked("game"));
 
     sim.core.lock_now("work", 60, false).unwrap();

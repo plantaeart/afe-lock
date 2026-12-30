@@ -4,11 +4,16 @@ use std::path::PathBuf;
 
 use afe_lock_core::Method;
 use gpui_kit::assets::IconName;
-use gpui_kit::{Context, ParentElement as _, PathPromptOptions, Styled as _, Window, div};
+use gpui_kit::{
+    Context, FontWeight, InteractiveElement as _, ParentElement as _, PathPromptOptions,
+    Styled as _, Window, div, px,
+};
 
-use super::{Action, Backend, Page, Question, Screens, Then, dark_window};
-use crate::base::{BaseButton, BaseQr, BaseSegmented, note};
-use crate::complex::{ComplexPaletteSwatch, ComplexSection};
+use super::{Action, Backend, Page, Paired, Question, Screens, Then, dark_window, kind_mark};
+use crate::base::{
+    BaseButton, BaseInput, BaseQr, BaseSegmented, focus_all, hex, icon, note, tokens,
+};
+use crate::complex::{ComplexCard, ComplexPaletteSwatch, ComplexSection};
 use crate::design::{Mode, PALETTES, is_dark, palette};
 
 const MODES: [Mode; 3] = [Mode::System, Mode::Light, Mode::Dark];
@@ -51,39 +56,113 @@ impl<B: Backend> Screens<B> {
         .detach();
     }
 
-    /// The paired devices, and how one is added.
+    /// A paired device: what it is, what it is called here, and removing it.
+    fn device_card(&self, index: usize, device: &Paired, cx: &mut Context<Self>) -> ComplexCard {
+        let (id, name) = (device.id.clone(), device.name.clone());
+        let about = [&device.brand, &device.model]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .cloned()
+            .chain((!device.version.is_empty()).then(|| format!("afe-lock {}", device.version)))
+            .collect::<Vec<_>>()
+            .join(" · ");
+        let mark = div()
+            .flex_none()
+            .text_color(hex(tokens(cx).c.accent))
+            .child(icon(kind_mark(device.platform), 28.));
+        let card = ComplexCard::new(("device", index));
+        if self.renaming.as_ref() == Some(&id) {
+            let save = BaseButton::new("rename-save", "Save")
+                .primary()
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    let name = Self::typed(&this.fields.rename, cx);
+                    this.renaming = None;
+                    let id = id.clone();
+                    this.run(Action::Rename { id, name }, window, cx);
+                }));
+            let cancel = BaseButton::new("rename-cancel", "Cancel")
+                .way_back()
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.renaming = None;
+                    cx.notify();
+                }));
+            return card
+                .child(BaseInput::new(&self.fields.rename, "Device name"))
+                .child(div().flex().justify_end().gap_2().child(cancel).child(save));
+        }
+        let (renamed, shown) = (id.clone(), name.clone());
+        let rename = BaseButton::new(("rename", index), "Rename")
+            .edit()
+            .icon(IconName::Pencil)
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.renaming = Some(renamed.clone());
+                Self::set(&this.fields.rename, &shown, window, cx);
+                focus_all(&this.fields.rename, window, cx);
+                cx.notify();
+            }));
+        let gone = self.model.unpairing.join(", ");
+        let text = if gone.is_empty() {
+            "Its apps leave your groups here. No lock is lifted.".to_owned()
+        } else {
+            format!(
+                "Removed from here: {gone}. The other device keeps them, and pairing again \
+                 brings them back. No lock is lifted."
+            )
+        };
+        let remove = BaseButton::new(("unpair", index), "Remove")
+            .danger()
+            .icon(IconName::Trash)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.question = Some(Question {
+                    title: format!("Remove {name}?").into(),
+                    text: text.clone().into(),
+                    action: "Remove".into(),
+                    danger: true,
+                    then: Then::Run(Box::new(Action::Unpair(id.clone()))),
+                });
+                cx.notify();
+            }));
+        let named = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w(px(140.))
+            .child(
+                div()
+                    .debug_selector(move || format!("device-{index}-name"))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(device.name.clone()),
+            )
+            .child(note(about, cx).text_xs());
+        card.child(
+            div()
+                .debug_selector(move || format!("device-{index}"))
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap_3()
+                .child(mark)
+                .child(named)
+                .child(div().flex().gap_2().child(rename).child(remove)),
+        )
+    }
+
+    /// The paired devices, and how one is added: one phone, one computer.
     fn devices_section(&self, cx: &mut Context<Self>) -> ComplexSection {
-        let rows = self
+        let cards: Vec<_> = self
             .model
             .devices
             .iter()
             .enumerate()
-            .map(|(index, device)| {
-                let (id, name) = (device.id.clone(), device.name.clone());
-                let remove = BaseButton::new(("unpair", index), "Remove")
-                    .quiet()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.question = Some(Question {
-                            title: format!("Remove {name}?").into(),
-                            text: "It keeps what it has, and no lock is lifted.".into(),
-                            action: "Remove".into(),
-                            danger: true,
-                            then: Then::Run(Box::new(Action::Unpair(id.clone()))),
-                        });
-                        cx.notify();
-                    }));
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap_2()
-                    .child(device.name.clone())
-                    .child(remove)
-            });
+            .map(|(index, device)| self.device_card(index, device, cx))
+            .collect();
+        let paired = !cards.is_empty();
         let section = ComplexSection::new("Devices")
             .child("Paired devices share profiles, groups and locks.")
-            .children(rows);
-        if self.model.phone {
+            .children(cards);
+        if paired {
+            section
+        } else if self.model.phone {
             let scan = BaseButton::new("pair-computer", "Pair with a computer")
                 .secondary()
                 .on_click(self.on(Action::ScanCode, cx));
@@ -92,13 +171,26 @@ impl<B: Backend> Screens<B> {
             let cancel = BaseButton::new("cancel-pair", "Cancel")
                 .secondary()
                 .on_click(self.on(Action::CancelPair, cx));
-            section
-                .child(div().flex().child(BaseQr::new(code.clone())))
-                .child(note(
-                    "On your phone, open Settings and tap \"Pair with a computer\". The code works once, for 5 minutes.",
-                    cx,
-                ))
-                .child(div().flex().child(cancel))
+            let steps = [
+                "On your phone, open Settings and tap \"Pair with a computer\".",
+                "The code works once, for 5 minutes.",
+            ];
+            let card = div()
+                .debug_selector(|| "pairing-card".into())
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap_3()
+                .w_full()
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child("Pair a phone"),
+                )
+                .child(BaseQr::new(code.clone()))
+                .children(steps.map(|step| note(step, cx).text_center()))
+                .child(cancel);
+            section.child(ComplexCard::new("pairing").child(card))
         } else {
             let pair = BaseButton::new("pair-phone", "Pair a phone")
                 .secondary()
@@ -188,6 +280,15 @@ impl<B: Backend> Screens<B> {
                 .children(rows)
         });
         let devices = self.devices_section(cx);
+        let hours = BaseSegmented::new("hours", ["24 hour", "12 hour (AM, PM)"])
+            .chosen(usize::from(self.model.twelve))
+            .on_pick(cx.listener(|this, index: &usize, window, cx| {
+                let twelve = *index == 1;
+                this.run(Action::SetHours { twelve }, window, cx);
+            }));
+        let version = div()
+            .debug_selector(|| "version".into())
+            .child(note(concat!("afe-lock ", env!("CARGO_PKG_VERSION")), cx));
         let body = div()
             .flex()
             .flex_col()
@@ -200,6 +301,7 @@ impl<B: Backend> Screens<B> {
                     .child(div().flex().flex_wrap().gap_1().children(swatches))
                     .child(modes),
             )
+            .child(ComplexSection::new("Hours").child(div().flex().child(hours)))
             .child(
                 ComplexSection::new("Backup")
                     .child(
@@ -207,7 +309,8 @@ impl<B: Backend> Screens<B> {
                     )
                     .child(div().flex().gap_2().child(export).child(import))
                     .children(error),
-            );
+            )
+            .child(version);
         Page::new(Self::header("Settings", "Colours and your data."), body)
     }
 }
