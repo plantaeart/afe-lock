@@ -243,6 +243,11 @@ impl<S: System> Service<S> {
         true
     }
 
+    /// The apps of this device blocked now, and when the last of them is free.
+    pub fn blocked_now(&self, platform: Platform) -> (BTreeSet<&str>, Option<i64>) {
+        self.core().blocked_now(platform)
+    }
+
     pub(crate) fn core(&self) -> &Core {
         self.desk.core()
     }

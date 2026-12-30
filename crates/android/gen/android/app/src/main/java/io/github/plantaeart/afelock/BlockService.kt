@@ -35,6 +35,7 @@ class BlockService : AccessibilityService() {
 
   override fun onUnbind(intent: Intent?): Boolean {
     warn(null)
+    Notice.clear(this)
     Watch.service = null
     return false
   }

@@ -66,4 +66,5 @@ nix develop --command just phone-shots   # every screen on made-up data, dark an
 | Tap the edge of a name or search box, then Back, then tap it again | the keyboard opens each time | | |
 | Hold a word in a box, drag each end of the selection | the selection follows the finger | | |
 | First start after install: hold a word in a box | the word is highlighted | | |
+| First start on Android 13 or later, then allow notifications; lock the calculator, wait it out | one silent notification: "Nothing is locked", then "Locked: Calculator, Free at …", then "Nothing is locked"; swiped away, it comes back | | |
 | Slide a finger along a box that has the cursor, with and without a selection | the cursor follows the finger; the page still scrolls up and down | | |

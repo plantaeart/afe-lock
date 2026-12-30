@@ -19,6 +19,7 @@ tests:
   - T-AND-028
   - T-AND-029
   - T-GUI-118
+  - T-AND-035
 risk: critical
 ---
 
@@ -39,6 +40,7 @@ A user sees at a glance whether locks will hold, and fixes what is missing witho
 - R6 While a required item is off, the system shall say on Home that blocking is off and open this screen from there; the screen stays reachable from Settings.
 - R7 The system shall ask for the camera or NFC only when a barcode or a tag is registered or used.
 - R11 Beside the button in Settings that opens the list, the system shall mark each item on, off or to check, each with a shape of its own as well as its colour.
+- R12 While the accessibility service runs, the system shall show one silent notification saying that nothing is locked, or which apps are and when they are free; swiped away, it comes back. It shall ask for the notification permission once, at the first start, and work the same without it.
 
 ## Acceptance
 
@@ -51,11 +53,12 @@ A user sees at a glance whether locks will hold, and fixes what is missing witho
 - A7 (R10) Given only an item to check, then the list is not opened by itself and Settings shows it. [T-AND-028]
 - A6 (R7) Given no barcode or tag, then neither the camera nor NFC is listed or asked for. [T-AND-026]
 - A9 (R11) Given one item on, one off and one to check, then Settings shows the three marks beside the button, inside a phone's width. [T-GUI-118]
+- A10 (R12) Given a locked app, then what Android is told names it and when it is free; before the lock and after it, it names none. [T-AND-035]
 
 ## Decisions
 
 - D1 Steps are written and tried for OnePlus (OxygenOS) and Samsung (One UI), the owner's phones. Other brands get general steps until one is tried.
-- D2 The notification permission is no longer asked: the app sends no notification.
+- D2 The notification permission is not in the list of what is needed: locks hold without it.
 - D3 No app can read OnePlus's "Allow auto launch" or Samsung's "Never sleeping apps". The nearest fact the phone gives is whether it started afe-lock after its last restart. Since Android 15 a force-stopped app is sent that message when opened: then it does not count.
 
 ## Out of scope

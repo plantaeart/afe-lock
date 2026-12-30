@@ -528,6 +528,27 @@ impl Core {
         })
     }
 
+    /// The apps of `platform` blocked now, and when the last of them is free: `None` when one
+    /// is until its session is stopped, or when none is.
+    pub fn blocked_now(&self, platform: Platform) -> (BTreeSet<&str>, Option<i64>) {
+        let mut apps: BTreeSet<&str> = self
+            .groups()
+            .flat_map(|group| &group.apps)
+            .filter(|app| app.platform == platform)
+            .map(|app| app.id.as_str())
+            .collect();
+        let mut until = Some(0);
+        apps.retain(|app| {
+            let block = self.block(app);
+            if let Some(block) = &block {
+                until = until.zip(block.free_at).map(|(a, b)| a.max(b));
+            }
+            block.is_some()
+        });
+        let until = until.filter(|_| !apps.is_empty());
+        (apps, until)
+    }
+
     /// The time as this device counts it, UTC seconds: ahead of nothing a clock set by
     /// hand says.
     pub fn now(&self) -> i64 {
