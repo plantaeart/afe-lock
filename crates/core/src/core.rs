@@ -151,6 +151,10 @@ pub(crate) struct Live {
     /// Per locked open app, the run second at which it is closed or folded.
     grace: BTreeMap<String, u64>,
     warned: BTreeSet<String>,
+    /// The run second of the last look: a lock older than it was already holding then. Not
+    /// saved: it changes at every look, and after a restart a warning is the safe side.
+    #[serde(skip)]
+    looked: u64,
 }
 
 /// Time as the core believes it: the wall clock only counts when the network sets it
@@ -371,16 +375,25 @@ impl Core {
 
     fn orders(&mut self, screen: &Screen) -> Vec<Order> {
         let now = self.moment(0);
+        // Whether no lock has begun since the last look: an app open all along that is
+        // locked only now has joined one, and gets no warning.
+        let looked = std::mem::replace(&mut self.live.looked, now.run);
+        let steady = self
+            .live
+            .since
+            .values()
+            .copied()
+            .chain(self.live.running.values().map(|r| r.started))
+            .all(|began| began < looked);
         let mut orders = Vec::new();
         for app in &screen.open {
             let action = if let Some((on_open, warning)) = self.choice(app, now) {
                 let new = !self.live.open.contains(app);
                 let warned = self.live.warned.contains(app);
-                let close_at = self
-                    .live
-                    .grace
-                    .entry(app.clone())
-                    .or_insert_with(|| now.run + if new || warned { 0 } else { warning });
+                let close_at =
+                    self.live.grace.entry(app.clone()).or_insert_with(|| {
+                        now.run + if new || warned || steady { 0 } else { warning }
+                    });
                 // A stricter lock joining during the warning shortens it.
                 *close_at = (*close_at).min(now.run + warning);
                 let close_at = *close_at;
