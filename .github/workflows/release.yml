@@ -77,9 +77,9 @@ jobs:
 
       - name: Gather the licences of what is bundled
         run: |
-          nix develop -c cargo about generate --workspace --fail about.hbs -o THIRD-PARTY-NOTICES.md
+          nix develop -c cargo about generate --workspace --fail about.hbs -o LICENCES.md
           { printf '\n## Lucide icons\n\n```\n'; cat assets/icons/LICENSE-LUCIDE; printf '```\n'; } \
-            >> THIRD-PARTY-NOTICES.md
+            >> LICENCES.md
 
       - name: Name the files
         run: |
@@ -90,7 +90,7 @@ jobs:
           name: android
           path: |
             app.apk
-            THIRD-PARTY-NOTICES.md
+            LICENCES.md
           if-no-files-found: error
 
   publish:
@@ -120,10 +120,10 @@ jobs:
             'index($0, head) == 1 { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
           grep -q . notes.md
           mkdir release linux
-          cp built/linux/afe-lock LICENSE built/android/THIRD-PARTY-NOTICES.md linux/
+          cp built/linux/afe-lock LICENSE built/android/LICENCES.md linux/
           chmod +x linux/afe-lock
           tar czf "release/afe-lock-$version-linux-x86_64.tar.gz" -C linux .
           cp built/android/app.apk "release/afe-lock-$version-arm64-v8a.apk"
-          cp built/android/THIRD-PARTY-NOTICES.md release/
+          cp built/android/LICENCES.md release/
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "AFE lock $version" \
             --notes-file notes.md release/*

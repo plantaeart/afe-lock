@@ -808,7 +808,7 @@ pub const PAGES: [(&str, Scenario, f32); 36] = [
     ("16-guide-summary", Scenario::Free, 1000.),
     ("17-profile-review", Scenario::Free, 1000.),
     ("18-profile-edit", Scenario::Free, 1400.),
-    ("19-focus", Scenario::Free, 620.),
+    ("19-focus", Scenario::Free, 900.),
     ("20-focus-new", Scenario::Free, 620.),
     ("21-focus-review", Scenario::Free, 820.),
     ("22-focus-running", Scenario::Free, 700.),
