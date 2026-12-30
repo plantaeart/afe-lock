@@ -5,10 +5,13 @@ use gpui_kit::{
     Window, div, px,
 };
 
-use crate::base::{BaseButton, BaseProgressBar, heading, hex, icon, note, spinner, tokens};
+use crate::base::{
+    BaseBusyBar, BaseButton, BaseProgressBar, heading, hex, icon, note, spinner, tokens,
+};
 use crate::catalogue::State;
 use crate::design::{Palette, Tone};
 use crate::face::{Face, face};
+use afe_lock_core::Update;
 
 type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
@@ -192,40 +195,106 @@ impl RenderOnce for ComplexSyncBar {
     }
 }
 
-/// The app's mark, name and version number.
+/// The guard, the app's name and version, what is known about a newer one, and the one
+/// thing to do about it.
 #[derive(IntoElement)]
 pub struct ComplexVersion {
     number: SharedString,
+    update: Option<Update>,
+    action: Option<BaseButton>,
 }
 
 impl ComplexVersion {
     pub fn new(number: impl Into<SharedString>) -> Self {
         ComplexVersion {
             number: number.into(),
+            update: None,
+            action: None,
         }
+    }
+
+    pub fn update(mut self, update: Option<Update>) -> Self {
+        self.update = update;
+        self
+    }
+
+    pub fn action(mut self, action: BaseButton) -> Self {
+        self.action = Some(action);
+        self
     }
 }
 
 impl RenderOnce for ComplexVersion {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let c = tokens(cx).c;
+        // The guard's face says it too, from across the room.
+        let (guard, said) = match &self.update {
+            None => (Face::Happy, None),
+            Some(Update::Checking) => (Face::Thinking, Some(("Checking...".into(), c.muted))),
+            Some(Update::Latest) => {
+                let said = "You have the newest version".into();
+                (Face::Happy, Some((said, c.success)))
+            }
+            Some(Update::Out(version)) => {
+                let said = format!("Version {version} is out");
+                (Face::Surprised, Some((said, c.accent)))
+            }
+            Some(Update::Busy(version)) => {
+                let said = format!("Downloading and installing {version}...");
+                (Face::Focused, Some((said, c.muted)))
+            }
+            Some(Update::Done(version)) => {
+                let said = format!("{version} is installed");
+                (Face::Party, Some((said, c.success)))
+            }
+            Some(Update::Failed(why)) => (Face::Frown, Some((why.clone(), c.danger))),
+        };
+        let busy = matches!(self.update, Some(Update::Busy(_))).then(|| {
+            div()
+                .debug_selector(|| "update-busy".into())
+                .w(px(220.))
+                .max_w_full()
+                .child(BaseBusyBar::new("update-bar"))
+        });
+        let chip = div()
+            .px_2()
+            .rounded_full()
+            .bg(hex(c.accent_soft))
+            .text_sm()
+            .text_color(hex(c.text))
+            .child(format!("v{}", self.number));
         div()
             .debug_selector(|| "version".into())
             .flex()
+            .flex_col()
             .items_center()
-            .justify_center()
             .gap_2()
-            .child(face(Face::Roar, 32.))
-            .child(div().font_weight(FontWeight::SEMIBOLD).child("AFE lock"))
+            .p_5()
+            .rounded(px(16.))
+            .bg(hex(c.surface))
+            .child(face(guard, 84.))
             .child(
                 div()
-                    .px_2()
-                    .rounded_full()
-                    .bg(hex(c.accent_soft))
-                    .text_sm()
-                    .text_color(hex(c.text))
-                    .child(format!("v{}", self.number)),
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_lg()
+                            .font_weight(FontWeight::BOLD)
+                            .child("AFE lock"),
+                    )
+                    .child(chip),
             )
+            .children(said.map(|(said, color)| {
+                div()
+                    .max_w_full()
+                    .text_center()
+                    .text_color(hex(color))
+                    .child(said)
+            }))
+            .children(busy)
+            .children(self.action.map(|action| div().pt_1().child(action)))
     }
 }
 

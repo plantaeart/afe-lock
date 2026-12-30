@@ -114,6 +114,7 @@ pub struct BaseButton {
     icon_only: bool,
     /// What is left of a wait it shows: a part of it, and that part in seconds.
     countdown: Option<(f32, u64)>,
+    small: bool,
     on_click: Option<Click>,
 }
 
@@ -129,6 +130,7 @@ impl BaseButton {
             wide: false,
             icon_only: false,
             countdown: None,
+            small: false,
             on_click: None,
         }
     }
@@ -184,6 +186,18 @@ impl BaseButton {
 
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Shows that it is at work, and does nothing until then.
+    pub fn loading(mut self) -> Self {
+        self.preview = Some(State::Loading);
+        self
+    }
+
+    /// Low enough for a window's header.
+    pub fn small(mut self) -> Self {
+        self.small = true;
         self
     }
 
@@ -247,6 +261,11 @@ impl RenderOnce for BaseButton {
             (true, _) => element.w(px(control_height(tokens(cx).touch))),
             (false, true) => element.px_4().w_full(),
             (false, false) => element.px_4(),
+        };
+        let element = if self.small {
+            element.h(px(24.)).px_3().text_sm()
+        } else {
+            element
         };
         let fill = filled.map(|filled| {
             let id = self.id.clone();

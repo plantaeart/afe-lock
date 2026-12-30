@@ -21,4 +21,4 @@ pub use saved::{Kind, Saved, Stored};
 pub use share::Bundle;
 pub use status::{DailyTime, Opened, Phase, Status, Wait};
 pub use unlock::CONFIRM_SECONDS;
-pub use update::{RELEASES, newer};
+pub use update::{RELEASES, Update, newer};

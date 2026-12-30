@@ -101,6 +101,7 @@ impl<L: Link> Remote<L> {
             // A phone or the window answers these itself, before they get here.
             Action::CheckUpdate
             | Action::Update
+            | Action::Restart
             | Action::Allow(_)
             | Action::AllowLocalNetwork
             | Action::StopLocalNetwork

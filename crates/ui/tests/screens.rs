@@ -150,7 +150,68 @@ fn test_t_gui_124_settings_offers_a_newer_release() {
     ui.go(Section::Settings);
     assert_eq!(ui.model().update, Some(Update::Out("9.9.9".into())));
     ui.click("update");
-    assert_eq!(ui.model().update, Some(Update::Busy));
+    assert_eq!(ui.model().update, Some(Update::Busy("9.9.9".into())));
+}
+
+#[test]
+fn test_t_gui_125_it_checks_by_itself_when_opened_and_every_6_hours() {
+    // A phone out of sight: nothing is asked every second, so hours pass at once.
+    let fake = Fake::new(Scenario::Free, Look::default()).phone(&[]);
+    let mut ui = Ui::with(fake);
+    assert_eq!(ui.model().update, Some(Update::Latest));
+    ui.cx.deactivate_window();
+
+    // A release comes out while the app is open.
+    ui.screens.update(&mut ui.cx, |screens, _| {
+        screens.backend_mut().release("9.9.9");
+    });
+    ui.wait(5);
+    assert_eq!(ui.model().update, Some(Update::Latest), "not asked yet");
+    ui.cx
+        .executor()
+        .advance_clock(Duration::from_secs(6 * 3600));
+    ui.cx.run_until_parked();
+    assert_eq!(ui.model().update, Some(Update::Out("9.9.9".into())));
+}
+
+#[test]
+fn test_t_gui_126_a_newer_release_marks_settings_and_shows_the_card() {
+    let mut ui = Ui::sized(700.);
+    assert!(!ui.shows("badge"));
+
+    let fake = Fake::new(Scenario::Free, Look::default()).newer("9.9.9");
+    let mut ui = Ui::on(fake, 700.);
+    assert!(ui.shows("badge"), "in the side bar");
+    ui.go(Section::Settings);
+    // At the version card, at the end of the page.
+    let button = ui.cx.debug_bounds("update").unwrap();
+    assert!(button.bottom() <= px(700.), "{button:?}");
+    ui.cx.simulate_resize(size(px(360.), px(700.)));
+    assert!(ui.shows("badge"), "in the bottom bar");
+}
+
+#[test]
+fn test_t_gui_127_the_version_card_says_each_state_and_offers_its_button() {
+    let fake = Fake::new(Scenario::Free, Look::default());
+    let mut ui = Ui::with(fake);
+    ui.go(Section::Settings);
+    let states = [
+        (Update::Checking, "update-check"),
+        (Update::Latest, "update-check"),
+        (Update::Out("9.9.9".into()), "update"),
+        (Update::Busy("9.9.9".into()), "update-busy"),
+        (Update::Done("9.9.9".into()), "update-restart"),
+        (Update::Failed("no network".into()), "update-check"),
+    ];
+    for (state, button) in states {
+        ui.screens.update(&mut ui.cx, |screens, _| {
+            screens.backend_mut().set_update(state.clone());
+        });
+        ui.wait(1);
+        assert!(ui.shows(button), "{state:?}");
+    }
+    ui.click("update-check");
+    assert_eq!(ui.model().update, Some(Update::Latest), "asked again");
 }
 
 #[test]

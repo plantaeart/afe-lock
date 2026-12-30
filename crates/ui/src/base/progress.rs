@@ -3,12 +3,16 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 use std::time::Duration;
 
 use gpui_kit::{
-    AnyElement, App, BoxShadow, ElementId, Hsla, IntoElement, ParentElement as _, PathBuilder,
-    Pixels, RenderOnce, SharedString, Styled as _, Window, canvas, div, point, px, relative,
+    Animation, AnimationExt as _, AnyElement, App, BoxShadow, ElementId, Hsla, IntoElement,
+    ParentElement as _, PathBuilder, Pixels, RenderOnce, SharedString, Styled as _, Window, canvas,
+    div, point, px, relative,
 };
 
 use super::motion::{linear, moving};
 use super::theme::{hex, tokens};
+
+/// The share of a busy bar that moves along it.
+const BUSY_PART: f32 = 0.4;
 
 /// How often the values of a running ring change.
 const EVERY: Duration = Duration::from_secs(1);
@@ -173,6 +177,48 @@ impl BaseProgressBar {
     pub fn head(mut self) -> Self {
         self.head = true;
         self
+    }
+}
+
+/// Something under way whose length is not known: a part of the bar going to and fro.
+#[derive(IntoElement)]
+pub struct BaseBusyBar {
+    id: ElementId,
+}
+
+impl BaseBusyBar {
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        BaseBusyBar { id: id.into() }
+    }
+}
+
+impl RenderOnce for BaseBusyBar {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let c = tokens(cx).c;
+        let part = div()
+            .relative()
+            .h_full()
+            .w(relative(BUSY_PART))
+            .rounded_full()
+            .bg(hex(c.accent));
+        let part = if cx.reduce_motion() {
+            part.left(relative((1. - BUSY_PART) / 2.))
+                .into_any_element()
+        } else {
+            let there_and_back = Animation::new(Duration::from_millis(2200)).repeat();
+            part.with_animation(self.id, there_and_back, |part, t| {
+                let along = 1. - (2. * t - 1.).abs();
+                part.left(relative(along * (1. - BUSY_PART)))
+            })
+            .into_any_element()
+        };
+        div()
+            .w_full()
+            .h(px(5.))
+            .rounded_full()
+            .overflow_hidden()
+            .bg(hex(c.raised))
+            .child(part)
     }
 }
 

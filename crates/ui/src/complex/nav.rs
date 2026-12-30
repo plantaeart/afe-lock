@@ -18,6 +18,26 @@ pub struct NavItem {
     pub name: &'static str,
 }
 
+/// An entry's icon, with a dot when something new waits behind it.
+fn mark(name: IconName, current: bool, badge: bool, cx: &App) -> gpui_kit::Div {
+    let c = tokens(cx).c;
+    let dot = badge.then(|| {
+        div()
+            .debug_selector(|| "badge".into())
+            .absolute()
+            .top(px(-3.))
+            .right(px(-5.))
+            .size(px(10.))
+            .rounded_full()
+            .bg(hex(c.accent))
+    });
+    div()
+        .relative()
+        .text_color(hex(if current { c.accent } else { c.muted }))
+        .child(icon(name, 20.))
+        .children(dot)
+}
+
 /// One entry of a navigation bar. The current one is tinted, heavier and has a coloured icon.
 fn entry(
     bar: &'static str,
@@ -75,6 +95,7 @@ pub struct ComplexSideBar {
     items: Vec<NavItem>,
     current: usize,
     icons_only: bool,
+    badge: Option<usize>,
     preview: Option<State>,
     on_pick: Option<Pick>,
 }
@@ -86,9 +107,16 @@ impl ComplexSideBar {
             items: items.to_vec(),
             current,
             icons_only: false,
+            badge: None,
             preview: None,
             on_pick: None,
         }
+    }
+
+    /// The entry with something new behind it.
+    pub fn badge(mut self, badge: Option<usize>) -> Self {
+        self.badge = badge;
+        self
     }
 
     pub fn icons_only(mut self, icons_only: bool) -> Self {
@@ -138,11 +166,7 @@ impl RenderOnce for ComplexSideBar {
             .h(px(44.))
             .px_3()
             .gap_3()
-            .child(
-                div()
-                    .text_color(hex(if current { c.accent } else { c.muted }))
-                    .child(icon(item.icon, 20.)),
-            );
+            .child(mark(item.icon, current, self.badge == Some(index), cx));
             if narrow {
                 element
                     .justify_center()
@@ -174,6 +198,7 @@ pub struct ComplexBottomBar {
     id: &'static str,
     items: Vec<NavItem>,
     current: usize,
+    badge: Option<usize>,
     preview: Option<State>,
     on_pick: Option<Pick>,
 }
@@ -184,9 +209,16 @@ impl ComplexBottomBar {
             id,
             items: items.to_vec(),
             current,
+            badge: None,
             preview: None,
             on_pick: None,
         }
+    }
+
+    /// The entry with something new behind it.
+    pub fn badge(mut self, badge: Option<usize>) -> Self {
+        self.badge = badge;
+        self
     }
 
     pub fn preview(mut self, state: State) -> Self {
@@ -219,11 +251,7 @@ impl RenderOnce for ComplexBottomBar {
             .flex_1()
             .h(px(56.))
             .text_xs()
-            .child(
-                div()
-                    .text_color(hex(if current { c.accent } else { c.muted }))
-                    .child(icon(item.icon, 20.)),
-            )
+            .child(mark(item.icon, current, self.badge == Some(index), cx))
             .child(item.name)
         });
         div()

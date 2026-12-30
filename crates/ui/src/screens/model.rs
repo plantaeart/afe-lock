@@ -10,6 +10,7 @@ use chrono::{Datelike as _, Local, NaiveTime};
 
 use crate::complex::{AppFace, AppView};
 use crate::design::Look;
+pub use afe_lock_core::Update;
 
 /// An app that can be put in a group.
 #[derive(Clone, Debug)]
@@ -217,16 +218,6 @@ pub struct Notice {
     pub unlockable: bool,
 }
 
-/// A newer release of afe-lock, and how far installing it has got.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Update {
-    Out(String),
-    /// Being downloaded and installed.
-    Busy,
-    Done,
-    Failed(String),
-}
-
 #[derive(Clone, Debug, Default)]
 pub struct Model {
     /// A newer release, once looked for.
@@ -345,6 +336,8 @@ pub enum Action {
     CheckUpdate,
     /// Installs it, or on a phone opens what installs it.
     Update,
+    /// Starts the app again, as the version just installed.
+    Restart,
 }
 
 impl Model {

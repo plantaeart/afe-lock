@@ -141,7 +141,7 @@ struct Header;
 
 impl Render for Header {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().w(gpui_kit::px(800.)).child(BaseTitleBar)
+        div().w(gpui_kit::px(800.)).child(BaseTitleBar::new())
     }
 }
 

@@ -213,9 +213,9 @@ impl Kind {
             | Kind::GroupRow
             | Kind::ProfileRow
             | Kind::RuleRow
-            | Kind::FocusCard
-            | Kind::Version => &[Rest],
+            | Kind::FocusCard => &[Rest],
             Kind::SyncBar => &[Rest, Loading, On],
+            Kind::Version => &[Rest, Loading, On, Error],
         }
     }
 }

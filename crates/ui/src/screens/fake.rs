@@ -352,8 +352,18 @@ impl Fake {
 
     /// With a release newer than this one, found when it is looked for.
     pub fn newer(mut self, version: &str) -> Fake {
-        self.newer = Some(version.into());
+        self.release(version);
         self
+    }
+
+    /// A release comes out.
+    pub fn release(&mut self, version: &str) {
+        self.newer = Some(version.into());
+    }
+
+    /// Shows a state of an update, for the card's looks.
+    pub fn set_update(&mut self, update: Update) {
+        self.model.update = Some(update);
     }
 
     /// The same on a phone that has not given these permissions.
@@ -766,8 +776,16 @@ impl Backend for Fake {
             Action::AllowLocalNetwork => self.model.local_off = false,
             Action::StopLocalNetwork => self.model.local_off = true,
             Action::CloseBlock { .. } => self.model.blocked = None,
-            Action::CheckUpdate => self.model.update = self.newer.clone().map(Update::Out),
-            Action::Update => self.model.update = Some(Update::Busy),
+            Action::CheckUpdate => {
+                let now = self.model.update.take();
+                self.model.update = Some(Update::checked(now, Ok(self.newer.clone())));
+            }
+            Action::Update => {
+                if let Some(Update::Out(version)) = &self.model.update {
+                    self.model.update = Some(Update::Busy(version.clone()));
+                }
+            }
+            Action::Restart => self.model.update = Some(Update::Latest),
             Action::Import(_) => {
                 if !self.model.locks.is_empty() {
                     return refused(Refusal::Locked);
