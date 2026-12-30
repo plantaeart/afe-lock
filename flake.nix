@@ -92,6 +92,7 @@
         default = pkgs.mkShell {
           packages = tools ++ (with pkgs; [
             (rust [ "aarch64-linux-android" "armv7-linux-androideabi" "x86_64-linux-android" ])
+            cargo-about # the notices a release ships
             cargo-tauri
             cargo-ndk
             jdk17

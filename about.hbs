@@ -1,0 +1,19 @@
+# Third-party notices
+
+AFE lock bundles the libraries below. The Mozilla Public License ones are unchanged; their
+source is at the address given with each.
+
+The phone app also bundles Roboto Bold, © The Roboto Project Authors, under the SIL Open
+Font License 1.1 (https://openfontlicense.org). The Lucide icons' licence is at the end.
+{{#each licenses}}
+
+## {{{name}}}
+
+{{#each used_by}}
+- {{crate.name}} {{crate.version}}{{#if crate.repository}} ({{{crate.repository}}}){{/if}}
+{{/each}}
+
+```
+{{{text}}}
+```
+{{/each}}
