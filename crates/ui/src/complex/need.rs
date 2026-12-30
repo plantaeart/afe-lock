@@ -63,6 +63,48 @@ impl RenderOnce for ComplexNeedMarks {
     }
 }
 
+/// Something the phone may or may not do, said in words beside its mark.
+#[derive(IntoElement)]
+pub struct ComplexStatus {
+    on: bool,
+    said: SharedString,
+}
+
+impl ComplexStatus {
+    pub fn new(on: bool, said: impl Into<SharedString>) -> Self {
+        ComplexStatus {
+            on,
+            said: said.into(),
+        }
+    }
+}
+
+impl RenderOnce for ComplexStatus {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let c = tokens(cx).c;
+        let (colour, mark) = if self.on {
+            (c.success, IconName::Check)
+        } else {
+            (c.danger, IconName::Close)
+        };
+        let dot = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .size(px(24.))
+            .rounded_full()
+            .bg(hex(colour))
+            .text_color(hex(c.background))
+            .child(icon(mark, 14.));
+        div()
+            .flex()
+            .gap_3()
+            .child(dot)
+            .child(div().flex_1().min_w_0().child(note(self.said, cx)))
+    }
+}
+
 /// Its state as a mark and a colour, its name, and, when open, what to do about it.
 #[derive(IntoElement)]
 pub struct ComplexNeed {

@@ -101,6 +101,7 @@ impl<L: Link> Remote<L> {
             // A phone answers these itself, before they get here.
             Action::Allow(_)
             | Action::AllowLocalNetwork
+            | Action::StopLocalNetwork
             | Action::CloseBlock { .. }
             | Action::ReadKey { .. }
             | Action::ScanCode => {

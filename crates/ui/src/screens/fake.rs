@@ -351,7 +351,7 @@ impl Fake {
 
     /// A phone that may not use its local network.
     pub fn local_off(mut self) -> Fake {
-        self.model.local_off = true;
+        (self.model.android, self.model.local_off) = (37, true);
         self
     }
 
@@ -742,6 +742,7 @@ impl Backend for Fake {
             }
             Action::Allow(permission) => self.model.missing.retain(|&p| p != permission),
             Action::AllowLocalNetwork => self.model.local_off = false,
+            Action::StopLocalNetwork => self.model.local_off = true,
             Action::CloseBlock { .. } => self.model.blocked = None,
             Action::Import(_) => {
                 if !self.model.locks.is_empty() {

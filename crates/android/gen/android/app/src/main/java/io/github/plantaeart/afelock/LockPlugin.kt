@@ -83,28 +83,23 @@ class LockPlugin(private val first: Activity) : Plugin(first) {
           Uri.parse("package:" + activity.packageName)
         )
       )
-      // The brand's own switch is reached from the app's page.
-      "startup" -> activity.startActivity(
-        Intent(
-          Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-          Uri.parse("package:" + activity.packageName)
-        )
-      )
+      // The brand's own switch, and a permission to take back, are reached from the app's page.
+      "startup", "page" -> appPage()
     }
     invoke.resolve()
   }
 
+  private fun appPage() = activity.startActivity(
+    Intent(
+      Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+      Uri.parse("package:" + activity.packageName)
+    )
+  )
+
   /** Refused for good, Android shows nothing: the app's page is where it is turned on. */
   @PermissionCallback
   fun localAllowed(invoke: Invoke) {
-    if (Watch.localOff()) {
-      activity.startActivity(
-        Intent(
-          Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-          Uri.parse("package:" + activity.packageName)
-        )
-      )
-    }
+    if (Watch.localOff()) appPage()
     invoke.resolve()
   }
 

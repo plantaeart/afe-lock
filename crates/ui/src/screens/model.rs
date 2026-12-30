@@ -323,6 +323,8 @@ pub enum Action {
     Allow(Permission),
     /// Asks the phone for its local network, which only makes sharing faster.
     AllowLocalNetwork,
+    /// Opens the phone's page where the local network is turned off again.
+    StopLocalNetwork,
     /// Closes the block screen, with `leave` also afe-lock itself.
     CloseBlock {
         leave: bool,

@@ -14,7 +14,8 @@ use crate::base::{
     BaseButton, BaseInput, BaseQr, BaseSegmented, focus_all, hex, icon, note, tokens,
 };
 use crate::complex::{
-    ComplexCard, ComplexNeedMarks, ComplexPaletteSwatch, ComplexSection, ComplexVersion,
+    ComplexCard, ComplexNeedMarks, ComplexPaletteSwatch, ComplexSection, ComplexStatus,
+    ComplexVersion,
 };
 use crate::design::{Mode, PALETTES, is_dark, palette};
 
@@ -179,25 +180,40 @@ impl<B: Backend> Screens<B> {
             .map(|(index, device)| self.device_card(index, device, cx))
             .collect();
         let paired = !cards.is_empty();
-        let slow = (paired && self.model.local_off).then(|| {
-            let allow = BaseButton::new("allow-local", "Allow")
-                .secondary()
-                .on_click(self.on(Action::AllowLocalNetwork, cx));
-            let said = div().debug_selector(|| "slow-sharing".into()).child(note(
-                "Sharing is slow: allow Nearby devices, so AFE lock can use your Wi-Fi.",
-                cx,
-            ));
+        // Android 17 and later keep the local network from an app until allowed.
+        let asked = self.model.local_off || self.model.android >= 37;
+        let network = (paired && self.model.phone && asked).then(|| {
+            let off = self.model.local_off;
+            let (selector, said, button) = if off {
+                let allow = BaseButton::new("allow-local", "Allow")
+                    .on_click(self.on(Action::AllowLocalNetwork, cx));
+                (
+                    "slow-sharing",
+                    "Sharing is slow: allow Nearby devices, so AFE lock can use your Wi-Fi.",
+                    allow,
+                )
+            } else {
+                let stop = BaseButton::new("stop-local", "Turn off")
+                    .on_click(self.on(Action::StopLocalNetwork, cx));
+                (
+                    "fast-sharing",
+                    "Sharing goes over your Wi-Fi. To turn it off, on AFE lock's page: \
+                     Permissions, Nearby devices, Don't allow.",
+                    stop,
+                )
+            };
             div()
+                .debug_selector(move || selector.into())
                 .flex()
                 .flex_col()
                 .gap_2()
-                .child(said)
-                .child(div().flex().child(allow))
+                .child(ComplexStatus::new(!off, said))
+                .child(div().flex().child(button.secondary()))
         });
         let section = ComplexSection::new("Devices")
             .child("Paired devices share profiles, groups and locks.")
             .children(cards)
-            .children(slow);
+            .children(network);
         if paired {
             section
         } else if self.model.phone {

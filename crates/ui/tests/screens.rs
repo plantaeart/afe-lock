@@ -1390,6 +1390,28 @@ fn test_t_gui_119_a_finished_download_is_shown_green_then_leaves() {
 }
 
 #[test]
+fn test_t_gui_120_the_sharing_status_stays_with_a_way_to_change_it() {
+    let fake = Fake::new(Scenario::Free, Look::default());
+    let mut ui = Ui::with(fake.phone(&[]).local_off());
+    ui.cx.simulate_resize(size(px(360.), px(4000.)));
+    ui.go(Section::Settings);
+    ui.click("pair-computer");
+    ui.click("paired-1");
+    ui.click("allow-local");
+    let said = ui.cx.debug_bounds("fast-sharing").unwrap();
+    assert!(said.right() <= px(360.), "{said:?}");
+    ui.click("stop-local");
+    assert!(ui.shows("slow-sharing") && !ui.shows("fast-sharing"));
+
+    // Before Android 17 there is nothing to allow.
+    let mut ui = Ui::phone();
+    ui.go(Section::Settings);
+    ui.click("pair-computer");
+    ui.click("paired-1");
+    assert!(!ui.shows("slow-sharing") && !ui.shows("fast-sharing"));
+}
+
+#[test]
 fn test_t_gui_116_icon_tiles_do_not_touch() {
     let mut ui = paired_apps();
     // The third view: icons only.

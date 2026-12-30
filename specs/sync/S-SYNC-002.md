@@ -38,6 +38,7 @@ tests:
   - T-GUI-115
   - T-GUI-117
   - T-GUI-119
+  - T-GUI-120
   - T-DESK-058
   - T-DESK-059
   - T-GUI-083
@@ -67,7 +68,7 @@ A profile made once blocks on every device of the user, and a lock holds on all 
 - R13 When a called device answers with a new address of its own, the system shall call it there from then on, and never take an address that names another device.
 - R14 While icons are still to come from a paired device that answers, the system shall fetch the next ones without waiting, spin in the place of each app still coming, and show on every page a bar saying how many have arrived of how many, as a count that is never cut.
 - R15 If that device has not answered for 30 seconds, the system shall say it waits for it, and show nothing as coming.
-- R16 On Android 17 and later, when a phone pairs, the system shall ask for the local network, so that devices on one network reach each other directly; refused, it shall pair and share all the same, and Settings shall say sharing is slow and offer to allow it.
+- R16 On Android 17 and later, when a phone pairs, the system shall ask for the local network, so that devices on one network reach each other directly; refused, it shall pair and share all the same. On such a paired phone, Settings shall always say whether sharing uses the local network: off, that sharing is slow, with a button to allow it; on, with a button that opens Android's page where it is turned off.
 - R17 When the last icon still missing from a paired device arrives, the system shall turn the bar green and full at once for 4 seconds, then fade it out; it shall not say so when some never came.
 
 ## Invariants
@@ -105,6 +106,7 @@ A profile made once blocks on every device of the user, and a lock holds on all 
 - A26 (R14) Given a device with a long name, on a narrow screen, then the bar shows the whole count. [T-GUI-117]
 - A27 (R17) Given the last missing icon has just come, then the device is said to have them all for a few seconds, and no longer after. [T-DESK-065]
 - A28 (R17) Given a finished download, then the bar is green, still there after 3 seconds, gone after 4 and not shown again. [T-GUI-119]
+- A29 (R16) Given a paired phone, then Settings says sharing is slow or goes over Wi-Fi, each with its button; a phone before Android 17 has no such line. [T-GUI-120]
 
 ## Decisions
 

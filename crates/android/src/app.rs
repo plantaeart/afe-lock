@@ -471,6 +471,11 @@ impl Backend for Pocket {
                 let payload = json!({ "permission": "local" });
                 native(&self.app, "allow", payload, |_| Value::Null);
             }
+            // An app cannot take a permission back from itself at once: its page can.
+            Action::StopLocalNetwork => {
+                let payload = json!({ "permission": "page" });
+                native(&self.app, "allow", payload, |_| Value::Null);
+            }
             Action::Export(_) => {
                 let Some(Ok(Response::Done(Some(backup)))) = Inside.call(&Request::Export) else {
                     return Err("The backup could not be made".into());
