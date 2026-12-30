@@ -17,6 +17,7 @@ The format is [Keep a Changelog](https://keepachangelog.com); versions follow
 ### Changed
 
 - Every icon is redrawn like the guard.
+- What a lock does with an open app reads "Close" or "Minimize" (it read "Fold").
 
 ### Fixed
 
@@ -24,6 +25,7 @@ The format is [Keep a Changelog](https://keepachangelog.com); versions follow
 - On a phone, text fields behave like the phone's own: a tap anywhere opens the keyboard,
   a selection is highlighted with two ends to drag, and a finger slid along the field moves
   the cursor.
+- On Linux, the block screen has the app's logo in the dock, not a gear.
 - On a computer, the warning opens in the top right corner: it no longer shows in the middle
   of the screen first.
 - On a phone, the block screen covers a locked app at once and stays: it could close itself

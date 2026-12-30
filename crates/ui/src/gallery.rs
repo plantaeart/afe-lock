@@ -754,7 +754,7 @@ impl Gallery {
                         .apps(faces())
                         .control(
                             "An open app",
-                            BaseSegmented::new("gallery-rule", ["Close", "Fold"]).chosen(0),
+                            BaseSegmented::new("gallery-rule", ["Close", "Minimize"]).chosen(0),
                         ),
                 )
                 .into_any_element(),

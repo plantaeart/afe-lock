@@ -172,7 +172,7 @@ fn time_each(profile: &mut Profile) {
 fn about(rule: &Rule, name: impl Fn(&App) -> String) -> String {
     let open = match rule.on_open {
         OnOpen::Close => "close",
-        OnOpen::Fold => "fold",
+        OnOpen::Fold => "minimize",
     };
     let warning = match rule.warning_minutes {
         0 => "no warning".to_owned(),
@@ -817,7 +817,7 @@ impl<B: Backend> Screens<B> {
             };
             let open = pick(
                 "rule-open",
-                vec!["Close", "Fold"],
+                vec!["Close", "Minimize"],
                 usize::from(rule.on_open == OnOpen::Fold),
                 |rule, i| {
                     rule.on_open = if i == 0 { OnOpen::Close } else { OnOpen::Fold };
@@ -863,7 +863,7 @@ impl<B: Backend> Screens<B> {
             }));
             let mut row = ComplexRuleRow::new(group.name.clone(), group.icon.clone())
                 .apps(self.faces([&group.id]));
-            // A phone cannot fold an app away.
+            // A phone cannot minimize an app.
             if !self.model.phone {
                 row = row.control("An open app", open);
             }

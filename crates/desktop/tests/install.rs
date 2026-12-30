@@ -115,6 +115,24 @@ fn test_t_desk_051_an_icon_index_made_by_another_app_does_not_hide_the_logo() {
 }
 
 #[test]
+fn test_t_desk_073_the_block_screen_and_warning_have_the_apps_logo_in_the_dock() {
+    let sim = Sim::installed();
+    let windows = ["afe-lock-blocked", "afe-lock-warning"];
+    let path = |window: &str| format!(".local/share/applications/{window}.desktop");
+    for window in windows {
+        let entry = sim.read(&path(window));
+        for line in ["Icon=afe-lock", "NoDisplay=true"] {
+            assert!(entry.lines().any(|l| l == line), "{window}: {line}");
+        }
+        assert!(entry.contains(&format!("StartupWMClass={window}\n")));
+    }
+    uninstall(&sim.home).unwrap();
+    for window in windows {
+        assert!(!sim.root.join(path(window)).exists(), "{window}");
+    }
+}
+
+#[test]
 fn test_t_desk_030_uninstalling_removes_what_was_added_and_keeps_the_data() {
     let sim = Sim::installed();
     let data = sim.root.join(".local/share/afe-lock/afe-lock.db");
