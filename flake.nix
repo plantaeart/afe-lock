@@ -71,10 +71,11 @@
         windows = pkgs.mkShell {
           packages = tools ++ [
             (rust [ "x86_64-pc-windows-gnu" ])
-            pkgs.pkgsCross.mingwW64.stdenv.cc
+            pkgs.pkgsCross.mingw-msvcrt-x86_64.stdenv.cc
             pkgs.wineWow64Packages.stable
           ];
-          buildInputs = [ pkgs.pkgsCross.mingwW64.windows.pthreads ];
+          # For the Windows program only: as a buildInput, the Linux build scripts linked it too.
+          CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS = "-L native=${pkgs.pkgsCross.mingw-msvcrt-x86_64.windows.pthreads}/lib";
           CARGO_BUILD_TARGET = "x86_64-pc-windows-gnu";
           CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER = "x86_64-w64-mingw32-gcc";
           CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER = "wine";
