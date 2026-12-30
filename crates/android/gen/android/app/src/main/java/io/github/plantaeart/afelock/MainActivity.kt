@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.os.Looper
 import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.OnBackPressedCallback
@@ -47,6 +48,21 @@ class MainActivity : TauriActivity() {
     } else {
       super.dispatchKeyEvent(event)
     }
+
+  /** Whether the screens were told they are in front. */
+  private var told = false
+
+  /**
+   * The host says so at resume, which on a first start comes before there is a window to hear
+   * it: a selection stays unpainted until the app is left once. Said again at the first touch.
+   */
+  override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+    if (!told) {
+      told = true
+      screens?.lifecycle(GpuiView.LIFECYCLE_ACTIVE)
+    }
+    return super.dispatchTouchEvent(event)
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     // Right after an update Android can replace this screen with a new one at once. The

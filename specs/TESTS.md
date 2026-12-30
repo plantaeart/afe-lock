@@ -241,6 +241,7 @@
 | `T-GUI-127` | `crates/ui/tests/screens.rs` | `S-UI-005` |
 | `T-GUI-128` | `crates/ui/tests/behaviour.rs` | `S-UI-002` |
 | `T-GUI-129` | `crates/ui/tests/behaviour.rs` | `S-UI-002` |
+| `T-GUI-130` | `crates/ui/tests/behaviour.rs` | `S-UI-002` |
 | `T-AND-001` | (planned) | `S-AND-001` |
 | `T-AND-002` | (planned) | `S-AND-001` |
 | `T-AND-003` | (planned) | `S-AND-001` |
@@ -343,3 +344,4 @@
 | `T-DESK-068` | `crates/desktop/tests/share.rs` | `S-SYNC-001` |
 | `T-DESK-069` | `crates/desktop/tests/install.rs` | `S-UI-005` |
 | `T-DESK-070` | `crates/desktop/tests/service.rs` | `S-DESK-004` |
+| `T-DESK-071` | `crates/desktop/tests/desk.rs` | `S-DESK-002` |

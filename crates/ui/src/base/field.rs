@@ -3,9 +3,11 @@ use std::rc::Rc;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{Input as LibraryInput, InputState};
 use gpui_kit::{
-    App, AppContext as _, Bounds, ElementId, Entity, Global, InteractiveElement as _, IntoElement,
-    MouseButton, ParentElement as _, Pixels, RenderOnce, Role, ScrollHandle, SharedString, Size,
-    StatefulInteractiveElement as _, Styled as _, Window, anchored, canvas, deferred, div, px,
+    App, AppContext as _, Bounds, ElementId, Entity, EntityInputHandler as _, Global,
+    HitboxBehavior, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Pixels,
+    RenderOnce, Role, ScrollHandle, ScrollWheelEvent, SharedString, Size,
+    StatefulInteractiveElement as _, Styled as _, TouchPhase, Window, anchored, canvas, deferred,
+    div, point, px,
 };
 
 use super::theme::{Paint, Paints, greyed, hex, icon, live, paint, tokens};
@@ -48,6 +50,98 @@ fn reveal(name: &SharedString, field: Bounds<Pixels>, window: &mut Window, cx: &
         reveal.scroll.set_offset(at);
         window.defer(cx, |window, _| window.refresh());
     }
+}
+
+/// The finger sliding over a field.
+#[derive(Default)]
+struct Slide {
+    /// Where it is along the line.
+    x: Pixels,
+    /// Whether it goes along the line rather than down the page: known once it moves.
+    along: Option<bool>,
+    lifted: bool,
+}
+
+impl Global for Slide {}
+
+/// On a phone, a finger slid along a focused field takes the cursor with it: the library
+/// would only scroll the text.
+fn slid(state: &Entity<TextState>) -> impl IntoElement {
+    let state = state.clone();
+    canvas(
+        |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+        move |bounds, hitbox, window, _| {
+            window.on_mouse_event(move |event: &ScrollWheelEvent, phase, window, cx| {
+                if !phase.capture() || !hitbox.should_handle_scroll(window) {
+                    return;
+                }
+                let delta = event.delta.pixel_delta(window.line_height());
+                let slide = cx.default_global::<Slide>();
+                // A scroll starts where the finger came down, with its first step.
+                if event.touch_phase == TouchPhase::Started {
+                    *slide = Slide {
+                        x: event.position.x,
+                        ..Slide::default()
+                    };
+                }
+                // A fling goes on after the lift: kept from the text, and no more.
+                let flung = slide.lifted;
+                // The lift brings the last stretch of the finger's way.
+                slide.lifted |=
+                    matches!(event.touch_phase, TouchPhase::Ended | TouchPhase::Cancelled);
+                if delta == point(px(0.), px(0.))
+                    || !*slide.along.get_or_insert(delta.x.abs() > delta.y.abs())
+                {
+                    return;
+                }
+                if !flung {
+                    slide.x += delta.x;
+                    let finger = point(slide.x, bounds.center().y);
+                    move_cursor(&state, finger, window, cx);
+                }
+                cx.stop_propagation();
+            });
+        },
+    )
+    .absolute()
+    .size_full()
+}
+
+/// Puts the cursor in a one line field at the letter nearest to a place on it.
+fn move_cursor(
+    state: &Entity<TextState>,
+    at: gpui_kit::Point<Pixels>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    state.update(cx, |state, cx| {
+        let value = state.value();
+        let offset = match state.character_index_for_point(at, window, cx) {
+            // The letter under the finger: the cursor goes to its nearer side, as a tap does.
+            Some(utf16) => {
+                let mut before = 0;
+                let start = value
+                    .char_indices()
+                    .find(|(_, letter)| {
+                        let here = before >= utf16;
+                        before += letter.len_utf16();
+                        here
+                    })
+                    .map_or(value.len(), |(byte, _)| byte);
+                let end = start + value[start..].chars().next().map_or(0, char::len_utf8);
+                match state.range_to_bounds(&(start..end)) {
+                    Some(letter) if at.x > letter.center().x => end,
+                    _ => start,
+                }
+            }
+            // Past either end of the text.
+            None => match state.range_to_bounds(&(0..0)) {
+                Some(start) if at.x < start.left() => 0,
+                _ => value.len(),
+            },
+        };
+        state.set_selected_range(offset..offset, cx);
+    });
 }
 
 pub fn text_state(
@@ -181,6 +275,11 @@ impl RenderOnce for BaseInput {
                     s.border_color(hex(c.border))
                 }
             })
+            // Before the text, to be offered a slide first.
+            .children(
+                (tokens.touch && focused && !disabled && self.preview.is_none())
+                    .then(|| slid(&self.state)),
+            )
             .child(
                 LibraryInput::new(&self.state)
                     .appearance(false)

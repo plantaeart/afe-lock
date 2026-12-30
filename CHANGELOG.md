@@ -21,8 +21,11 @@ The format is [Keep a Changelog](https://keepachangelog.com); versions follow
 ### Fixed
 
 - A paired device's new version shows at its next exchange, not only once data changes.
-- On a phone, a tap anywhere in a text field opens the keyboard, and the two ends of a
-  selection can be dragged.
+- On a phone, text fields behave like the phone's own: a tap anywhere opens the keyboard,
+  a selection is highlighted with two ends to drag, and a finger slid along the field moves
+  the cursor.
+- On a computer, the warning opens in the top right corner: it no longer shows in the middle
+  of the screen first.
 
 ## [0.4.0] - 2026-12-30
 

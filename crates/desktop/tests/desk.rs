@@ -296,6 +296,15 @@ fn test_t_desk_012_one_warning_in_the_corner_lists_every_app() {
 }
 
 #[test]
+fn test_t_desk_071_a_new_warning_window_is_cornered_without_waiting_for_a_look() {
+    let mut s = Sim::new(&["game"], OnOpen::Close, None);
+    assert!(!s.desk.corner_warning(), "no window yet");
+    s.fake().windows.push(window(77, OWN, WARNING_WINDOW, ""));
+    assert!(s.desk.corner_warning());
+    assert_eq!(s.fake().cornered, [77]);
+}
+
+#[test]
 fn test_t_desk_016_a_closed_warning_returns_only_near_the_end() {
     let locked_game = |warning_minutes| {
         let mut s = Sim::new(&["game"], OnOpen::Close, None);

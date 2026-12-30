@@ -4,6 +4,7 @@
 use std::process::ExitCode;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use super::start_apart;
 use crate::view;
@@ -21,6 +22,8 @@ use gpui_kit::{
 struct Warning {
     countdowns: Vec<Countdown>,
     part: f32,
+    /// In its corner: until then nothing is drawn, so it is never seen anywhere else.
+    placed: bool,
 }
 
 impl Render for Warning {
@@ -29,9 +32,10 @@ impl Render for Warning {
             .countdowns
             .iter()
             .map(|c| (SharedString::from(&c.name), c.seconds));
-        ComplexLockWarning::new(rows)
+        let card = ComplexLockWarning::new(rows)
             .part(self.part)
-            .on_close(|_, window, _| window.remove_window())
+            .on_close(|_, window, _| window.remove_window());
+        div().children(self.placed.then_some(card))
     }
 }
 
@@ -123,7 +127,11 @@ fn open_warning(
     report_failure(cx.open_window(options, |window, cx| {
         // The size the rest of the app gets from its window root, which this one goes without.
         window.set_rem_size(px(15.));
-        cx.new(|_| Warning { countdowns, part })
+        cx.new(|_| Warning {
+            countdowns,
+            part,
+            placed: false,
+        })
     }))
 }
 
@@ -188,6 +196,7 @@ fn watch<S: System + Send + 'static>(service: Arc<Mutex<Service<S>>>) {
                         let settings = service.settings();
                         (report, view::look(settings), view::twelve(settings))
                     };
+                    let opened = warning.is_none() && report.show_warning;
                     cx.update(|cx| {
                         // The desktop tells its light or dark setting a little after the start.
                         if shown != (look, is_dark(cx)) {
@@ -224,6 +233,24 @@ fn watch<S: System + Send + 'static>(service: Arc<Mutex<Service<S>>>) {
                             }
                         }
                     });
+                    if let Some(window) = warning.filter(|_| opened) {
+                        // The desktop lists a window a moment after it opens. After a
+                        // second it is shown wherever it is: better there than not at all.
+                        for _ in 0..50 {
+                            cx.background_executor()
+                                .timer(Duration::from_millis(20))
+                                .await;
+                            if lock(&service).corner_warning() {
+                                break;
+                            }
+                        }
+                        cx.update(|cx| {
+                            let _ = window.update(cx, |view, _, cx| {
+                                view.placed = true;
+                                cx.notify();
+                            });
+                        });
+                    }
                 }
             })
             .detach();
