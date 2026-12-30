@@ -98,8 +98,10 @@ impl<L: Link> Remote<L> {
                 (self.start)();
                 return Ok(None);
             }
-            // A phone answers these itself, before they get here.
-            Action::Allow(_)
+            // A phone or the window answers these itself, before they get here.
+            Action::CheckUpdate
+            | Action::Update
+            | Action::Allow(_)
             | Action::AllowLocalNetwork
             | Action::StopLocalNetwork
             | Action::CloseBlock { .. }

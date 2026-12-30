@@ -10,7 +10,8 @@ use gpui_kit::{
 };
 
 use super::{
-    Action, Backend, Page, Paired, Question, Screens, Then, dark_window, kind_mark, network_steps,
+    Action, Backend, Page, Paired, Question, Screens, Then, Update, dark_window, kind_mark,
+    network_steps,
 };
 use crate::base::{
     BaseButton, BaseIconButton, BaseInput, BaseQr, BaseSegmented, focus_all, hex, icon, note,
@@ -267,6 +268,29 @@ impl<B: Backend> Screens<B> {
         }
     }
 
+    /// The newer release, when there is one.
+    fn update_section(&self, cx: &mut Context<Self>) -> Option<ComplexSection> {
+        let mut get = |label: &str| {
+            let button = BaseButton::new("update", label.to_owned())
+                .icon(IconName::Download)
+                .on_click(self.on(Action::Update, cx));
+            div().flex().child(button)
+        };
+        let phone = self.model.phone;
+        let label = if phone { "Open Obtainium" } else { "Update" };
+        let section = ComplexSection::new("Update");
+        Some(match self.model.update.as_ref()? {
+            Update::Out(version) => section
+                .child(format!("AFE lock v{version} is out."))
+                .child(get(label)),
+            Update::Busy => section.child("Downloading and installing it..."),
+            Update::Done => section.child("Updated. Close AFE lock and open it again."),
+            Update::Failed(why) => section
+                .child(format!("It could not be updated: {why}"))
+                .child(get("Try again")),
+        })
+    }
+
     pub(super) fn settings(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Page {
         let look = self.model.look;
         let dark = is_dark(look.mode, dark_window(window));
@@ -357,10 +381,12 @@ impl<B: Backend> Screens<B> {
                 this.run(Action::SetHours { twelve }, window, cx);
             }));
         let version = ComplexVersion::new(env!("CARGO_PKG_VERSION"));
+        let update = self.update_section(cx);
         let body = div()
             .flex()
             .flex_col()
             .gap_6()
+            .children(update)
             .children(permissions)
             .child(devices)
             .children(objects)

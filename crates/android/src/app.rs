@@ -10,12 +10,14 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use afe_lock_app::backend::Remote;
 use afe_lock_app::view::{free_words, twelve};
-use afe_lock_core::{AppKind, Method, Target, Tick};
+use afe_lock_core::{AppKind, Method, RELEASES, Target, Tick, newer};
 use afe_lock_desktop::{Answer, Entry, Host, Link, Node, Reach, Request, Response, Service};
 use afe_lock_ui::base;
 use afe_lock_ui::design::Look;
 use afe_lock_ui::screens::fake::{Fake, PAGES, Scenario};
-use afe_lock_ui::screens::{Action, Backend, Brand, Model, Notice, Permission, Screens, said};
+use afe_lock_ui::screens::{
+    Action, Backend, Brand, Model, Notice, Permission, Screens, Update, said,
+};
 use gpui_kit::assets::AllAssets;
 use gpui_kit::{
     AnyView, AnyWindowHandle, App, AppContext as _, Context, Entity, IntoElement, Render, Window,
@@ -58,6 +60,7 @@ fn reach(screen_on: bool) {
 }
 /// What the screens show that only the phone knows.
 static SCREEN: Mutex<OnScreen> = Mutex::new(OnScreen {
+    update: None,
     missing: Vec::new(),
     unsure: Vec::new(),
     local_off: false,
@@ -67,6 +70,8 @@ static SCREEN: Mutex<OnScreen> = Mutex::new(OnScreen {
 });
 
 struct OnScreen {
+    /// A newer release, once looked for.
+    update: Option<Update>,
     missing: Vec<Permission>,
     unsure: Vec<Permission>,
     local_off: bool,
@@ -470,6 +475,7 @@ impl Backend for Pocket {
         model.missing.clone_from(&screen.missing);
         model.unsure.clone_from(&screen.unsure);
         model.local_off = screen.local_off;
+        model.update.clone_from(&screen.update);
         (model.brand, model.android) = (screen.brand, screen.android);
         model.blocked.clone_from(&screen.blocked);
         model
@@ -491,6 +497,19 @@ impl Backend for Pocket {
                 if leave {
                     native(&self.app, "leave", Value::Null, |_| Value::Null);
                 }
+            }
+            Action::CheckUpdate => {
+                let payload = json!({ "content": format!("{RELEASES}/latest") });
+                native(&self.app, "latest", payload, |answer| {
+                    let latest = answer.get("url").and_then(Value::as_str);
+                    let version = latest.and_then(|url| newer(url, env!("CARGO_PKG_VERSION")));
+                    locked(&SCREEN).update = version.map(Update::Out);
+                    Value::Null
+                });
+            }
+            Action::Update => {
+                let payload = json!({ "content": format!("{RELEASES}/latest") });
+                native(&self.app, "update", payload, |_| Value::Null);
             }
             Action::AllowLocalNetwork => {
                 let payload = json!({ "permission": "local" });

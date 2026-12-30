@@ -8,7 +8,7 @@ use afe_lock_ui::screens::Screens;
 use gpui_kit::assets::AllAssets;
 use gpui_kit::{AppContext as _, Bounds, WindowBounds, px, size};
 
-use super::start_apart;
+use super::{start_apart, update};
 use crate::backend::Remote;
 
 #[cfg(target_os = "linux")]
@@ -76,7 +76,8 @@ pub fn run() -> ExitCode {
                 cx,
             )));
             let opened = cx.open_window(options, |window, cx| {
-                let backend = Remote::new(client, start_service);
+                let remote = Remote::new(client, start_service);
+                let backend = update::Updating::new(remote);
                 let screens = cx.new(|cx| Screens::new(backend, window, cx));
                 let title = cx.new(|_| Titled(screens.into()));
                 base::root(title, window, cx)

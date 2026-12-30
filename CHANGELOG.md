@@ -17,6 +17,8 @@ The format is [Keep a Changelog](https://keepachangelog.com); versions follow
 - Ready-made Focus: Pomodoro Work, Pomodoro Study and Wind down. Starting one makes groups of
   the social, games, video, shopping, messaging or news apps found on your devices.
 - On a computer, the window's header shows only the logo, in the middle.
+- Releases to download: a signed app for Android and a program for Linux. Settings says when
+  a newer one is out; a Linux computer installs it in one press, a phone opens Obtainium.
 
 ### Changed
 

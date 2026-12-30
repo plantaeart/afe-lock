@@ -382,6 +382,12 @@ impl<B: Backend> Screens<B> {
         self.error = None;
         self.renaming = None;
         self.wheel = None;
+        // Looked for when Settings is opened, and at no other time (S-UI-005 R14).
+        if section == Section::Settings {
+            // Nothing is said when it cannot be looked for.
+            let _ = self.backend.run(Action::CheckUpdate);
+            self.model.update = self.backend.model().update;
+        }
         cx.notify();
     }
 

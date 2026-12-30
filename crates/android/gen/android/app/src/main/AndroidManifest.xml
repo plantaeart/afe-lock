@@ -17,6 +17,9 @@
 
     <!-- The apps that can be picked, and those never to be touched. -->
     <queries>
+        <!-- To open Obtainium for an update. -->
+        <package android:name="dev.imranr.obtainium" />
+        <package android:name="dev.imranr.obtainium.fdroid" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />

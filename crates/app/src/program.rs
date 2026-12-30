@@ -1,6 +1,7 @@
 //! The computer's program: the window, the service and the installation.
 
 pub mod service;
+mod update;
 mod window;
 
 use std::io;
