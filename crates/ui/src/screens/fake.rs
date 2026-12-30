@@ -194,6 +194,7 @@ fn made_up() -> Vec<AppItem> {
         open,
         icon: None,
         device: None,
+        away: false,
     })
     .to_vec()
 }
@@ -328,6 +329,7 @@ impl Fake {
             open: false,
             icon: None,
             device: Some(name.into()),
+            away: false,
         });
         self.model.apps.extend(theirs);
     }
@@ -408,6 +410,7 @@ impl Fake {
             .map(|a| AppFace {
                 name: a.label().into(),
                 icon: a.icon.clone(),
+                away: a.away,
             })
             .collect();
         let end = Local::now() + TimeDelta::minutes(i64::from(minutes));

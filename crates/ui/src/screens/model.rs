@@ -21,6 +21,8 @@ pub struct AppItem {
     pub icon: Option<PathBuf>,
     /// The paired device that has it; `None` for this one.
     pub device: Option<String>,
+    /// Neither this device nor a paired one has it.
+    pub away: bool,
 }
 
 impl AppItem {

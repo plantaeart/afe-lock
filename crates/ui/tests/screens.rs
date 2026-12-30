@@ -1085,6 +1085,7 @@ fn test_t_gui_098_only_the_apps_in_view_are_built() {
             open: false,
             icon: None,
             device: None,
+            away: false,
         })
         .collect();
     let mut ui = Ui::on(Fake::with_apps(Scenario::Free, Look::default(), apps), 800.);
@@ -1261,4 +1262,22 @@ fn test_t_gui_110_a_phone_exports_without_a_dialog_of_its_own() {
     ui.go(Section::Settings);
     ui.click("export");
     assert!(ui.shows("toast"), "what came of it is said");
+}
+
+#[test]
+fn test_t_gui_113_an_app_no_device_has_wears_a_cross() {
+    assert!(!Ui::open(Section::Groups).shows("away"));
+    let discord = AppItem {
+        platform: Platform::Desktop,
+        id: "com.example.discord".into(),
+        name: "discord".into(),
+        open: false,
+        icon: None,
+        device: None,
+        away: true,
+    };
+    let fake = Fake::with_apps(Scenario::Free, Look::default(), vec![discord]);
+    let mut ui = Ui::with(fake);
+    ui.go(Section::Groups);
+    assert!(ui.shows("away"));
 }

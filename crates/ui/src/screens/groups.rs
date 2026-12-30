@@ -274,6 +274,7 @@ impl<B: Backend> Screens<B> {
             mark: paired.then(|| kind_mark(a.platform)),
             name: a.label().into(),
             icon: a.icon.clone(),
+            away: a.away,
             open: a.open,
             on: group.apps.iter().any(|x| a.is(x)),
             // A lock keeps what the group already holds.
@@ -319,6 +320,7 @@ impl<B: Backend> Screens<B> {
             .map(|a| AppFace {
                 name: a.label().into(),
                 icon: a.icon.clone(),
+                away: a.away,
             })
             .collect();
         let name = vec![Self::review_name(&group.icon, group.name.clone(), cx)];

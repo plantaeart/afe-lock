@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::{
-    App, Asset, DevicePixels, IntoElement, ParentElement as _, RenderImage, RenderOnce,
-    Styled as _, SvgRenderer, SvgSize, Window, div, img, px, size,
+    AnyElement, App, Asset, DevicePixels, InteractiveElement as _, IntoElement, ParentElement as _,
+    RenderImage, RenderOnce, Styled as _, SvgRenderer, SvgSize, Window, div, img, px, size,
 };
 use image::imageops::{FilterType, resize};
 use image::{Frame, RgbaImage};
@@ -126,17 +126,61 @@ impl RenderOnce for BaseDrawing {
 pub struct BaseAppIcon {
     file: Option<PathBuf>,
     size: f32,
+    away: bool,
 }
 
 pub fn app_icon(file: Option<&Path>, size: f32) -> BaseAppIcon {
     BaseAppIcon {
         file: file.map(Path::to_path_buf),
         size,
+        away: false,
+    }
+}
+
+impl BaseAppIcon {
+    /// Marks an app that no device here has with a red cross.
+    pub fn away(mut self, away: bool) -> Self {
+        self.away = away;
+        self
     }
 }
 
 impl RenderOnce for BaseAppIcon {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let (size, away) = (self.size, self.away);
+        let picture = self.picture(window, cx);
+        if !away {
+            return picture;
+        }
+        let c = tokens(cx).c;
+        // A cross in a red dot: a shape as well as a colour (S-UI-002 I2).
+        let cross = div()
+            .debug_selector(|| "away".into())
+            .absolute()
+            // The top corner: a locked app has its padlock in the bottom one.
+            .right(px(-2.))
+            .top(px(-2.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .size(px(size * 0.5))
+            .rounded_full()
+            .bg(hex(c.danger))
+            .text_color(hex(c.background))
+            .child(icon(IconName::X, size * 0.38));
+        div()
+            .relative()
+            .flex_none()
+            .size(px(size))
+            .child(picture)
+            .child(cross)
+            .into_any_element()
+    }
+}
+
+impl BaseAppIcon {
+    /// The app's own icon, or a plain one.
+    fn picture(self, window: &mut Window, cx: &mut App) -> AnyElement {
         let side = px(self.size);
         if let Some(file) = self.file {
             let pixels = icon_pixels(self.size, window.scale_factor());

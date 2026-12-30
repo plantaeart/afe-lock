@@ -6,10 +6,11 @@ use std::path::{Path, PathBuf};
 
 use afe_lock_core::*;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::desk::{Blocked, Desk, DeskError, Report, System};
 use crate::icons;
+use crate::known::{self, KnownApp};
 use crate::peers::{Device, Pairing, Shelf};
 use crate::store::{Store, Trouble};
 
@@ -154,6 +155,8 @@ pub struct State {
     /// The paired devices, and the apps each has.
     pub devices: Vec<Device>,
     pub others: Vec<OtherApp>,
+    /// The apps a backup named, for those no device here has.
+    pub known: Vec<KnownApp>,
     /// What removing the paired device would take away.
     pub unpairing: Vec<String>,
     /// The code on show for a phone to scan.
@@ -271,6 +274,10 @@ impl<S: System> Service<S> {
 
     pub fn settings(&self) -> &BTreeMap<String, String> {
         &self.store.settings
+    }
+
+    pub(crate) fn set_setting(&mut self, name: &str, value: String) {
+        self.store.settings.insert(name.into(), value);
     }
 
     pub fn dismiss_warning(&mut self) {
@@ -399,7 +406,7 @@ impl<S: System> Service<S> {
             }
             Request::Import(backup) => {
                 self.desk.core_mut().import(&backup).map_err(core)?;
-                self.restore_settings(&backup);
+                self.restore_extras(&backup);
                 said("Backup imported")
             }
             Request::RegisterKey { method, code } => {
@@ -454,21 +461,25 @@ impl<S: System> Service<S> {
         }))
     }
 
-    /// The backup of the core, with this device's colours and clock beside it.
+    /// The backup of the core, with this device's colours and clock and the names and
+    /// icons of the apps in groups beside it.
     fn export(&self) -> String {
         let mut backup = self.desk.core().export();
         let settings: BTreeMap<&str, &String> = BACKED_UP
             .iter()
             .filter_map(|&name| Some((name, self.store.settings.get(name)?)))
             .collect();
-        // Added as a last field of the object; maps of strings cannot fail to serialize.
-        if let (Some('}'), Ok(settings)) = (backup.pop(), serde_json::to_string(&settings)) {
-            backup.push_str(&format!(",\"settings\":{settings}}}"));
+        let extras = json!({ "settings": settings, "apps": self.named_apps() }).to_string();
+        // Added as the last fields of the object.
+        if backup.pop() == Some('}') {
+            backup.push(',');
+            backup.push_str(&extras[1..]);
         }
         backup
     }
 
-    fn restore_settings(&mut self, backup: &str) {
+    /// What a backup says beside the core's data.
+    fn restore_extras(&mut self, backup: &str) {
         let Ok(backup) = serde_json::from_str::<Value>(backup) else {
             return;
         };
@@ -477,9 +488,10 @@ impl<S: System> Service<S> {
                 self.store.settings.insert(name.into(), value.into());
             }
         }
+        self.keep_named(&backup["apps"]);
     }
 
-    fn others(&self) -> Vec<OtherApp> {
+    pub(crate) fn others(&self) -> Vec<OtherApp> {
         let folder = self.peer_icons();
         let names = self.devices();
         self.peers()
@@ -552,7 +564,14 @@ impl<S: System> Service<S> {
                     })
                 })
                 .collect(),
-            settings: self.store.settings.clone(),
+            // What a backup named goes out as `known`, not among the window's choices.
+            settings: self
+                .store
+                .settings
+                .iter()
+                .filter(|(name, _)| *name != known::SETTING)
+                .map(|(name, value)| (name.clone(), value.clone()))
+                .collect(),
             keys: core.keys(),
             problems: self
                 .damaged
@@ -564,6 +583,7 @@ impl<S: System> Service<S> {
                 .collect(),
             devices: self.devices(),
             others: self.others(),
+            known: self.known(),
             unpairing: self.unpairing(),
             code: self.code(),
         }

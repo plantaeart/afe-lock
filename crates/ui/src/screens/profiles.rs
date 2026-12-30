@@ -872,7 +872,7 @@ impl<B: Backend> Screens<B> {
                             .flex()
                             .items_center()
                             .gap_2()
-                            .child(app_icon(item.icon.as_deref(), 24.))
+                            .child(app_icon(item.icon.as_deref(), 24.).away(item.away))
                             .child(item.label());
                         let choice = self.daily_choice(
                             format!("app-time-{index}-{nth}"),

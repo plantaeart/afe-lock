@@ -581,6 +581,7 @@ impl<B: Backend> Screens<B> {
                 vec![AppFace {
                     name: app.label().into(),
                     icon: app.icon.clone(),
+                    away: app.away,
                 }],
             ),
             None => (group.name.clone().into(), self.faces([&group.id])),

@@ -5,6 +5,11 @@ The format is [Keep a Changelog](https://keepachangelog.com); versions follow
 
 ## [Unreleased]
 
+### Fixed
+
+- After importing a backup with no phone paired, groups looked empty: their apps are now
+  shown, with a red cross, under the names and icons the backup carries.
+
 ## [0.3.0] - 2026-12-30
 
 ### Added

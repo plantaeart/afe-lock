@@ -9,6 +9,7 @@ mod desk;
 pub mod install_linux;
 #[cfg(windows)]
 pub mod install_windows;
+mod known;
 #[cfg(target_os = "linux")]
 mod linux;
 mod net;
@@ -32,6 +33,7 @@ pub use linux::{Linux, reduced_motion};
 pub fn now() -> afe_lock_core::Tick {
     Linux::now()
 }
+pub use known::KnownApp;
 pub use net::{Host, Node, Reach};
 pub use peers::{Call, Device, Message, PeerApp};
 pub use pipe::{PipeClient, pipe_name, serve_pipe};

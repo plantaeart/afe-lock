@@ -263,3 +263,38 @@ fn test_t_desk_060_a_backup_brings_back_the_colours_and_the_clock() {
     assert_eq!(fresh.state().groups[0].name, "Fun");
     assert!(fresh.state().settings.is_empty());
 }
+
+#[test]
+fn test_t_desk_061_a_backup_names_the_apps_of_its_groups() {
+    use base64::Engine as _;
+    use sha2::Digest as _;
+    let png = b"\x89PNG\r\n\x1a\nicon";
+    let digest = sha2::Sha256::digest(png);
+    let digest: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    let data = base64::engine::general_purpose::STANDARD.encode(png);
+
+    let mut sim = Sim::new();
+    sim.set_up();
+    let backup = sim.ok(Request::Export).unwrap();
+    let mut backup: serde_json::Value = serde_json::from_str(&backup).unwrap();
+    assert_eq!(backup["apps"][0]["id"], "game");
+    assert!(backup["apps"][0]["name"].is_string());
+
+    // A phone's app as another backup writes it, then entries that are not sound.
+    backup["apps"] = serde_json::json!([
+        { "platform": "Phone", "id": "com.discord", "name": "Discord",
+          "icon": { "digest": digest, "data": data } },
+        { "platform": "Phone", "id": "com.long", "name": "x".repeat(500),
+          "icon": { "digest": "0".repeat(64), "data": data } },
+        { "platform": "Toaster" },
+    ]);
+    let mut other = Sim::new();
+    other.ok(Request::Import(backup.to_string()));
+    other.service = Service::open(&other.folder.clone(), desktop(), at(1));
+    let known = other.state().known;
+    assert_eq!(known.len(), 2);
+    assert_eq!(known[0].name, "Discord");
+    assert_eq!(fs::read(known[0].icon.as_ref().unwrap()).unwrap(), png);
+    assert_eq!(known[1].name.len(), 100);
+    assert!(known[1].icon.is_none(), "not what its digest says");
+}

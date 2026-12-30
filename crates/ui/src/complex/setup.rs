@@ -278,6 +278,8 @@ impl RenderOnce for ComplexActions {
 pub struct PickApp {
     pub name: SharedString,
     pub icon: Option<PathBuf>,
+    /// No device here has it.
+    pub away: bool,
     pub open: bool,
     pub on: bool,
     /// Cannot be changed now.
@@ -381,6 +383,7 @@ fn app_tile(
 ) -> (BaseTile, gpui_kit::Div) {
     let c = tokens(cx).c;
     let file = app.icon.as_deref();
+    let away = app.away;
     let open = if app.open { "open now" } else { "" };
     let spoken = if app.open {
         SharedString::from(format!("{}, open now", app.name))
@@ -417,7 +420,7 @@ fn app_tile(
             let tile = tile
                 .row()
                 .child(mark)
-                .child(app_icon(file, 24.))
+                .child(app_icon(file, 24.).away(away))
                 .child(div().flex_1().min_w_0().truncate().child(app.name))
                 .child(note(open, cx).text_xs())
                 .children(kind);
@@ -433,13 +436,13 @@ fn app_tile(
                 .gap_1()
                 .children(kind)
                 .child(name.child(app.name));
-            let tile = tile.child(app_icon(file, 44.)).child(name);
+            let tile = tile.child(app_icon(file, 44.).away(away)).child(name);
             (tile, div().flex().flex_col().w(px(108.)).max_w_full())
         }
         AppView::Icons => {
             let tile = tile
                 .named_on_hover()
-                .child(app_icon(file, 40.))
+                .child(app_icon(file, 40.).away(away))
                 .children(kind);
             (tile, div())
         }

@@ -58,6 +58,7 @@ fn pick_app(name: &'static str, on: bool) -> PickApp {
         mark: None,
         name: name.into(),
         icon: None,
+        away: false,
         open: false,
         on,
         fixed: false,
@@ -66,9 +67,12 @@ fn pick_app(name: &'static str, on: bool) -> PickApp {
 
 fn faces() -> Vec<AppFace> {
     APPS.iter()
-        .map(|&name| AppFace {
+        .enumerate()
+        .map(|(nth, &name)| AppFace {
             name: name.into(),
             icon: None,
+            // One that no device has.
+            away: nth == 1,
         })
         .collect()
 }

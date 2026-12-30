@@ -21,6 +21,7 @@ tests:
   - T-UNIT-071
   - T-UNIT-072
   - T-DESK-060
+  - T-DESK-061
 risk: critical
 ---
 
@@ -38,6 +39,7 @@ A user with only one device can get their setup back after losing or reinstallin
 - R6 The system shall never put a registered printed code, barcode or NFC tag into the file in readable form.
 - R7 When a backup is restored, the system shall accept the same printed code, barcode and NFC tag as before.
 - R8 When a backup is imported, the system shall restore on the importing device the colours, mode and clock it holds, and no other setting; a file without them leaves the device's own.
+- R9 When the user exports, the system shall write the name and icon of each app in a group; after an import it shall show them where no device has the app, taking only sound pictures and names of at most 100 characters.
 
 ## Invariants
 
@@ -53,6 +55,7 @@ A user with only one device can get their setup back after losing or reinstallin
 - A6 (R6) Given registered keys, when a backup is exported, then the file does not contain any of the codes. [T-UNIT-071]
 - A7 (R7) Given a restored device, when the printed code is presented, then it unlocks as before. [T-UNIT-072]
 - A8 (R1, R8, I1) Given chosen colours, mode and clock, when exported and imported on a new device, then they are restored; a file without them imports as before, and a refused import changes none. [T-DESK-060]
+- A9 (R9) Given a backup naming apps, when imported, then their names and icons are kept; a wrong picture, a long name and an unreadable entry are not taken as they are. [T-DESK-061]
 
 ## Decisions
 

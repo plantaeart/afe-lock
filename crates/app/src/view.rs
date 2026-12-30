@@ -2,6 +2,7 @@
 //! is decided here.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 
 use afe_lock_core::*;
 use afe_lock_desktop::{SeenProfile, SeenSession, State};
@@ -231,6 +232,7 @@ pub fn view(state: State) -> Model {
             open: a.open,
             icon: a.icon,
             device: None,
+            away: false,
         })
         .collect();
     // What another device of the same kind has too is listed once.
@@ -246,8 +248,38 @@ pub fn view(state: State) -> Model {
                 open: false,
                 icon: o.icon,
                 device: Some(o.device),
+                away: false,
             })
     }));
+    // An app of a group that no device here has is still shown (S-UI-004 R31), under the
+    // name a backup gave it or else the last part of its id.
+    let mut known: BTreeMap<(Platform, String), (String, Option<PathBuf>)> = state
+        .known
+        .into_iter()
+        .map(|k| ((k.platform, k.id), (k.name, k.icon)))
+        .collect();
+    for app in state.groups.iter().flat_map(|g| &g.apps) {
+        let key = (app.platform, app.id.clone());
+        if !listed.insert(key.clone()) {
+            continue;
+        }
+        let (name, icon) = known.remove(&key).unwrap_or_else(|| {
+            let last = app
+                .id
+                .rsplit(['.', '/', '\\'])
+                .find(|part| !part.is_empty());
+            (last.unwrap_or(&app.id).to_owned(), None)
+        });
+        apps.push(AppItem {
+            platform: app.platform,
+            id: app.id.clone(),
+            name,
+            open: false,
+            icon,
+            device: None,
+            away: true,
+        });
+    }
     apps.sort_by_cached_key(|a| a.name.to_lowercase());
 
     let mut locks = Vec::new();
@@ -312,6 +344,7 @@ pub fn view(state: State) -> Model {
                 .map(|a| AppFace {
                     name: a.label().into(),
                     icon: a.icon.clone(),
+                    away: a.away,
                 })
                 .collect(),
             until: clock.hour(end),

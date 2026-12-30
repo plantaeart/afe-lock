@@ -447,6 +447,7 @@ impl<B: Backend> Screens<B> {
             .map(|a| AppFace {
                 name: a.label().into(),
                 icon: a.icon.clone(),
+                away: a.away,
             })
             .collect()
     }
@@ -499,7 +500,7 @@ impl<B: Backend> Screens<B> {
                 .rounded_full()
                 .bg(raised)
                 .text_sm()
-                .child(app_icon(app.icon.as_deref(), 20.))
+                .child(app_icon(app.icon.as_deref(), 20.).away(app.away))
                 .child(app.name)
         });
         div().flex().flex_wrap().gap_2().children(names)

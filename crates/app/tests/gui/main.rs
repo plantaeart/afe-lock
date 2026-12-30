@@ -639,3 +639,26 @@ fn test_t_gui_060_the_sleep_start_fills_name_and_hours_but_picks_no_app() {
         ("23:00:00".to_owned(), "07:00:00".to_owned())
     );
 }
+
+#[test]
+fn test_t_gui_112_an_app_no_device_has_is_still_shown() {
+    let phone_app = App {
+        platform: Platform::Phone,
+        id: "com.example.discord".into(),
+    };
+    let games = Group {
+        id: "games".into(),
+        name: "Games".into(),
+        apps: [phone_app].into(),
+        ..Group::default()
+    };
+    let mut ui = Ui::new(&[Request::SaveGroup(games)]);
+    let apps = ui.model().apps;
+    let shown = apps.iter().find(|a| a.id == "com.example.discord");
+    let shown = shown.expect("listed with no phone paired");
+    assert_eq!((shown.name.as_str(), shown.away), ("discord", true));
+    assert!(
+        apps.iter()
+            .all(|a| a.away == (a.platform == Platform::Phone))
+    );
+}
