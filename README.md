@@ -1,52 +1,77 @@
-<img src="assets/logo/afe-lock.svg" alt="afe-lock: a roaring padlock guard" width="128">
+<img src="assets/logo/afe-lock.svg" alt="AFE lock: a roaring padlock guard" width="128">
 
-# afe-lock
+# AFE lock
 
-Block distracting apps for a chosen period, on Linux, Windows and Android. Simple, local, no account.
+Lock your distracting apps for a while, on your Android phone and your Linux computer.
+No account, no ads, no tracking.
 
-**Status: early development.** Proven on Linux (GNOME on Wayland) only, built from source with [Nix](https://nixos.org).
+<img src="docs/screenshots/home.png" alt="Home: a locked profile with the time left, today's time limits and two profiles to lock" width="100%">
 
-## Planned
+<p>
+<img src="docs/screenshots/focus.png" alt="Focus: saved and ready-made focus sessions" width="49%">
+<img src="docs/screenshots/profiles.png" alt="Profiles: locked and waiting profiles with their schedules" width="49%">
+</p>
 
-- Profiles of apps: locked on a weekly schedule or once a daily time is used up, with "lock now".
-- Unlock by waiting for the end, after a delay, or with a printed code. Once confirmed, a profile is unlockable: open it for 5, 15 or 30 minutes, or for good.
-- Desktop and phone paired by scanning a QR code, then synced directly and encrypted (built, not yet proven on a real phone).
-- Two strengths: Medium (survives a reboot) and Hard (also resists stop and uninstall).
-- AFE color palettes, light and dark.
-- Built in Rust with [GPUI](https://gpui.rs). Android releases through [Obtainium](https://github.com/ImranR98/Obtainium).
+*The computer app, on made-up data. The phone shows the same screens.*
 
-Scope, decisions and phases: [docs/plan.md](docs/plan.md).
+## What it does
 
-## Try it on Linux
+- **Profiles** lock groups of apps: on a weekly schedule, once a daily time is used up, or right now.
+- **Getting out takes effort.** Unlock by waiting, or with a barcode or NFC tag you keep far away (not yet tried on a real phone). An emergency unlock is there once a week.
+- **Focus** sessions: timer, Pomodoro or stopwatch, with three ready-made ones.
+- **Phone and computer together:** pair them from Settings with a QR code and they share profiles, locks and time used. Run the same version on both.
 
-afe-lock sees windows through the [Window Calls](https://extensions.gnome.org/extension/4724/window-calls/) GNOME extension: install and enable it first.
+## Install
+
+Downloads are on the [releases page](https://github.com/plantaeart/afe-lock/releases/latest).
+
+### Android phone
+
+Tried on one phone so far (OnePlus 13, Android 17). Only 64-bit ARM phones, which is nearly all recent ones.
+
+1. Install [Obtainium](https://github.com/ImranR98/Obtainium/releases/latest), an app that installs and updates apps from GitHub.
+2. [Add AFE lock to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/plantaeart/afe-lock), or paste `https://github.com/plantaeart/afe-lock` into its "Add app" page, then install.
+3. Open AFE lock and follow "What AFE lock needs". If Android calls the accessibility switch a restricted setting: open the app's info page, the three dots, "Allow restricted settings".
+
+### Linux computer
+
+Needs GNOME on Wayland, the [Window Calls](https://extensions.gnome.org/extension/4724/window-calls/) extension (install and enable it first), and a distribution from 2024 or later (glibc 2.39).
+
+Download `afe-lock-…-linux-x86_64.tar.gz` from the releases page, then:
 
 ```bash
-nix develop --command just install     # build, start the service, add the menu entry
-nix develop --command just uninstall   # remove both; what you set up is kept
+mkdir afe-lock && tar -xzf afe-lock-*-linux-x86_64.tar.gz -C afe-lock
+./afe-lock/afe-lock install
 ```
 
-Then open afe-lock from the app menu. The service keeps locking with the window closed.
+AFE lock is now in your app menu, and keeps locking with its window closed. To remove it, run `~/.local/bin/afe-lock uninstall`; what you set up is kept.
 
-## Pair a phone
+### Windows
 
-On the computer, open Settings and click "Pair a phone". On the phone, open Settings, tap "Pair with a computer" and scan the code. The two then share profiles, groups, time used and locks. One phone pairs with one computer; run the same version on both.
+Written, but never run on a Windows computer, so there is no download yet.
 
-There is no account and no server holds your data. The connection is encrypted end to end; to find each other, the devices use the public lookup and relay servers of [iroh](https://www.iroh.computer), only while paired or pairing.
+## Updates
 
-The Windows build is written but **has never run on a Windows computer**: [docs/windows-checklist.md](docs/windows-checklist.md) says how to try it.
+Settings says when a newer version is out. On Linux, press "Update". On the phone, Obtainium installs it.
 
-The Android app is written but **has only run on a virtual phone**: [docs/android-checklist.md](docs/android-checklist.md) says how to try it.
+## Good to know
 
-## Development
+- **Every lock ends at its end time**, and the phone dialer, launcher and system settings are never blocked.
+- **It is a speed bump, not a prison.** Uninstalling AFE lock, or turning its accessibility service off on the phone, ends the blocking.
+- **Privacy:** your data stays on your devices. The app uses the network for two things only: opening Settings asks GitHub for the newest version, and paired devices talk to each other, encrypted end to end, finding each other through the public servers of [iroh](https://www.iroh.computer).
+
+## Build it yourself
+
+With [Nix](https://nixos.org):
 
 ```bash
-direnv allow        # or: nix develop
-just verify         # every check
+nix develop --command just install           # Linux: build and install
+nix develop --command just android-release   # the phone app
+nix develop --command just verify            # every check
 ```
 
-Entering the shell accepts the Android SDK licence. `AGENTS.md` holds the layout and rules; `specs/` says what the app does.
+The shell accepts the Android SDK licence. `AGENTS.md` holds the layout and rules, `specs/` says what the app does, [docs/plan.md](docs/plan.md) where it goes.
 
 ## License
 
-[MIT](LICENSE). Bundled agent skills keep their own licences: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[MIT](LICENSE). Each release ships the licences of the libraries it bundles. Bundled agent skills keep their own: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

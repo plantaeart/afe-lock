@@ -1,6 +1,6 @@
 # Android checklist (manual)
 
-**afe-lock has only run on a virtual phone. Treat it as unproven on real phones until this is run on each one and its result column is filled in.**
+**afe-lock has been tried on one real phone, not with this whole checklist. Treat a phone as unproven until this is run on it and its result column is filled in.**
 
 The rules are `specs/android/`, `specs/core/`, `specs/safe/` and `specs/ui/`. A failed check is a bug: add a failing test that carries the spec code, fix it, run the whole table again, and keep the failure text in the table.
 
