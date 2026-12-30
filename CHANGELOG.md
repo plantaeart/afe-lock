@@ -5,6 +5,25 @@ The format is [Keep a Changelog](https://keepachangelog.com); versions follow
 
 ## [Unreleased]
 
+### Added
+
+- Settings ends with a version card: the guard, the version and "Check for updates". The app
+  also checks when it opens and every 6 hours.
+- A newer version puts a dot on Settings, and on a computer a button in the window's header.
+  After updating, "Restart AFE lock" starts the new one.
+- 20 more icons for groups, profiles and Focus.
+- On Linux, the guard sits in the top bar while AFE lock runs: a click opens the app.
+
+### Changed
+
+- Every icon is redrawn like the guard.
+
+### Fixed
+
+- A paired device's new version shows at its next exchange, not only once data changes.
+- On a phone, a tap anywhere in a text field opens the keyboard, and the two ends of a
+  selection can be dragged.
+
 ## [0.4.0] - 2026-12-30
 
 The first release to download.
