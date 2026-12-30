@@ -129,6 +129,8 @@ fn profile(sketch: &Sketch) -> Profile {
                 confirm_minutes: 5,
             },
             emergency: true,
+            emergency_wait: 60,
+            emergency_open: 60,
         },
         message: Some("Finish the report first.".into()),
         ..Profile::default()
@@ -458,7 +460,9 @@ impl Fake {
             lock.way = Way::Unlockable;
         }
         if emergency {
-            self.leave(id, Opening::NextLock);
+            let profile = self.model.profiles.iter().find(|p| p.id == id);
+            let minutes = profile.map_or(60, |p| p.unlock.emergency_open);
+            self.open(id, Choice::Minutes(minutes));
         }
     }
 
@@ -485,7 +489,7 @@ impl Fake {
                 Opening::Until {
                     hour: hour_words(back.time(), self.model.twelve),
                     left: u64::from(minutes) * 60,
-                    part: minutes as f32 / 30.,
+                    part: (minutes as f32 / 30.).min(1.),
                 }
             }
             Choice::Off => Opening::Off,

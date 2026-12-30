@@ -268,6 +268,10 @@ impl Core {
         if profile.dated.iter().any(|d| d.to <= d.from) {
             return Err(Refusal::IntervalHasNoEnd);
         }
+        let emergency = [profile.unlock.emergency_wait, profile.unlock.emergency_open];
+        if !emergency.iter().all(|t| EMERGENCY_MINUTES.contains(t)) {
+            return Err(Refusal::MethodNotAllowed);
+        }
         let locked = self.profile_locked(&profile.id);
         if locked
             && let Some(old) = self.data.profiles.get(&profile.id)
@@ -310,17 +314,10 @@ impl Core {
             return Err(refusal);
         }
         if !locked {
-            self.forget_windows(&id);
+            // The intervals recorded before the edit no longer say anything.
+            self.live.windows.remove(&id);
         }
         Ok(warnings)
-    }
-
-    /// Drops the recorded intervals of an edited profile, except those already unlocked.
-    pub(crate) fn forget_windows(&mut self, profile: &str) {
-        let opened = self.live.opened_windows.get(profile);
-        if let Some(windows) = self.live.windows.get_mut(profile) {
-            windows.retain(|start, _| opened.is_some_and(|o| o.contains(start)));
-        }
     }
 
     pub fn delete_profile(&mut self, id: &str) -> Result<(), Refusal> {
@@ -480,9 +477,6 @@ impl Core {
         }
         let gone = |key: &Id| groups.contains(key) || key.starts_with(&own_times);
         self.data.usage.retain(|key, _| !gone(key));
-        for opened in self.live.opened_time.values_mut() {
-            opened.retain(|key, _| !gone(key));
-        }
         let mut stopped = BTreeSet::new();
         self.live.running.retain(|id, running| {
             let held = &mut running.session.groups;
@@ -499,8 +493,6 @@ impl Core {
             self.data.emergency.remove(id);
             self.live.lock_now.remove(id);
             self.live.windows.remove(id);
-            self.live.opened_windows.remove(id);
-            self.live.opened_time.remove(id);
         }
         self.live.pending.retain(|(target, _)| match target {
             Target::Profile(id) => !profiles.contains(id),

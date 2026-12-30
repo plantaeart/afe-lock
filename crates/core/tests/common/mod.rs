@@ -199,6 +199,8 @@ pub fn profile(id: &str, groups: &[&str]) -> Profile {
         name: id.into(),
         groups: rules(groups),
         unlock: Unlock {
+            emergency_wait: 60,
+            emergency_open: 60,
             gate: gate(&[Method::Wait], 1),
             emergency: false,
         },

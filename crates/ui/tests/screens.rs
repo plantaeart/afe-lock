@@ -1432,6 +1432,26 @@ fn test_t_gui_120_the_sharing_status_stays_with_a_way_to_change_it() {
 }
 
 #[test]
+fn test_t_gui_121_an_emergency_unlock_is_chosen_and_shown_on_its_card() {
+    let mut ui = Ui::open(Section::Profiles);
+    ui.click("new-profile");
+    ui.click("next");
+    ui.click("next");
+    ui.click("profile-groups-0");
+    ui.click("next");
+    ui.click("next");
+    ui.click("urgent");
+    ui.click("emergency-wait-0");
+    ui.click("emergency-open-1");
+    ui.click("next");
+    ui.click("create");
+    let unlock = ui.model().profiles.pop().unwrap().unlock;
+    let times = (unlock.emergency_wait, unlock.emergency_open);
+    assert_eq!((unlock.emergency, times), (true, (20, 30)));
+    assert!(ui.shows("emergency-20-30"));
+}
+
+#[test]
 fn test_t_gui_116_icon_tiles_do_not_touch() {
     let mut ui = paired_apps();
     // The third view: icons only.

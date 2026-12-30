@@ -97,6 +97,9 @@ pub(crate) struct Running {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub(crate) struct Pause {
     pub end: u64,
+    /// Opened by the emergency unlock: used-up times too.
+    #[serde(default)]
+    pub all: bool,
 }
 
 /// A profile turned off: what was already used up then stays blocked that day.
@@ -135,10 +138,6 @@ pub(crate) struct Live {
     pub off: BTreeMap<Id, Off>,
     pub pending: Vec<(Target, Pending)>,
     pub windows: BTreeMap<Id, BTreeMap<NaiveDateTime, Window>>,
-    /// Intervals unlocked until the next one.
-    pub opened_windows: BTreeMap<Id, BTreeSet<NaiveDateTime>>,
-    /// Per profile and timed group or app, the date a used-up time was unlocked for.
-    pub opened_time: BTreeMap<Id, BTreeMap<Id, NaiveDate>>,
     pub front: BTreeSet<String>,
     open: BTreeSet<String>,
     /// Per locked profile, the run second it was first seen locked.

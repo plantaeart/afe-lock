@@ -228,6 +228,7 @@
 | `T-GUI-118` | `crates/ui/tests/screens.rs` | `S-AND-005` |
 | `T-GUI-119` | `crates/ui/tests/screens.rs` | `S-SYNC-002` |
 | `T-GUI-120` | `crates/ui/tests/screens.rs` | `S-SYNC-002` |
+| `T-GUI-121` | `crates/ui/tests/screens.rs` | `S-UI-004` |
 | `T-AND-001` | (planned) | `S-AND-001` |
 | `T-AND-002` | (planned) | `S-AND-001` |
 | `T-AND-003` | (planned) | `S-AND-001` |

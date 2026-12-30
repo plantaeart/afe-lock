@@ -134,8 +134,6 @@ pub struct Lock {
 pub enum Opening {
     /// Open until this hour, with the seconds left and what part of it that is, 1 to 0.
     Until { hour: String, left: u64, part: f32 },
-    /// Open until the next lock: an emergency unlock.
-    NextLock,
     /// Turned off until it is locked again.
     Off,
     /// Confirmed, and nothing is locked now: the next lock will let the user choose.

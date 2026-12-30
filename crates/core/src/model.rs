@@ -166,10 +166,34 @@ impl Default for Gate {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// The waits and open times the emergency unlock can have, in minutes.
+pub const EMERGENCY_MINUTES: [u32; 3] = [20, 30, 60];
+
+fn an_hour() -> u32 {
+    60
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Unlock {
     pub gate: Gate,
     pub emergency: bool,
+    /// Minutes between asking for the emergency unlock and confirming it.
+    #[serde(default = "an_hour")]
+    pub emergency_wait: u32,
+    /// Minutes everything then stays open.
+    #[serde(default = "an_hour")]
+    pub emergency_open: u32,
+}
+
+impl Default for Unlock {
+    fn default() -> Self {
+        Unlock {
+            gate: Gate::default(),
+            emergency: false,
+            emergency_wait: an_hour(),
+            emergency_open: an_hour(),
+        }
+    }
 }
 
 /// What a lock does to an open app of a group.

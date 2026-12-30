@@ -19,6 +19,9 @@ The format is [Keep a Changelog](https://keepachangelog.com); versions follow
 
 - Icons of a paired device are fetched in small batches, one after the other without pauses.
 - The left menu of the computer's window is square on the window's side.
+- The emergency unlock's wait and open time are chosen per profile (20 min, 30 min or 1 hour,
+  1 hour at first) and shown on its card. Confirmed, it opens everything for that time, then
+  locks again, instead of staying open until the next lock.
 
 ### Fixed
 

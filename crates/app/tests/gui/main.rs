@@ -120,7 +120,9 @@ fn test_t_gui_017_an_emergency_waits_an_hour_then_says_when_it_returns() {
     ));
     ui.pass(3600);
     ui.click("confirm-0");
-    // The lock now it opened is over: a new one is asked for.
+    assert!(ui.model().locks[0].paused, "open for the emergency time");
+    // That hour was also all the lock had left.
+    ui.pass(3600);
     assert!(ui.model().locks.is_empty());
     ui.click("lock-now-0");
     ui.click("lock-1");
