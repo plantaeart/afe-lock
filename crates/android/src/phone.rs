@@ -31,6 +31,10 @@ pub struct Orders {
     pub blocked: Option<Blocked>,
     /// The warning to draw over the app in front, unless the user closed it.
     pub countdown: Option<Warned>,
+    /// The names of the apps blocked now, for the notification.
+    pub locked: Vec<String>,
+    /// When the last of them is free, UTC seconds; `None` when only stopping ends it.
+    pub free_at: Option<i64>,
 }
 
 /// The countdown as Android draws it.
@@ -252,7 +256,17 @@ pub fn look(service: &mut Service<Phone>, seen: Seen, tick: Tick) -> Orders {
     let leave = mem::take(&mut phone.leave)
         .then(|| phone.seen.front.clone())
         .flatten();
+    let (ids, free_at) = service.blocked_now(Platform::Phone);
+    let ids: Vec<String> = ids.into_iter().map(str::to_owned).collect();
+    let apps = &service.system_mut().apps;
+    let locked = apps
+        .iter()
+        .filter(|app| ids.contains(&app.id))
+        .map(|app| app.name.clone())
+        .collect();
     Orders {
+        locked,
+        free_at,
         blocked: leave.as_deref().and_then(|app| service.blocked(app)),
         leave,
         countdown: report

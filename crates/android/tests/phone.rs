@@ -438,6 +438,22 @@ fn t_and_016_the_registered_tag_opens_and_nfc_that_is_off_is_said() {
 }
 
 #[test]
+fn t_and_035_each_look_says_what_is_locked_and_until_when() {
+    let mut sim = Sim::new();
+    let free = sim.front(CHAT);
+    assert!(free.locked.is_empty() && free.free_at.is_none(), "{free:?}");
+
+    sim.set_up(&[GAME], at_once());
+    sim.lock();
+    let locked = sim.look();
+    assert_eq!(locked.locked, ["game"]);
+    assert_eq!(locked.free_at, Some(at(0).utc + 30 * 60));
+
+    let after = sim.pass(30 * 60).pop().unwrap();
+    assert!(after.locked.is_empty(), "{after:?}");
+}
+
+#[test]
 fn t_and_017_a_tag_with_a_random_number_is_not_registered() {
     let mut sim = Sim::new();
     let said = sim.read(Method::Nfc, None, code("08a1b2c3")).unwrap();

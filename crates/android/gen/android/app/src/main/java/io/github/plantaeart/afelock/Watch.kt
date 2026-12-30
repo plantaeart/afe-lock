@@ -127,6 +127,10 @@ object Watch {
     if (answer == "null") return
     val orders = JSONObject(answer)
     service?.warn(orders.optJSONObject("countdown"))
+    // Only while locks can hold: the service is what closes apps.
+    if (service != null) {
+      Notice.show(app, orders.getJSONArray("locked"), orders.optLong("free_at"))
+    }
     if (!orders.isNull("leave")) leave(orders.getString("leave"))
   }
 

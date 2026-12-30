@@ -13,6 +13,7 @@ The format is [Keep a Changelog](https://keepachangelog.com); versions follow
   After updating, "Restart AFE lock" starts the new one.
 - 20 more icons for groups, profiles and Focus.
 - On Linux, the guard sits in the top bar while AFE lock runs: a click opens the app.
+- On a phone, a silent notification says what is locked and until when, or that nothing is.
 
 ### Changed
 

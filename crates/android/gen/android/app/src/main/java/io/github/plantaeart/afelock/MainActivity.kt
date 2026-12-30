@@ -1,7 +1,9 @@
 package io.github.plantaeart.afelock
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.Looper
 import android.os.SystemClock
@@ -71,6 +73,7 @@ class MainActivity : TauriActivity() {
     intent.putExtra("__wryActivityId", (-SystemClock.uptimeMillis()).toInt())
     Watch.start(this)
     super.onCreate(savedInstanceState)
+    askNotifications()
     // The app is set up once Android has nothing more waiting, a replaced screen included.
     Looper.myQueue().addIdleHandler {
       Core.call(JSONObject().put("op", "settled").toString())
@@ -87,6 +90,15 @@ class MainActivity : TauriActivity() {
       WindowInsetsCompat.CONSUMED
     }
     asked(intent)
+  }
+
+  /** Android 13 asks before any notification: once, and the app works the same without it. */
+  private fun askNotifications() {
+    if (Build.VERSION.SDK_INT < 33) return
+    val kept = getSharedPreferences("needs", MODE_PRIVATE)
+    if (kept.getBoolean("asked_notifications", false)) return
+    kept.edit().putBoolean("asked_notifications", true).apply()
+    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
   }
 
   override fun onNewIntent(intent: Intent) {
