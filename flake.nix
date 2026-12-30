@@ -103,6 +103,8 @@
           LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath guiLibs;
           VK_ADD_DRIVER_FILES = "${pkgs.mesa}/share/vulkan/icd.d";
           ANDROID_HOME = androidHome;
+          # Some machines, CI runners among them, set it to a kit of their own.
+          ANDROID_SDK_ROOT = androidHome;
           NDK_HOME = "${androidHome}/ndk-bundle";
           ANDROID_NDK_HOME = "${androidHome}/ndk-bundle";
           JAVA_HOME = "${pkgs.jdk17.home}";
