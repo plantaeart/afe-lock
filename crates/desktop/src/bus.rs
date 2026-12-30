@@ -9,9 +9,17 @@ use zbus::blocking::connection::Builder;
 use zbus::fdo::{RequestNameFlags, RequestNameReply};
 
 use crate::desk::System;
+use crate::name::is_try_out;
 use crate::service::{Answer, Link, Request, Service};
 
-const NAME: &str = "io.github.plantaeart.AfeLock";
+/// The name a service holds on the session bus.
+fn name() -> &'static str {
+    if is_try_out() {
+        "io.github.plantaeart.AfeLockTest"
+    } else {
+        "io.github.plantaeart.AfeLock"
+    }
+}
 const PATH: &str = "/io/github/plantaeart/AfeLock";
 const INTERFACE: &str = "io.github.plantaeart.AfeLock1";
 /// The window waits no longer than this for an answer.
@@ -49,7 +57,7 @@ pub fn serve<S: System + Send + 'static>(
     // Before the name, so that an early request is refused at once instead of lost.
     connection.object_server();
     // Not queued: a second service is to end, not to wait for the first to.
-    match connection.request_name_with_flags(NAME, RequestNameFlags::DoNotQueue.into()) {
+    match connection.request_name_with_flags(name(), RequestNameFlags::DoNotQueue.into()) {
         Ok(RequestNameReply::PrimaryOwner) => {}
         Ok(_) | Err(zbus::Error::NameTaken) => return Ok(None),
         Err(error) => return Err(error),
@@ -75,7 +83,7 @@ impl Link for Client {
         let request = serde_json::to_string(request).ok()?;
         let reply = self
             .0
-            .call_method(Some(NAME), PATH, Some(INTERFACE), "Call", &(request,))
+            .call_method(Some(name()), PATH, Some(INTERFACE), "Call", &(request,))
             .ok()?;
         let answer: String = reply.body().deserialize().ok()?;
         serde_json::from_str(&answer).ok()

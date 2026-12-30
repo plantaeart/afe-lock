@@ -25,14 +25,14 @@ Lock **Calculator** and **Clock** only. To remove afe-lock and all it holds, uni
 
 ## Run these first
 
-The same on every phone, with the screen unlocked. Both leave the phone as they found it: other accessibility services stay on, and afe-lock's own data is put back.
+The same on every phone, with the screen unlocked. They try the debug build, "AFE lock TEST", a package of its own: the app in use and its data are not touched. Both leave the phone as they found it: other accessibility services stay on, and the test app's own data is put back.
 
 ```bash
 nix develop --command just phone-check   # blocking, staying on, cost: target/phone-check/<model>/report.md
 nix develop --command just phone-shots   # every screen on made-up data, dark and light
 ```
 
-`phone-check` locks the calculator for 10 minutes at most. Its last minute is measured with the screen off: leave the phone alone until it ends; a phone with a PIN ends locked. It reads the cost with the cable in, which is not how a phone is used: for real battery use, unplug it, use it for an hour, plug it back and read `adb shell dumpsys batterystats io.github.plantaeart.afelock`.
+`phone-check` locks the calculator for 10 minutes at most. Its last minute is measured with the screen off: leave the phone alone until it ends; a phone with a PIN ends locked. It reads the cost with the cable in, which is not how a phone is used: for real battery use, unplug it, use it for an hour, plug it back and read `adb shell dumpsys batterystats io.github.plantaeart.afelock.test`.
 
 ## Checks by hand
 

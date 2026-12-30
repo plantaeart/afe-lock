@@ -4,7 +4,8 @@ use ksni::MenuItem;
 use ksni::blocking::{Handle, TrayMethods as _};
 use ksni::menu::StandardItem;
 
-use crate::install_linux::TRAY_ICON;
+use crate::install_linux::tray_icon_name;
+use crate::name::{slug, title};
 
 /// The icon, for as long as it is held.
 pub struct Tray {
@@ -15,15 +16,15 @@ struct Item(Box<dyn FnMut() + Send>);
 
 impl ksni::Tray for Item {
     fn id(&self) -> String {
-        "afe-lock".into()
+        slug().into()
     }
 
     fn title(&self) -> String {
-        "AFE lock".into()
+        title().into()
     }
 
     fn icon_name(&self) -> String {
-        TRAY_ICON.into()
+        tray_icon_name()
     }
 
     fn activate(&mut self, _: i32, _: i32) {
@@ -33,7 +34,7 @@ impl ksni::Tray for Item {
     // Opening is all it offers: nothing here stops a lock.
     fn menu(&self) -> Vec<MenuItem<Item>> {
         let open = StandardItem {
-            label: "Open AFE lock".into(),
+            label: format!("Open {}", title()),
             activate: Box::new(|item: &mut Item| (item.0)()),
             ..StandardItem::default()
         };

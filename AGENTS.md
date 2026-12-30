@@ -34,6 +34,7 @@ Screens use `Base*` and `Complex*`. A missing control gets a new `Base*` first; 
 - `just verify` is green before every commit.
 - Tests never stop a real process, change the clock or touch the real home: they use fakes and temporary folders.
 - A try on a real desktop only locks apps the owner does not use, such as Calculator or Clocks.
+- The owner uses the real app on the computer and the phone: try only the debug build, "AFE lock TEST" (`just install-test`; on a phone, `io.github.plantaeart.afelock.test`), and remove it after.
 - Never block the phone dialer, the launcher or system settings. Every lock ends at its end time.
 - The repository is public: no personal data, local paths, keys or tokens in files, tests or history.
 - A platform is supported only once it was run on a real machine (skill `afe-cross-platform`).

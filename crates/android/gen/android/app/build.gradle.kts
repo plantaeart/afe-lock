@@ -50,6 +50,9 @@ android {
     }
     buildTypes {
         getByName("debug") {
+            // A package of its own: a try on a phone never touches the app in use there.
+            // Written by Tauri from tauri.conf.json.
+            applicationIdSuffix = ".test"
             manifestPlaceholders["usesCleartextTraffic"] = "true"
             isDebuggable = true
             isJniDebuggable = true

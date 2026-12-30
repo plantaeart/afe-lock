@@ -12,6 +12,7 @@ pub mod install_windows;
 mod known;
 #[cfg(target_os = "linux")]
 mod linux;
+mod name;
 mod net;
 mod peers;
 mod pipe;
@@ -40,6 +41,7 @@ pub fn now() -> afe_lock_core::Tick {
     Linux::now()
 }
 pub use known::KnownApp;
+pub use name::{class, is_try_out, slug, title, try_out};
 pub use net::{Host, Node, Reach};
 pub use peers::{Call, Device, Message, PeerApp, Syncing};
 pub use pipe::{PipeClient, pipe_name, serve_pipe};

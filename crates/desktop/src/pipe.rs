@@ -11,6 +11,7 @@ use interprocess::local_socket::prelude::*;
 use interprocess::local_socket::{GenericNamespaced, ListenerOptions, Stream};
 
 use crate::desk::System;
+use crate::name::slug;
 use crate::service::{Answer, Link, Request, Service};
 
 /// The pipe's name for this user.
@@ -19,7 +20,7 @@ pub fn pipe_name() -> String {
     let user = std::env::var("USERNAME")
         .or_else(|_| std::env::var("USER"))
         .unwrap_or_default();
-    format!("afe-lock-{user}")
+    format!("{}-{user}", slug())
 }
 
 fn answer<S: System>(connection: Stream, service: &Mutex<Service<S>>) -> io::Result<()> {

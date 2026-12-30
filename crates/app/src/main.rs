@@ -8,6 +8,10 @@ fn main() -> std::process::ExitCode {
     // What is printed still shows in the terminal it was started from.
     #[cfg(windows)]
     let _ = winsafe::AttachConsole(winsafe::PidParent::Parent);
+    // A debug build is the try-out copy, beside the app in use.
+    if cfg!(debug_assertions) {
+        afe_lock_desktop::try_out();
+    }
     afe_lock_app::run(std::env::args().skip(1))
 }
 

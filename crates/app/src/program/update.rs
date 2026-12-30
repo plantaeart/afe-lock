@@ -37,6 +37,10 @@ mod linux {
 
     /// Off the screens' thread: it waits for the network.
     pub fn check(found: &Arc<Mutex<Option<Update>>>) {
+        // A release would install itself over the app in use, not over a try-out copy.
+        if afe_lock_desktop::is_try_out() {
+            return;
+        }
         let now = locked(found).clone();
         if !Update::may_check(now.as_ref()) {
             return;

@@ -2,7 +2,7 @@
 
 use std::process::ExitCode;
 
-use afe_lock_desktop::{APP_WINDOW, Link, reduced_motion};
+use afe_lock_desktop::{APP_WINDOW, Link, class, reduced_motion};
 use afe_lock_ui::base::{self, BaseButton, BaseTitleBar};
 use afe_lock_ui::screens::{Backend, Screens, Update};
 use gpui_kit::assets::{AllAssets, IconName};
@@ -33,7 +33,11 @@ fn start_service() {
     #[cfg(target_os = "linux")]
     {
         let installed = std::process::Command::new("systemctl")
-            .args(["--user", "start", afe_lock_desktop::install_linux::UNIT])
+            .args([
+                "--user",
+                "start",
+                &afe_lock_desktop::install_linux::unit_name(),
+            ])
             .status()
             .is_ok_and(|status| status.success());
         if installed {
@@ -71,8 +75,8 @@ pub fn run() -> ExitCode {
                 }
             })
             .detach();
-            let mut options = BaseTitleBar::window_options("AFE lock");
-            options.app_id = Some(APP_WINDOW.into());
+            let mut options = BaseTitleBar::window_options(afe_lock_desktop::title());
+            options.app_id = Some(class(APP_WINDOW).into());
             options.window_bounds = Some(WindowBounds::Windowed(Bounds::centered(
                 None,
                 size(px(1080.), px(760.)),

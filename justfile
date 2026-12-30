@@ -35,6 +35,26 @@ install:
 uninstall:
     "$HOME/.local/bin/afe-lock" uninstall
 
+# The try-out copy, "AFE lock TEST": its own service, data and menu entry, beside the app
+# in use, which it does not touch
+[linux]
+install-test:
+    cargo build --locked -p afe-lock-app
+    target/debug/afe-lock install
+
+[linux]
+uninstall-test:
+    "$HOME/.local/bin/afe-lock-test" uninstall
+
+[windows]
+install-test:
+    cargo build --locked -p afe-lock-app
+    .\target\debug\afe-lock.exe install | Out-Host
+
+[windows]
+uninstall-test:
+    .\target\debug\afe-lock.exe uninstall | Out-Host
+
 [windows]
 install:
     cargo build --release --locked -p afe-lock-app

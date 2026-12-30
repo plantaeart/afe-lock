@@ -10,6 +10,7 @@ use serde::Serialize;
 use crate::apps::{
     Entry, NAMED_AFTER_PROGRAM, Process, Scope, Window, app_of, is_launcher, launcher_of,
 };
+use crate::name::class;
 
 /// How often [`Desk::tick`] is to be called.
 pub const LOOK_EVERY: Duration = Duration::from_secs(1);
@@ -83,9 +84,10 @@ pub fn config(device: &str) -> Config {
             "sihost.exe",
             "ctfmon.exe",
             "afe-lock.exe",
+            "afe-lock-test.exe",
             "afe-lock",
-            WARNING_WINDOW,
-            BLOCK_WINDOW,
+            class(WARNING_WINDOW),
+            class(BLOCK_WINDOW),
         ]
         .map(String::from)
         .into(),
@@ -436,7 +438,7 @@ impl<S: System> Desk<S> {
         let own = self.system.own_pid();
         let mut found = false;
         for window in windows {
-            if window.class == WARNING_WINDOW && window.pid == own {
+            if window.class == class(WARNING_WINDOW) && window.pid == own {
                 found = true;
                 self.system.pin_top_right(window.id);
                 if window.focused

@@ -1,8 +1,8 @@
 # shellcheck shell=bash disable=SC2034
 # Scenes of the phone app for the afe-screenshots skill (`just phone-shots`). A debug build shows any of them by name,
 # on made-up data, so they are the same on every phone and no personal data is pictured.
-PACKAGE=io.github.plantaeart.afelock
-ACTIVITY=.MainActivity
+PACKAGE=io.github.plantaeart.afelock.test
+ACTIVITY=io.github.plantaeart.afelock.MainActivity
 
 setup() { adbd install -r "$ROOT/crates/android/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk" >/dev/null; }
 teardown() {
