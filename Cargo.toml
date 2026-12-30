@@ -1,9 +1,9 @@
 [workspace]
 resolver = "3"
-members = ["crates/app", "crates/core", "crates/desktop", "crates/ui"]
+members = ["crates/android", "crates/app", "crates/core", "crates/desktop", "crates/ui"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.3.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/plantaeart/afe-lock"
@@ -21,3 +21,8 @@ expect_used = "deny"
 [profile.dev.package."*"]
 opt-level = 1
 debug = false
+
+# Keeps wgpu from naming its objects for debuggers: the virtual phone's Vulkan driver
+# crashes on it.
+[profile.dev.package.wgpu-types]
+debug-assertions = false

@@ -4,6 +4,7 @@ use chrono::{Datelike, NaiveDateTime, TimeDelta};
 
 use crate::core::{Core, Moment, Running, Timed, Window, finished};
 use crate::model::*;
+use crate::status::Phase;
 
 /// Seconds an open app is warned by a focus session.
 pub(crate) const SESSION_WARNING: u64 = 60;
@@ -21,6 +22,7 @@ pub(crate) struct Blocker<'a> {
     /// Seconds an open app is warned first.
     pub warning: u64,
     pub message: Option<&'a str>,
+    pub way_out: bool,
 }
 
 pub(crate) fn strictest(a: OnOpen, b: OnOpen) -> OnOpen {
@@ -53,14 +55,6 @@ fn scheduled(profile: &Profile, at: NaiveDateTime) -> Vec<(NaiveDateTime, NaiveD
 }
 
 impl Core {
-    pub(crate) fn live_profiles(&self) -> impl Iterator<Item = &Profile> {
-        self.data
-            .profiles
-            .values()
-            .filter(|r| !r.deleted)
-            .map(|r| &r.value)
-    }
-
     pub(crate) fn live_group(&self, id: &str) -> Option<&Group> {
         self.data
             .groups
@@ -83,7 +77,7 @@ impl Core {
     pub(crate) fn remember_windows(&mut self) {
         let now = self.moment(0);
         let running: Vec<_> = self
-            .live_profiles()
+            .profiles()
             .flat_map(|p| {
                 scheduled(p, now.local)
                     .into_iter()
@@ -153,6 +147,7 @@ impl Core {
             });
         }
         let today = at.local.date();
+        let weekday = today.weekday();
         let midnight = self.utc_of(
             today
                 .succ_opt()
@@ -160,8 +155,9 @@ impl Core {
                 .and_time(Default::default()),
         );
         let opened = self.live.opened_time.get(&profile.id);
-        for (timed, rule, _) in self.data.times(profile) {
-            let Some(limit) = self.data.daily_limit(timed) else {
+        let timed_today = profile.daily_days.contains(&weekday);
+        for (timed, rule, _) in self.data.times(profile).filter(|_| timed_today) {
+            let Some(limit) = self.data.daily_limit(timed, weekday) else {
                 continue;
             };
             // For the warning: the app in front goes on using today's time.
@@ -182,6 +178,13 @@ impl Core {
                     until: midnight,
                 });
             }
+        }
+        if let Some(off) = self.live.off.get(&profile.id) {
+            holds.retain(|h| {
+                off.date == today
+                    && h.timed
+                        .is_some_and(|t| off.used_up.contains(t.key().as_ref()))
+            });
         }
         holds
     }
@@ -226,7 +229,7 @@ impl Core {
 
     pub(crate) fn any_profile_locked(&self) -> bool {
         let now = self.moment(0);
-        self.live_profiles().any(|p| !self.holds(p, now).is_empty())
+        self.profiles().any(|p| !self.holds(p, now).is_empty())
     }
 
     pub(crate) fn blockers<'a>(&'a self, app: &str, at: Moment) -> Vec<Blocker<'a>> {
@@ -234,12 +237,11 @@ impl Core {
         if self.config.protected.contains(app) {
             return blockers;
         }
-        for profile in self.live_profiles() {
+        for profile in self.profiles() {
             let pause = self.live.pause.get(&profile.id).filter(|p| at.run < p.end);
             for hold in self.holds(profile, at) {
-                let kept = pause.is_none_or(|p| {
-                    hold.timed.is_some() && profile.unlock.used_time_final && !p.emergency
-                });
+                // Only the emergency unlock opens a used-up time.
+                let kept = pause.is_none() || hold.timed.is_some();
                 let handling = match hold.timed {
                     Some(Timed::Group(group)) => {
                         self.handling(profile.groups.get_key_value(group).into_iter(), app)
@@ -254,6 +256,8 @@ impl Core {
                         on_open,
                         warning,
                         message: profile.message.as_deref(),
+                        way_out: profile.unlock.emergency
+                            || hold.timed.is_none() && self.way_out(&profile.unlock.gate),
                     });
                 }
             }
@@ -271,6 +275,12 @@ impl Core {
                     on_open: running.session.on_open,
                     warning: SESSION_WARNING,
                     message: None,
+                    // One that stops freely is the easiest way out there is.
+                    way_out: running
+                        .session
+                        .stop
+                        .as_ref()
+                        .is_none_or(|gate| self.way_out(gate)),
                 });
             }
         }
@@ -288,13 +298,30 @@ impl Core {
 }
 
 /// `None` outside a work period; otherwise the seconds of work left, unknown for a stopwatch.
-fn work_left(mode: &Mode, mut elapsed: u64) -> Option<Option<u64>> {
+fn work_left(mode: &Mode, elapsed: u64) -> Option<Option<u64>> {
+    let phase = phase(mode, elapsed)?;
+    (!phase.resting).then(|| phase.length.map(|_| phase.seconds))
+}
+
+/// Where a session is after `elapsed` seconds; `None` once it is over.
+pub(crate) fn phase(mode: &Mode, mut elapsed: u64) -> Option<Phase> {
     if finished(mode, elapsed) {
         return None;
     }
+    let part = |length: u64, elapsed: u64, round, resting| Phase {
+        seconds: length - elapsed,
+        length: Some(length),
+        round,
+        resting,
+    };
     match *mode {
-        Mode::Stopwatch => Some(None),
-        Mode::Timer { minutes } => Some(Some(u64::from(minutes) * 60 - elapsed)),
+        Mode::Stopwatch => Some(Phase {
+            seconds: elapsed,
+            length: None,
+            round: None,
+            resting: false,
+        }),
+        Mode::Timer { minutes } => Some(part(u64::from(minutes) * 60, elapsed, None, false)),
         Mode::Pomodoro {
             work,
             short_break,
@@ -303,8 +330,9 @@ fn work_left(mode: &Mode, mut elapsed: u64) -> Option<Option<u64>> {
         } => {
             let work = u64::from(work) * 60;
             for round in 1..=rounds {
+                let at = Some((round, rounds));
                 if elapsed < work {
-                    return Some(Some(work - elapsed));
+                    return Some(part(work, elapsed, at, false));
                 }
                 elapsed -= work;
                 let rest = if round % 4 == 0 {
@@ -314,7 +342,7 @@ fn work_left(mode: &Mode, mut elapsed: u64) -> Option<Option<u64>> {
                 };
                 let rest = u64::from(rest) * 60;
                 if elapsed < rest {
-                    return None;
+                    return Some(part(rest, elapsed, at, true));
                 }
                 elapsed -= rest;
             }

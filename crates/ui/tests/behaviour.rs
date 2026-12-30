@@ -119,6 +119,17 @@ fn test_t_gui_042_an_icon_is_kept_at_the_size_shown() {
 }
 
 #[test]
+fn test_t_gui_111_the_guard_is_drawn_at_the_size_shown() {
+    let cx = TestAppContext::single();
+    let svg = cx.update(|cx| cx.svg_renderer());
+    let guard = include_bytes!("../../../assets/mascot/happy.svg");
+    let pixels = base::icon_pixels(44., 2.);
+    let picture = base::drawing_picture(guard, pixels, &svg).unwrap();
+    let size = picture.size(0);
+    assert_eq!((size.width.0, size.height.0), (88, 88));
+}
+
+#[test]
 fn test_t_gui_010_the_window_draws_its_own_header() {
     let options = BaseTitleBar::window_options("afe-lock");
     // Without this GNOME shows a window with no way to close, shrink or move it.

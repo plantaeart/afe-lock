@@ -5,8 +5,9 @@ App blocker for Linux, Windows and Android. Read `docs/plan.md` for scope and ph
 ## Layout
 
 - `crates/core` (`afe-lock-core`): all behavior. No graphics, no system calls; clock and processes are passed in.
-- `crates/desktop` (`afe-lock-desktop`): what runs on a computer and what is done to it, behind the `System` trait; `linux.rs` is the only file that touches the real system.
-- `crates/app` (`afe-lock-app`): the program. For now `just try --list` and `just try <app id>`, with the warning and block windows.
+- `crates/desktop` (`afe-lock-desktop`): what runs on a computer and what is done to it, behind the `System` trait, the service, its two transports and installing; `linux.rs` and `windows.rs` are the only files that touch apps and windows, `store.rs` keeps the data in the folder it is given.
+- `crates/app` (`afe-lock-app`): the program: the window, the background service (`afe-lock service`) with the warning and block windows, and the `install`/`uninstall` commands.
+- `crates/android` (`afe-lock-android`): the phone app (Tauri): the phone behind the same `System` trait and service, the same screens; Kotlin in `gen/android/app/src/main/java/`.
 - `crates/ui` (`afe-lock-ui`): components and their gallery (`just gallery`, `just shots`).
 - `assets/mascot/`: the guard's expressions, the app's mascot. Reuse one before drawing another.
 - `specs/`: what the app does (skill `afe-spec`).
@@ -25,7 +26,7 @@ Screens use `Base*` and `Complex*`. A missing control gets a new `Base*` first; 
 
 ## Commands
 
-`nix develop` (or `direnv allow` once), then `just`: `verify` (every gate), `test`, `lint`, `fmt`, `spec`, `context`.
+`nix develop` (or `direnv allow` once), then `just`: `verify` (every gate), `test`, `lint`, `fmt`, `spec`, `context`, `install`, `uninstall`, `windows` (the Windows build from Linux, under Wine; `docs/windows-checklist.md` for a real machine), `phone` (start the virtual phone), `android`, `android-e2e` (on the virtual phone), `phone-check` and `phone-shots` (the same checks and pictures on any phone or the virtual one; `docs/android-checklist.md`).
 
 ## Rules
 

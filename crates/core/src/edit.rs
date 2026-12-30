@@ -6,6 +6,7 @@ use chrono::Timelike;
 
 use crate::core::{Core, Data, Running, length};
 use crate::model::*;
+use crate::share::What;
 
 const DAY_MINUTES: usize = 24 * 60;
 const WEEK_MINUTES: usize = 7 * DAY_MINUTES;
@@ -49,66 +50,27 @@ fn has_free_hour(locked: &[bool]) -> bool {
 }
 
 /// Whether `new` locks at least all that `old` locks, with the same way out.
-fn stricter(old: &Profile, new: &Profile) -> bool {
+pub(crate) fn stricter(old: &Profile, new: &Profile) -> bool {
     let covered = week(&new.weekly);
-    old.groups.iter().all(|(group, was)| {
-        new.groups
-            .get(group)
-            .is_some_and(|is| rule_stricter(was, is))
-    }) && week(&old.weekly)
-        .iter()
-        .zip(covered)
-        .all(|(&was, is)| !was || is)
+    // The type stays, and a Daily time profile keeps its days.
+    let same_type = old.is_daily() == new.is_daily()
+        && old.daily_days.iter().all(|d| new.daily_days.contains(d));
+    same_type
+        && old.groups.iter().all(|(group, was)| {
+            new.groups
+                .get(group)
+                .is_some_and(|is| rule_stricter(was, is))
+        })
+        && week(&old.weekly)
+            .iter()
+            .zip(covered)
+            .all(|(&was, is)| !was || is)
         && old
             .dated
             .iter()
             .all(|o| new.dated.iter().any(|n| n.from <= o.from && n.to >= o.to))
         && new.strength >= old.strength
         && new.unlock == old.unlock
-}
-
-/// A typed daily time: as [`parse_minutes`], within a day.
-pub fn parse_daily_minutes(text: &str) -> Result<u32, Refusal> {
-    match parse_minutes(text) {
-        Ok(minutes) if DAILY_MINUTES.contains(&minutes) => Ok(minutes),
-        Err(Refusal::UnreadableTime) => Err(Refusal::UnreadableTime),
-        _ => Err(Refusal::DailyTimeOutOfRange),
-    }
-}
-
-/// A typed time, such as `2h45`, `90m` or `45` (minutes).
-pub fn parse_minutes(text: &str) -> Result<u32, Refusal> {
-    fn number(digits: &str) -> Result<u64, Refusal> {
-        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
-            return Err(Refusal::UnreadableTime);
-        }
-        // Too long for a number is too long for a day.
-        Ok(digits.parse().unwrap_or(u64::MAX))
-    }
-    let text: String = text
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .map(|c| c.to_ascii_lowercase())
-        .collect();
-    let (hours, rest) = match text.split_once('h') {
-        Some((hours, rest)) => (Some(number(hours)?), rest),
-        None => (None, text.as_str()),
-    };
-    let minutes = if rest.is_empty() && hours.is_some() {
-        0
-    } else {
-        number(rest.strip_suffix('m').unwrap_or(rest))?
-    };
-    let total = hours
-        .unwrap_or(0)
-        .saturating_mul(60)
-        .saturating_add(minutes);
-    match u32::try_from(total) {
-        Ok(0) => Err(Refusal::NoDuration),
-        Ok(minutes) => Ok(minutes),
-        // Far longer than any lock: the longest there is.
-        Err(_) => Ok(u32::MAX),
-    }
 }
 
 /// "Group 1", "Profile 2"...: `kind` with the first number not in use.
@@ -155,9 +117,16 @@ fn check_session(mode: &Mode) -> Result<(), Refusal> {
 }
 
 impl Core {
-    fn record<T>(&self, value: T) -> Record<T> {
+    /// The change time of a record after `old`: later than it whatever the clock says, so
+    /// that paired devices take it as the newer one.
+    fn changed_after<T>(&self, old: Option<&Record<T>>) -> i64 {
+        let after = old.map_or(i64::MIN, |old| old.changed.saturating_add(1));
+        self.clock.utc.max(after)
+    }
+
+    fn record<T>(&self, value: T, old: Option<&Record<T>>) -> Record<T> {
         Record {
-            changed: self.clock.utc,
+            changed: self.changed_after(old),
             deleted: false,
             value,
         }
@@ -190,26 +159,30 @@ impl Core {
 
     /// Whether saving profile `id` as `new`, or deleting it, would raise a daily time that
     /// another locked profile counts on: the lowest of all applies.
-    fn raises_a_locked_time(&self, id: &str, new: Option<&Profile>) -> bool {
-        self.live_profiles()
+    pub(crate) fn raises_a_locked_time(&self, id: &str, new: Option<&Profile>) -> bool {
+        self.profiles()
             .filter(|p| p.id != id && self.profile_locked(&p.id))
-            .flat_map(|p| self.data.times(p))
-            .any(|(timed, ..)| {
-                let after = self
-                    .live_profiles()
-                    .filter(|p| p.id != id)
-                    .chain(new)
-                    .flat_map(|p| self.data.times(p))
-                    .filter(|(t, ..)| *t == timed)
-                    .map(|(.., minutes)| minutes)
-                    .min();
-                after > self.data.daily_limit(timed)
+            .any(|locked| {
+                self.data.times(locked).any(|(timed, ..)| {
+                    locked.daily_days.iter().any(|&day| {
+                        let after = self
+                            .profiles()
+                            .filter(|p| p.id != id)
+                            .chain(new)
+                            .filter(|p| p.daily_days.contains(&day))
+                            .flat_map(|p| self.data.times(p))
+                            .filter(|(t, ..)| *t == timed)
+                            .map(|(.., minutes)| minutes)
+                            .min();
+                        after > self.data.daily_limit(timed, day)
+                    })
+                })
             })
     }
 
     /// Frozen by a locked profile or by a session that needs a method to stop.
-    fn group_locked(&self, id: &str) -> bool {
-        self.live_profiles()
+    pub(crate) fn group_locked(&self, id: &str) -> bool {
+        self.profiles()
             .any(|p| p.groups.contains_key(id) && self.profile_locked(&p.id))
             || self.guarded_sessions().any(|s| s.groups.contains(id))
     }
@@ -239,7 +212,7 @@ impl Core {
             return Err(Refusal::Locked);
         }
         let id = group.id.clone();
-        let record = self.record(group);
+        let record = self.record(group, self.data.groups.get(&id));
         let previous = self.data.groups.insert(id.clone(), record);
         if let Err(refusal) = self.check_free_hour(&self.data) {
             match previous {
@@ -255,13 +228,13 @@ impl Core {
         if self.live_group(id).is_none() {
             return Err(Refusal::Unknown);
         }
-        if self.live_profiles().any(|p| p.groups.contains_key(id)) {
+        if self.profiles().any(|p| p.groups.contains_key(id)) {
             return Err(Refusal::GroupInUse);
         }
         if self.group_locked(id) {
             return Err(Refusal::Locked);
         }
-        let now = self.clock.utc;
+        let now = self.changed_after(self.data.groups.get(id));
         if let Some(record) = self.data.groups.get_mut(id) {
             record.changed = now;
             record.deleted = true;
@@ -305,6 +278,16 @@ impl Core {
         if self.raises_a_locked_time(&profile.id, Some(&profile)) {
             return Err(Refusal::Locked);
         }
+        // After the lock: "no looser while locked" says more than what the type lacks.
+        if !profile.is_daily() {
+            if profile.groups.values().any(Rule::is_timed) {
+                return Err(Refusal::DailyTimeInSchedule);
+            }
+        } else if !profile.weekly.is_empty() || !profile.dated.is_empty() {
+            return Err(Refusal::HoursInDailyProfile);
+        } else if !profile.groups.values().all(Rule::is_timed) {
+            return Err(Refusal::GroupWithoutDailyTime);
+        }
         let warnings = if profile
             .unlock
             .gate
@@ -317,7 +300,7 @@ impl Core {
             Vec::new()
         };
         let id = profile.id.clone();
-        let record = self.record(profile);
+        let record = self.record(profile, self.data.profiles.get(&id));
         let previous = self.data.profiles.insert(id.clone(), record);
         if let Err(refusal) = self.check_free_hour(&self.data) {
             match previous {
@@ -347,7 +330,7 @@ impl Core {
         if self.profile_locked(id) || self.raises_a_locked_time(id, None) {
             return Err(Refusal::Locked);
         }
-        let now = self.clock.utc;
+        let now = self.changed_after(self.data.profiles.get(id));
         if let Some(record) = self.data.profiles.get_mut(id) {
             record.changed = now;
             record.deleted = true;
@@ -361,10 +344,15 @@ impl Core {
         if method == Method::Wait {
             return Err(Refusal::MethodNotAllowed);
         }
+        // A 4 byte number starting with 08 is drawn anew at each reading (ISO 14443-3).
+        if method == Method::Nfc && code.len() == 8 && code.starts_with("08") {
+            return Err(Refusal::RandomTag);
+        }
         if self.anything_locked() {
             return Err(Refusal::Locked);
         }
-        let record = self.record(crate::unlock::fingerprint(code));
+        let fingerprint = crate::unlock::fingerprint(code);
+        let record = self.record(fingerprint, self.data.keys.get(&method));
         self.data.keys.insert(method, record);
         Ok(())
     }
@@ -373,7 +361,7 @@ impl Core {
         if self.anything_locked() {
             return Err(Refusal::Locked);
         }
-        let now = self.clock.utc;
+        let now = self.changed_after(self.data.keys.get(&method));
         let record = self.data.keys.get_mut(&method).ok_or(Refusal::Unknown)?;
         record.changed = now;
         record.deleted = true;
@@ -407,6 +395,12 @@ impl Core {
             return Err(Refusal::Locked);
         }
         self.live.lock_now.insert(profile.to_owned(), end);
+        // Asked to lock: an unlock taken before is over.
+        self.lock_again(profile);
+        self.did(What::LockNow {
+            profile: profile.to_owned(),
+            seconds,
+        });
         Ok(())
     }
 
@@ -414,9 +408,105 @@ impl Core {
         self.check_groups(session.groups.iter())?;
         check_session(&session.mode)?;
         check_icon(&session.icon)?;
-        let record = self.record(session);
+        let old = self.data.sessions.get(&session.id);
+        let record = self.record(session, old);
         self.data.sessions.insert(record.value.id.clone(), record);
         Ok(())
+    }
+
+    pub fn delete_session(&mut self, id: &str) -> Result<(), Refusal> {
+        let now = self.changed_after(self.data.sessions.get(id));
+        let record = self.data.sessions.get_mut(id).filter(|r| !r.deleted);
+        let record = record.ok_or(Refusal::Unknown)?;
+        record.changed = now;
+        record.deleted = true;
+        Ok(())
+    }
+
+    /// The groups, profiles and saved sessions that have apps of `platform` and no other.
+    fn only_of(&self, platform: Platform) -> (BTreeSet<Id>, BTreeSet<Id>, BTreeSet<Id>) {
+        let groups: BTreeSet<Id> = self
+            .groups()
+            .filter(|g| !g.apps.is_empty() && g.apps.iter().all(|a| a.platform == platform))
+            .map(|g| g.id.clone())
+            .collect();
+        let profiles = self
+            .profiles()
+            .filter(|p| !p.groups.is_empty() && p.groups.keys().all(|g| groups.contains(g)))
+            .map(|p| p.id.clone())
+            .collect();
+        let sessions = self
+            .saved_sessions()
+            .filter(|s| !s.groups.is_empty() && s.groups.is_subset(&groups))
+            .map(|s| s.id.clone())
+            .collect();
+        (groups, profiles, sessions)
+    }
+
+    /// The names of what [`Core::forget`] would remove: groups, profiles, then saved Focus.
+    pub fn would_forget(&self, platform: Platform) -> Vec<String> {
+        let (groups, profiles, sessions) = self.only_of(platform);
+        let groups = groups.iter().filter_map(|id| self.data.groups.get(id));
+        let profiles = profiles.iter().filter_map(|id| self.data.profiles.get(id));
+        let sessions = sessions.iter().filter_map(|id| self.data.sessions.get(id));
+        groups
+            .map(|r| r.value.name.clone())
+            .chain(profiles.map(|r| r.value.name.clone()))
+            .chain(sessions.map(|r| r.value.name.clone()))
+            .collect()
+    }
+
+    /// Removes what belongs only to apps of a device no longer paired. No deletion is
+    /// recorded: pairing again brings it back, and nothing is deleted on that device.
+    pub fn forget(&mut self, platform: Platform) {
+        let (groups, profiles, sessions) = self.only_of(platform);
+        let own_times = format!("app:{platform:?}:");
+        for id in &groups {
+            self.data.groups.remove(id);
+        }
+        self.data.profiles.retain(|id, _| !profiles.contains(id));
+        self.data.sessions.retain(|id, _| !sessions.contains(id));
+        for record in self.data.groups.values_mut().filter(|r| !r.deleted) {
+            record.value.apps.retain(|a| a.platform != platform);
+        }
+        for record in self.data.profiles.values_mut() {
+            record.value.groups.retain(|g, _| !groups.contains(g));
+            for rule in record.value.groups.values_mut() {
+                rule.app_minutes.retain(|a, _| a.platform != platform);
+            }
+        }
+        for record in self.data.sessions.values_mut() {
+            record.value.groups.retain(|g| !groups.contains(g));
+        }
+        let gone = |key: &Id| groups.contains(key) || key.starts_with(&own_times);
+        self.data.usage.retain(|key, _| !gone(key));
+        for opened in self.live.opened_time.values_mut() {
+            opened.retain(|key, _| !gone(key));
+        }
+        let mut stopped = BTreeSet::new();
+        self.live.running.retain(|id, running| {
+            let held = &mut running.session.groups;
+            let had = !held.is_empty();
+            held.retain(|g| !groups.contains(g));
+            let keep = !had || !held.is_empty();
+            if !keep {
+                stopped.insert(id.clone());
+            }
+            keep
+        });
+        for id in &profiles {
+            self.lock_again(id);
+            self.data.emergency.remove(id);
+            self.live.lock_now.remove(id);
+            self.live.windows.remove(id);
+            self.live.opened_windows.remove(id);
+            self.live.opened_time.remove(id);
+        }
+        self.live.pending.retain(|(target, _)| match target {
+            Target::Profile(id) => !profiles.contains(id),
+            Target::Session(id) => !stopped.contains(id),
+        });
+        self.settle();
     }
 
     pub fn start_session(&mut self, session: Session, confirmed: bool) -> Result<(), Refusal> {
@@ -429,6 +519,7 @@ impl Core {
         if self.guarded_sessions().any(|s| s.id == session.id) {
             return Err(Refusal::Locked);
         }
+        let shared = (session.devices != Devices::This).then(|| session.clone());
         self.live.running.insert(
             session.id.clone(),
             Running {
@@ -437,6 +528,9 @@ impl Core {
                 started: self.clock.run,
             },
         );
+        if let Some(session) = shared {
+            self.did(What::Start { session });
+        }
         Ok(())
     }
 
@@ -449,6 +543,9 @@ impl Core {
             return Err(Refusal::MethodNotAllowed);
         }
         self.live.running.remove(id);
+        self.did(What::Stop {
+            session: id.to_owned(),
+        });
         Ok(())
     }
 }

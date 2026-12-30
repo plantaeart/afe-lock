@@ -34,6 +34,16 @@
       };
       androidHome = "${android.androidsdk}/libexec/android-sdk";
 
+      # The same with a virtual phone, a few GB: only the emulator shell downloads it.
+      emulated = pkgs.androidenv.composeAndroidPackages {
+        platformVersions = [ "36" ];
+        buildToolsVersions = [ "36.0.0" ];
+        includeEmulator = true;
+        includeSystemImages = true;
+        systemImageTypes = [ "google_apis" ];
+        abiVersions = [ "x86_64" ];
+      };
+
       # Libraries GPUI links to or loads by name while running.
       guiLibs = with pkgs; [ fontconfig freetype libxkbcommon libxcb libx11 wayland vulkan-loader libglvnd ];
 
@@ -42,6 +52,7 @@
         nodejs # runs the afe-spec and afe-verify scripts
         shellcheck
         gitleaks
+        dbus # its daemon gives the bus tests a bus of their own
         git
         gh
         pkg-config
@@ -53,6 +64,29 @@
         ci = pkgs.mkShell {
           packages = tools ++ [ (rust [ ]) ];
           buildInputs = guiLibs;
+        };
+
+        # Builds the Windows program from Linux and runs its tests under Wine: a first
+        # check only, a real machine decides (docs/windows-checklist.md).
+        windows = pkgs.mkShell {
+          packages = tools ++ [
+            (rust [ "x86_64-pc-windows-gnu" ])
+            pkgs.pkgsCross.mingw-msvcrt-x86_64.stdenv.cc
+            pkgs.wineWow64Packages.stable
+          ];
+          # For the Windows program only: as a buildInput, the Linux build scripts linked it too.
+          CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS = "-L native=${pkgs.pkgsCross.mingw-msvcrt-x86_64.windows.pthreads}/lib";
+          CARGO_BUILD_TARGET = "x86_64-pc-windows-gnu";
+          CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER = "x86_64-w64-mingw32-gcc";
+          CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER = "wine";
+          WINEDEBUG = "-all";
+        };
+
+        # Runs the virtual phone: `just phone`.
+        emulator = pkgs.mkShell {
+          packages = [ emulated.androidsdk pkgs.jdk17 pkgs.just ];
+          ANDROID_HOME = "${emulated.androidsdk}/libexec/android-sdk";
+          JAVA_HOME = "${pkgs.jdk17.home}";
         };
 
         default = pkgs.mkShell {

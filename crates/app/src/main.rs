@@ -1,14 +1,17 @@
-//! afe-lock on a computer. For now: list the apps, and try a lock on some of them.
+//! afe-lock on a computer.
 
-#[cfg(target_os = "linux")]
-mod linux;
+// A release build on Windows opens no console of its own.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 fn main() -> std::process::ExitCode {
-    linux::run(std::env::args().skip(1))
+    // What is printed still shows in the terminal it was started from.
+    #[cfg(windows)]
+    let _ = winsafe::AttachConsole(winsafe::PidParent::Parent);
+    afe_lock_app::run(std::env::args().skip(1))
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", windows)))]
 fn main() {
-    eprintln!("afe-lock only blocks on Linux for now");
+    eprintln!("AFE lock only blocks on Linux and Windows");
 }

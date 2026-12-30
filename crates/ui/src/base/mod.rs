@@ -4,23 +4,33 @@
 mod button;
 mod field;
 mod icon;
+mod lazy;
 mod motion;
 mod overlay;
 mod progress;
+mod qr;
 mod theme;
 mod tile;
 mod toggle;
+mod wheel;
 mod window;
 
-pub use button::{BaseButton, BaseIconButton, button_looks};
-pub use field::{BaseDropdown, BaseInput, TextState, focus_all, text_state};
-pub use icon::{BaseAppIcon, app_icon, icon_picture, icon_pixels};
-pub use motion::{BaseLift, appear};
+pub use button::{BaseButton, BaseIconButton, BaseMenu, button_looks};
+pub use field::{BaseDropdown, BaseInput, TextState, focus_all, reveal_in, text_state};
+pub use icon::{
+    BaseAppIcon, app_icon, drawing, drawing_picture, icon_picture, icon_pixels, spinner,
+};
+pub use lazy::{BaseLazyGrid, Columns};
+pub use motion::{BaseFold, BaseLift, appear};
 pub use overlay::{BaseDialog, BaseToast, BaseTooltip};
-pub use progress::BaseProgressRing;
-pub use theme::{Paint, Paints, Tokens, apply, heading, hex, hue, icon, icon_tile, note, tokens};
+pub use progress::{BaseProgressBar, BaseProgressRing};
+pub use qr::BaseQr;
+pub use theme::{
+    Paint, Paints, Tokens, apply, heading, hex, hue, icon, icon_tile, note, subheading, tokens,
+};
 pub use tile::BaseTile;
 pub use toggle::{BaseCheckbox, BaseSegmented, BaseSwitch};
+pub use wheel::{BaseDuration, BaseWheel};
 pub use window::BaseTitleBar;
 
 use gpui_kit::{AnyView, App, AppContext as _, Context, Entity, Window};

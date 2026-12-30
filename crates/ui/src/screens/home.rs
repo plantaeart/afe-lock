@@ -1,22 +1,23 @@
 //! What is locked now, today's time and a lock in one press (S-UI-003).
 
-use afe_lock_core::{Id, Profile, Target, Until, parse_minutes};
+use afe_lock_core::{Choice, Id, Method, OPEN_MINUTES, Profile, Target};
 use gpui_kit::assets::IconName;
 use gpui_kit::{
-    AnyElement, App, ClickEvent, Context, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, Styled as _, Window, div,
+    AnyElement, App, ClickEvent, Context, ElementId, FontWeight, InteractiveElement as _,
+    IntoElement, ParentElement as _, SharedString, Styled as _, Window, div,
 };
 
-use super::model::said;
-use super::{Action, Backend, Lock, Page, Question, Screens, Section, Then, Way, groups, profiles};
-use crate::base::{
-    BaseButton, BaseDialog, BaseInput, BaseProgressRing, BaseSegmented, focus_all, note,
+use super::folding::{Item, Shown};
+use super::{
+    Action, Backend, Daily, Lock, Opening, Page, Permission, Question, Screens, Section, Then,
+    Unlocked, Way, groups, profiles,
 };
+use crate::base::{BaseButton, BaseDialog, BaseDuration, BaseFold, BaseSegmented, note};
 use crate::complex::{
-    ComplexCard, ComplexEmptyState, ComplexLockHero, ComplexQuickCard, ComplexSection,
-    ComplexStatCard,
+    AppFace, ComplexCard, ComplexEmptyState, ComplexIdleRow, ComplexRingPanel, ComplexRunningCard,
+    ComplexSection, ComplexTimeLine,
 };
-use crate::design::{Hue, glyph, time_words};
+use crate::design::{Motion, time_words};
 use crate::face::{Face, face};
 
 const DURATIONS: [(&str, u32); 3] = [("30m", 30), ("1h", 60), ("2h", 120)];
@@ -27,33 +28,70 @@ const USUAL: usize = 1;
 pub(super) struct LockAsk {
     profile: Id,
     name: String,
-    /// `DURATIONS.len()` is "Other", typed.
+    /// `DURATIONS.len()` is "Other", set on the wheels.
     duration: usize,
+    other: BaseDuration,
 }
 
 fn clock(seconds: u64) -> String {
     format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 
+/// Where the actions of a running profile point.
+#[derive(Clone, Copy)]
+enum Running {
+    /// Among the locks that hold.
+    Lock(usize),
+    /// Among the profiles that were opened.
+    Open(usize),
+}
+
+/// How a lock stands, in a word.
+pub(super) fn lock_word(lock: &Lock) -> &'static str {
+    match lock.way {
+        Way::Waiting { .. } => "Waiting",
+        Way::Ready { .. } => "Confirm now",
+        Way::Unlockable => "Unlockable",
+        _ if lock.used_up => "Time used up",
+        _ => "Locked",
+    }
+}
+
+/// Those that need an answer first, then the locked, then the open.
+fn rank(way: &Way) -> u8 {
+    match way {
+        Way::Ready { .. } => 0,
+        Way::Waiting { .. } => 1,
+        Way::Unlockable => 2,
+        _ => 3,
+    }
+}
+
 impl<B: Backend> Screens<B> {
     pub(super) fn home(&mut self, cx: &mut Context<Self>) -> Page {
-        let calm = self.model.locks.is_empty() && self.model.running.is_none();
-        let new = BaseButton::new("new-profile", "New profile")
-            .primary()
-            .icon(IconName::Plus)
-            .on_click(cx.listener(|this, _, window, cx| this.new_profile_from_home(window, cx)));
-        let header = if calm {
-            let action = div()
-                .flex()
-                .items_center()
-                .gap_3()
-                .child(face(Face::Happy, 48.))
-                .child(new);
-            Self::header("Home", "Nothing is locked.").action(action)
+        // A phone's Profiles page has the button.
+        let new = (!self.model.phone).then(|| {
+            BaseButton::new("new-profile", "New profile")
+                .primary()
+                .icon(IconName::Plus)
+                .on_click(cx.listener(|this, _, window, cx| this.new_profile_from_home(window, cx)))
+        });
+        // On a phone the room goes to what is running.
+        let about = if self.model.phone {
+            ""
         } else {
-            Self::header("Home", "What is locked now.").action(new)
+            "What is running and what is not."
+        };
+        let header = Self::header("Home", about);
+        let header = match new {
+            Some(new) => header.action(new),
+            None => header,
         };
         let mut page = div().flex().flex_col().gap_6();
+
+        if self.model.phone && self.model.missing.contains(&Permission::Accessibility) {
+            page = page.child(self.blocking_off(cx));
+        }
 
         if let Some(running) = &self.model.running {
             let open = BaseButton::new("to-focus", "Open focus")
@@ -96,13 +134,382 @@ impl<B: Backend> Screens<B> {
             return Page::new(header, page.child(empty));
         }
 
-        let locks = self.model.locks.clone();
-        for (index, lock) in locks.iter().enumerate() {
-            let hero = self.hero(index, lock, cx);
-            page = page.child(div().id(("lock", index)).child(hero));
-        }
-        let body = page.children(self.today(cx)).child(self.lock_now_cards(cx));
+        let running = self.running_section(cx);
+        let today = self.today(cx);
+        let idle = self.idle_section(cx);
+        let rest = div()
+            .flex()
+            .flex_col()
+            .gap_6()
+            .children(today)
+            .children(idle)
+            .children(
+                self.error_line(cx)
+                    .filter(|_| self.lock.is_none())
+                    .map(IntoElement::into_any_element),
+            );
+        // Side by side where there is room: what runs, then everything else.
+        let body = if self.columns > 1 {
+            page.child(
+                div()
+                    .grid()
+                    .grid_cols(2)
+                    .gap_6()
+                    .items_start()
+                    .child(running)
+                    .child(rest),
+            )
+        } else {
+            page.child(running).child(rest)
+        };
         Page::new(header, body)
+    }
+
+    /// Said first while a phone cannot see which app is open.
+    fn blocking_off(&self, cx: &mut Context<Self>) -> ComplexCard {
+        let fix = BaseButton::new("fix-blocking", "Turn it on")
+            .primary()
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.checklist = true;
+                cx.notify();
+            }));
+        let said = div()
+            .debug_selector(|| "blocking-off".into())
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child("Blocking is off"),
+            )
+            .child(note("AFE lock cannot see which app is open.", cx))
+            .child(div().flex().child(fix));
+        ComplexCard::new("blocking").child(said)
+    }
+
+    /// What is locked or open for now: one as a ring, several as equal cards.
+    fn running_section(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let locks: Vec<Lock> = self
+            .model
+            .locks
+            .iter()
+            .filter(|l| !l.paused)
+            .cloned()
+            .collect();
+        let open = self.model.open.clone();
+        let mut running: Vec<(u8, Running, Shown)> = locks
+            .iter()
+            .enumerate()
+            .map(|(index, lock)| (rank(&lock.way), Running::Lock(index), self.shown_lock(lock)))
+            .collect();
+        let opened = open.iter().enumerate();
+        let opened = opened.filter(|(_, open)| matches!(open.state, Opening::Until { .. }));
+        running
+            .extend(opened.map(|(index, open)| (4, Running::Open(index), self.shown_open(open))));
+        running.sort_by_key(|r| r.0);
+        let count = running.len();
+        let ring = count == 1;
+        let actions: Vec<(Id, Running)> = running
+            .iter()
+            .map(|(_, at, shown)| (shown.profile.clone(), *at))
+            .collect();
+        let mut listed: Vec<(String, Shown)> = running
+            .into_iter()
+            .map(|(_, _, mut shown)| {
+                shown.ring = ring;
+                let form = if ring { "ring" } else { "card" };
+                (format!("{form}-{}", shown.profile), shown)
+            })
+            .collect();
+        if listed.is_empty() {
+            listed.push(("nothing".to_owned(), Shown::default()));
+        }
+        let keep = Motion::Page.time(cx.reduce_motion());
+        let cards: Vec<_> = self
+            .running_folds
+            .merge(listed, keep)
+            .into_iter()
+            .map(|item| {
+                let shown = &item.shown;
+                let body = if item.key == "nothing" {
+                    Self::nothing(cx)
+                } else {
+                    let at = actions
+                        .iter()
+                        .find(|(id, _)| *id == shown.profile && !item.leaving)
+                        .map(|(_, at)| *at);
+                    let way = at.map(|at| match at {
+                        Running::Lock(index) => {
+                            let target = Target::Profile(shown.profile.clone());
+                            self.way_out(index, target, &locks[index].way, cx)
+                        }
+                        Running::Open(index) => BaseButton::new(("relock", index), "Relock")
+                            .secondary()
+                            .icon(IconName::Lock)
+                            .on_click(self.on(Action::Relock(shown.profile.clone()), cx))
+                            .into_any_element(),
+                    });
+                    self.running_card(shown, at, way, cx)
+                };
+                Self::fold(item, body)
+            })
+            .collect();
+        let section = div().flex().flex_col().gap_1();
+        let section = section.children((count > 0).then(|| {
+            div()
+                .pb_2()
+                .child(ComplexSection::new(format!("Running · {count}")).live())
+        }));
+        section.children(cards).into_any_element()
+    }
+
+    /// A card or row that opens as it comes and closes as it leaves.
+    fn fold(item: Item, body: AnyElement) -> BaseFold {
+        let key = item.key;
+        let marked = item.leaving.then(|| key.clone());
+        let body = div().pb_2().child(body);
+        let body = match marked {
+            Some(key) => body.debug_selector(move || format!("leaving-{key}")),
+            None => body,
+        };
+        BaseFold::new(ElementId::Name(key.into()), body)
+            .coming(item.coming)
+            .leaving(item.leaving)
+    }
+
+    fn nothing(cx: &App) -> AnyElement {
+        ComplexCard::new("nothing-locked")
+            .child(
+                div()
+                    .debug_selector(|| "nothing-locked".into())
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(face(Face::Happy, 56.))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child("Nothing is locked"),
+                            )
+                            .child(note("Your apps are free right now.", cx)),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    fn shown(&self, profile: &str, name: &str) -> Shown {
+        let found = self.model.profiles.iter().find(|p| p.id == profile);
+        Shown {
+            profile: profile.to_owned(),
+            name: name.to_owned().into(),
+            icon: found.map(|p| p.icon.clone()).unwrap_or_default().into(),
+            apps: found.map_or_else(Vec::new, |p| self.faces(p.groups.keys())),
+            ..Shown::default()
+        }
+    }
+
+    fn shown_lock(&self, lock: &Lock) -> Shown {
+        let left = lock.left.strip_suffix(" left").unwrap_or(&lock.left);
+        Shown {
+            about: format!("Free at {}", lock.until).into(),
+            state: Some((lock_word(lock), false)),
+            left: Some((left.to_owned().into(), lock.part)),
+            // The locked ones only: a used-up time does not hold all of the profile's.
+            apps: lock.apps.clone(),
+            ..self.shown(&lock.profile, &lock.name)
+        }
+    }
+
+    fn shown_open(&self, open: &Unlocked) -> Shown {
+        let Opening::Until { hour, left, part } = &open.state else {
+            return self.shown(&open.profile, &open.name);
+        };
+        Shown {
+            about: format!("Open until {hour}").into(),
+            state: Some(("Open", true)),
+            left: Some((clock(*left).into(), *part)),
+            ..self.shown(&open.profile, &open.name)
+        }
+    }
+
+    /// The ring of the one running profile, or its card among several.
+    fn running_card(
+        &self,
+        shown: &Shown,
+        at: Option<Running>,
+        way: Option<AnyElement>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let profile = self.model.profiles.iter().find(|p| p.id == shown.profile);
+        let opened = at
+            .zip(profile)
+            .map(|(at, profile)| (at, Self::open_profile(profile.clone(), cx)));
+        let (word, unlocked) = shown.state.unwrap_or(("Locked", false));
+        let id = |at| match at {
+            Running::Lock(index) => ("open-lock", index),
+            Running::Open(index) => ("open", index),
+        };
+        if shown.ring {
+            let mut panel = ComplexRingPanel::new(shown.name.clone(), shown.about.clone())
+                .state(word)
+                .apps(shown.apps.clone());
+            if unlocked {
+                panel = panel.unlocked();
+            }
+            if let Some((time, part)) = &shown.left {
+                panel = panel.left(*part, time.clone());
+            }
+            if let Some(way) = way {
+                panel = panel.way(way);
+            }
+            return match opened {
+                Some((at, opened)) => panel.on_open(id(at), opened).into_any_element(),
+                None => panel.into_any_element(),
+            };
+        }
+        let mut card = ComplexRunningCard::new(
+            shown.name.clone(),
+            shown.icon.clone(),
+            shown.about.clone(),
+            word,
+        )
+        .apps(shown.apps.clone());
+        if unlocked {
+            card = card.unlocked();
+        }
+        if let Some((time, part)) = &shown.left {
+            let label: SharedString = if unlocked {
+                "Open for".into()
+            } else {
+                "Lock ends in".into()
+            };
+            card = card.left(label, time.clone(), *part);
+        }
+        if let Some(way) = way {
+            card = card.way(way);
+        }
+        match opened {
+            Some((at, opened)) => card.on_open(id(at), opened).into_any_element(),
+            None => card.into_any_element(),
+        }
+    }
+
+    /// Every profile that is not running, with what comes next and a way to lock it.
+    fn idle_section(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let rows: Vec<(String, Shown)> = self
+            .model
+            .profiles
+            .iter()
+            .filter(|p| !self.runs(&p.id))
+            .map(|profile| {
+                let about = match self.opened_as(&profile.id) {
+                    Some((_, Opening::Off)) => "Off until you relock it".to_owned(),
+                    Some((_, Opening::NextLock)) => "Open until the next lock".to_owned(),
+                    Some((_, Opening::Unlockable)) => "You choose at the next lock".to_owned(),
+                    _ => match self.model.next.iter().find(|n| n.profile == profile.id) {
+                        Some(next) => format!("Next: {}", next.at),
+                        None if profile.is_daily() => "Counting today's time".to_owned(),
+                        None => "Starts when you press Lock".to_owned(),
+                    },
+                };
+                let shown = Shown {
+                    profile: profile.id.clone(),
+                    name: profile.name.clone().into(),
+                    icon: profile.icon.clone().into(),
+                    about: about.into(),
+                    ..Shown::default()
+                };
+                (format!("row-{}", profile.id), shown)
+            })
+            .collect();
+        let count = rows.len();
+        let keep = Motion::Page.time(cx.reduce_motion());
+        let rows: Vec<_> = self
+            .idle_folds
+            .merge(rows, keep)
+            .into_iter()
+            .map(|item| {
+                let shown = &item.shown;
+                let mut row = ComplexIdleRow::new(
+                    shown.name.clone(),
+                    shown.icon.clone(),
+                    shown.about.clone(),
+                );
+                let found = self
+                    .model
+                    .profiles
+                    .iter()
+                    .enumerate()
+                    .find(|(_, p)| p.id == shown.profile)
+                    .filter(|_| !item.leaving)
+                    .map(|(index, p)| (index, p.clone()));
+                if let Some((index, profile)) = found {
+                    row = row
+                        .control(self.idle_button(index, &profile.id, cx))
+                        .on_open(("open-quick", index), Self::open_profile(profile, cx));
+                }
+                Self::fold(item, row.into_any_element())
+            })
+            .collect();
+        (!rows.is_empty()).then(|| {
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .children((count > 0).then(|| {
+                    ComplexSection::new(format!("Not running · {count}")).into_any_element()
+                }))
+                .children(rows)
+                .into_any_element()
+        })
+    }
+
+    /// Lock, or what undoes the way it was left open.
+    fn idle_button(&self, index: usize, profile: &str, cx: &mut Context<Self>) -> BaseButton {
+        let id = profile.to_owned();
+        let ask = cx.listener(move |this: &mut Self, _: &ClickEvent, _, cx| {
+            this.ask_lock(id.clone(), cx);
+        });
+        match self.opened_as(profile) {
+            Some((open, Opening::NextLock)) => BaseButton::new(("relock", open), "Lock now")
+                .secondary()
+                .icon(IconName::Lock)
+                .on_click(ask),
+            Some((open, Opening::Off | Opening::Unlockable)) => {
+                BaseButton::new(("relock", open), "Relock")
+                    .secondary()
+                    .icon(IconName::Lock)
+                    .on_click(self.on(Action::Relock(profile.to_owned()), cx))
+            }
+            _ => BaseButton::new(("lock-now", index), "Lock")
+                .go()
+                .icon(IconName::Lock)
+                .on_click(ask),
+        }
+    }
+
+    /// How a profile was left open, and its place among those.
+    fn opened_as(&self, profile: &str) -> Option<(usize, &Opening)> {
+        self.model
+            .open
+            .iter()
+            .enumerate()
+            .find(|(_, o)| o.profile == profile)
+            .map(|(index, o)| (index, &o.state))
+    }
+
+    /// Locked, or open for some minutes.
+    pub(super) fn runs(&self, profile: &str) -> bool {
+        self.model
+            .locks
+            .iter()
+            .any(|l| l.profile == profile && !l.paused)
+            || matches!(self.opened_as(profile), Some((_, Opening::Until { .. })))
     }
 
     fn new_profile_from_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -125,79 +532,68 @@ impl<B: Backend> Screens<B> {
         }
     }
 
-    fn hero(&self, index: usize, lock: &Lock, cx: &mut Context<Self>) -> ComplexLockHero {
-        let profile = self.model.profiles.iter().find(|p| p.id == lock.profile);
-        let (desktop, phone) = profile.map_or((false, false), |p| self.devices(p.groups.keys()));
-        let way = self.way_out(index, Target::Profile(lock.profile.clone()), &lock.way, cx);
-        let hero = ComplexLockHero::new(
-            lock.name.clone(),
-            format!("Free at {} · {}", lock.until, lock.left),
-        )
-        .part(lock.part)
-        .devices(desktop, phone)
-        .apps(lock.apps.clone())
-        .way(way);
-        match profile {
-            Some(profile) => hero.on_open(
-                ("open-lock", index),
-                Self::open_profile(profile.clone(), cx),
-            ),
-            None => hero,
-        }
+    /// Daily times, each with the apps it is for.
+    fn today(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let lines: Vec<AnyElement> = self
+            .model
+            .daily
+            .iter()
+            .enumerate()
+            .filter_map(|(index, daily)| {
+                let (line, group) = self.time_line(daily)?;
+                let line = line.on_open(
+                    ("open-today", index),
+                    cx.listener(move |this, _, window, cx| {
+                        this.show(Section::Groups, cx);
+                        let group = group.clone();
+                        this.edit_group(group, false, false, groups::REVIEW, window, cx);
+                    }),
+                );
+                Some(line.into_any_element())
+            })
+            .collect();
+        (!lines.is_empty()).then(|| {
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(ComplexSection::new("Today's time"))
+                .children(lines)
+                .into_any_element()
+        })
     }
 
-    /// Daily times as rings, and the next lock.
-    fn today(&self, cx: &mut Context<Self>) -> Option<ComplexSection> {
-        let mut cards: Vec<AnyElement> = Vec::new();
-        for (index, daily) in self.model.daily.iter().enumerate() {
-            let Some(group) = self.model.groups.iter().find(|g| g.id == daily.group) else {
-                continue;
-            };
-            // An app's own time goes by its name and icon.
-            let app = daily
-                .app
-                .as_ref()
-                .and_then(|id| self.model.apps.iter().find(|a| &a.id == id));
-            let name = app.map_or(&group.name, |app| &app.name);
-            let card = ComplexStatCard::new(
-                name.clone(),
-                format!("{} of {} min left", daily.left, daily.limit),
-                glyph(&group.icon).1,
-                daily.left as f32 / daily.limit.max(1) as f32,
-            )
-            .label(format!("{}m", daily.left));
-            let card = match app {
-                Some(app) => card.app(app.icon.clone()),
-                None => card.tag(group.icon.clone()),
-            };
-            let opened = group.clone();
-            let card = card.on_open(
-                ("open-today", index),
-                cx.listener(move |this, _, window, cx| {
-                    this.show(Section::Groups, cx);
-                    let group = opened.clone();
-                    this.edit_group(group, false, false, groups::REVIEW, window, cx);
-                }),
-            );
-            cards.push(card.into_any_element());
-        }
-        if let Some(next) = self.model.next.first()
-            && let Some(profile) = self.model.profiles.iter().find(|p| p.id == next.profile)
-        {
-            cards.push(
-                ComplexStatCard::new(
-                    profile.name.clone(),
-                    format!("Next lock: {}", next.at),
-                    Hue::Green,
-                    1.,
-                )
-                .mark(profile.icon.clone())
-                .on_open("open-next", Self::open_profile(profile.clone(), cx))
-                .into_any_element(),
-            );
-        }
-        (!cards.is_empty())
-            .then(|| ComplexSection::new("Today").child(self.grid("today", 3, cards)))
+    /// A daily time as a line, and the group it is of.
+    pub(super) fn time_line(
+        &self,
+        daily: &Daily,
+    ) -> Option<(ComplexTimeLine, afe_lock_core::Group)> {
+        let group = self.model.groups.iter().find(|g| g.id == daily.group)?;
+        let here = self.platform();
+        // An app's own time goes by its name and icon.
+        let app = daily.app.as_ref().and_then(|id| {
+            let mut apps = self.model.apps.iter();
+            apps.find(|a| a.platform == here && &a.id == id)
+        });
+        let (name, apps): (SharedString, Vec<AppFace>) = match app {
+            Some(app) => (
+                app.name.clone().into(),
+                vec![AppFace {
+                    name: app.label().into(),
+                    icon: app.icon.clone(),
+                    away: app.away,
+                    coming: app.coming,
+                }],
+            ),
+            None => (group.name.clone().into(), self.faces([&group.id])),
+        };
+        let holds = |p: &&Profile| p.is_daily() && p.groups.contains_key(&group.id);
+        let about = match self.model.profiles.iter().find(holds) {
+            Some(profile) => format!("of {} min today · {}", daily.limit, profile.name),
+            None => format!("of {} min today", daily.limit),
+        };
+        let line = ComplexTimeLine::new(name, daily.left, daily.limit, about).apps(apps);
+        Some((line, group.clone()))
     }
 
     /// The buttons or the wait of one lock.
@@ -209,6 +605,12 @@ impl<B: Backend> Screens<B> {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let row = div().flex().flex_wrap().items_center().gap_2();
+        // Under a phone's ring, in the middle like it.
+        let row = if self.model.phone {
+            row.justify_center()
+        } else {
+            row
+        };
         let ask = |emergency| Action::Ask {
             target: target.clone(),
             emergency,
@@ -228,7 +630,23 @@ impl<B: Backend> Screens<B> {
                 )
                 .into_any_element()
             }
-            Way::Ask { wait, emergency } => {
+            Way::Ask {
+                wait,
+                scan,
+                tap,
+                emergency,
+            } => {
+                let mut read = |shown: &bool, id: &'static str, label: &'static str, method| {
+                    let target = Some(target.clone());
+                    shown.then(|| {
+                        BaseButton::new((id, index), label)
+                            .edit()
+                            .icon(IconName::LockOpen)
+                            .on_click(self.on(Action::ReadKey { method, target }, cx))
+                    })
+                };
+                let scanned = read(scan, "scan", "Scan the barcode", Method::Barcode);
+                let tapped = read(tap, "tap", "Tap the NFC tag", Method::Nfc);
                 let unlock = wait.then(|| {
                     let label = match target {
                         Target::Profile(_) => "Unlock...",
@@ -254,110 +672,122 @@ impl<B: Backend> Screens<B> {
                         .child(button)
                         .children(when)
                 });
-                row.children(unlock).children(urgent).into_any_element()
+                row.flex_wrap()
+                    .children(unlock)
+                    .children(scanned)
+                    .children(tapped)
+                    .children(urgent)
+                    .into_any_element()
             }
             Way::Waiting {
                 left,
                 part,
                 emergency,
             } => {
-                let about = if *emergency {
-                    "Emergency unlock: confirm when the hour is over."
-                } else {
-                    "Then confirm to unlock."
-                };
-                row.gap_4()
-                    .child(
-                        BaseProgressRing::new(("waiting", index), *part, clock(*left))
-                            .running(true),
-                    )
-                    .child(note(about, cx))
+                // The wait fills the button it will become: no second ring.
+                let wait =
+                    BaseButton::new(("waiting", index), format!("Confirm in {}", clock(*left)))
+                        .secondary()
+                        .countdown(*part, *left);
+                let about =
+                    emergency.then(|| note("Emergency unlock: confirm when the hour is over.", cx));
+                self.centred_column()
+                    .child(row.child(wait))
+                    .children(about)
                     .into_any_element()
             }
-            Way::Ready { left, minutes } => {
-                let confirm = |until| Action::Confirm {
-                    target: target.clone(),
-                    until,
+            Way::Ready { left } => {
+                let within = left.map_or_else(
+                    || "Confirm before the lock ends".to_owned(),
+                    |left| format!("Confirm within {}", clock(left)),
+                );
+                // A session just stops.
+                let label = match target {
+                    Target::Profile(_) => "Confirm",
+                    Target::Session(_) => "Stop now",
                 };
-                // A session just stops: there is no next lock to wait for.
-                if matches!(target, Target::Session(_)) {
-                    let stop = BaseButton::new(("some", index), "Stop now")
-                        .primary()
-                        .on_click(self.on(confirm(Until::NextPeriod), cx));
-                    return div()
-                        .flex()
-                        .flex_col()
-                        .gap_2()
-                        .child(row.child(stop))
-                        .child(note(format!("Confirm within {}", clock(*left)), cx))
-                        .into_any_element();
-                }
-                let next = BaseButton::new(("next", index), "Unlock until the next lock")
-                    .secondary()
-                    .on_click(self.on(confirm(Until::NextPeriod), cx));
-                let some = BaseButton::new(("some", index), format!("Unlock for {minutes} min"))
+                let confirm = BaseButton::new(("confirm", index), label)
                     .primary()
-                    .on_click(self.on(confirm(Until::Minutes), cx));
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .child(row.child(some).child(next))
-                    .child(note(format!("Confirm within {}", clock(*left)), cx))
+                    .on_click(self.on(
+                        Action::Confirm {
+                            target: target.clone(),
+                        },
+                        cx,
+                    ));
+                self.centred_column()
+                    .child(row.child(confirm))
+                    .child(note(within, cx))
+                    .into_any_element()
+            }
+            Way::Unlockable => {
+                let Target::Profile(profile) = target.clone() else {
+                    return row.into_any_element();
+                };
+                let mut open = |id: &'static str, label: String, choice: Choice| {
+                    let button = BaseButton::new((id, index), label);
+                    let button = match choice {
+                        Choice::Minutes(15) => button.primary(),
+                        _ => button.secondary(),
+                    };
+                    let profile = profile.clone();
+                    button.on_click(self.on(Action::Open { profile, choice }, cx))
+                };
+                let choices: Vec<_> = ["open-5", "open-15", "open-30"]
+                    .into_iter()
+                    .zip(OPEN_MINUTES)
+                    .map(|(id, m)| open(id, format!("{m} min"), Choice::Minutes(m)))
+                    .collect();
+                let off = open("open-off", "Unlock for good".to_owned(), Choice::Off);
+                let relock = BaseButton::new(("relock-lock", index), "Relock")
+                    .quiet()
+                    .icon(IconName::Lock)
+                    .on_click(self.on(Action::Relock(profile.clone()), cx));
+                let about = "Unlockable: still locked. Pick how long to open it.";
+                let about = div()
+                    .debug_selector(|| "unlockable-note".into())
+                    .child(note(about, cx));
+                self.centred_column()
+                    .child(row.children(choices))
+                    .child(self.centred_row().child(off).child(relock))
+                    .child(about)
                     .into_any_element()
             }
         }
     }
 
-    fn quick_card(
-        &self,
-        index: usize,
-        profile: &Profile,
-        cx: &mut Context<Self>,
-    ) -> ComplexQuickCard {
-        let id = profile.id.clone();
-        let go = BaseButton::new(("lock-now", index), "Lock")
-            .go()
-            .icon(IconName::Lock)
-            .wide()
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.ask_lock(id.clone(), window, cx);
-            }));
-        ComplexQuickCard::new(profile.name.clone(), profile.icon.clone())
-            .apps(self.faces(profile.groups.keys()))
-            .control(go)
-            .on_open(
-                ("open-quick", index),
-                Self::open_profile(profile.clone(), cx),
-            )
+    fn centred_row(&self) -> gpui_kit::Div {
+        let row = div().flex().flex_wrap().items_center().gap_2();
+        if self.model.phone {
+            row.justify_center()
+        } else {
+            row
+        }
     }
 
-    fn lock_now_cards(&self, cx: &mut Context<Self>) -> ComplexSection {
-        let cards: Vec<_> = self
-            .model
-            .profiles
-            .iter()
-            .enumerate()
-            .map(|(index, profile)| self.quick_card(index, profile, cx))
-            .collect();
-        let section = ComplexSection::new("Lock now").child(self.grid("quick", 3, cards));
-        match self.error_line(cx) {
-            Some(error) if self.lock.is_none() => section.child(error),
-            _ => section,
+    /// Buttons over their note, in the middle under a phone's ring.
+    fn centred_column(&self) -> gpui_kit::Div {
+        let column = div().flex().flex_col().gap_2();
+        if self.model.phone {
+            column.items_center()
+        } else {
+            column
         }
     }
 
     /// Asks how long to lock this profile for.
-    pub(super) fn ask_lock(&mut self, profile: Id, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn ask_lock(&mut self, profile: Id, cx: &mut Context<Self>) {
         let Some(found) = self.model.profiles.iter().find(|p| p.id == profile) else {
             return;
         };
+        let name = found.name.clone();
+        // A week at most.
+        let other = Self::duration("lock", 7 * 24, DURATIONS[USUAL].1, cx);
         self.lock = Some(LockAsk {
-            name: found.name.clone(),
+            name,
             profile,
             duration: USUAL,
+            other,
         });
-        Self::set(&self.fields.time, "", window, cx);
         self.error = None;
         cx.notify();
     }
@@ -367,18 +797,14 @@ impl<B: Backend> Screens<B> {
         let labels = DURATIONS.iter().map(|d| d.0).chain(["Other"]);
         let durations = BaseSegmented::new("lock-for", labels)
             .chosen(ask.duration)
-            .on_pick(cx.listener(|this, picked: &usize, window, cx| {
+            .on_pick(cx.listener(|this, picked: &usize, _, cx| {
                 if let Some(ask) = &mut this.lock {
                     ask.duration = *picked;
-                }
-                if *picked == DURATIONS.len() {
-                    focus_all(&this.fields.time, window, cx);
                 }
                 this.error = None;
                 cx.notify();
             }));
-        let typed = (ask.duration == DURATIONS.len())
-            .then(|| BaseInput::new(&self.fields.time, "Time to lock for"));
+        let other = (ask.duration == DURATIONS.len()).then(|| ask.other.element());
         let mut dialog = BaseDialog::new(
             "lock",
             format!("Lock {}?", ask.name),
@@ -392,7 +818,7 @@ impl<B: Backend> Screens<B> {
         }))
         .on_confirm(cx.listener(|this, _, window, cx| this.lock_now(window, cx)));
         dialog.extend([durations.into_any_element()]);
-        dialog.extend(typed.map(IntoElement::into_any_element));
+        dialog.extend(other.map(IntoElement::into_any_element));
         if let Some(error) = &self.error {
             dialog = dialog.error(error.clone());
         }
@@ -405,17 +831,14 @@ impl<B: Backend> Screens<B> {
             return;
         };
         let minutes = match DURATIONS.get(ask.duration) {
-            Some(&(_, minutes)) => Ok(minutes),
-            None => parse_minutes(&Self::typed(&self.fields.time, cx)),
+            Some(&(_, minutes)) => minutes,
+            None => ask.other.minutes(cx),
         };
-        let minutes = match minutes {
-            Ok(minutes) => minutes,
-            Err(refusal) => {
-                self.error = Some(said(refusal).into());
-                cx.notify();
-                return;
-            }
-        };
+        if minutes == 0 {
+            self.error = Some("Choose how long".into());
+            cx.notify();
+            return;
+        }
         let action = Action::LockNow {
             profile: ask.profile.clone(),
             minutes,

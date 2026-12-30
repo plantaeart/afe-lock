@@ -5,15 +5,16 @@ use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::{
-    AnyElement, App, ClickEvent, Entity, InteractiveElement as _, IntoElement, ParentElement,
-    RenderOnce, SharedString, Styled as _, Window, div, px,
+    AnyElement, App, ClickEvent, Entity, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement, RenderOnce, SharedString, Styled as _, Window, div, px,
 };
 
 use crate::base::{
-    BaseButton, BaseCheckbox, BaseDropdown, BaseIconButton, BaseInput, BaseProgressRing,
-    BaseSegmented, BaseSwitch, BaseTile, TextState, app_icon, heading, hex, icon, note, tokens,
+    BaseButton, BaseCheckbox, BaseDropdown, BaseIconButton, BaseInput, BaseLazyGrid,
+    BaseProgressRing, BaseSegmented, BaseSwitch, BaseTile, Columns, TextState, app_icon, heading,
+    hex, hue, icon, note, tokens,
 };
-use crate::design::Tone;
+use crate::design::{Hue, Tone};
 
 type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 type Pick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
@@ -51,6 +52,7 @@ pub struct ComplexSteps {
     names: &'static [&'static str],
     step: usize,
     reached: usize,
+    compact: bool,
     on_pick: Option<Pick>,
 }
 
@@ -66,8 +68,15 @@ impl ComplexSteps {
             names,
             step,
             reached,
+            compact: false,
             on_pick: None,
         }
+    }
+
+    /// "Step 3 of 5" and its name over one bar, for a narrow screen.
+    pub fn compact(mut self, compact: bool) -> Self {
+        self.compact = compact;
+        self
     }
 
     pub fn on_pick(mut self, handler: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
@@ -82,32 +91,59 @@ impl RenderOnce for ComplexSteps {
         let steps = self.names.iter().enumerate().map(|(index, &name)| {
             let reached = index <= self.reached;
             let current = index == self.step;
-            let bar = hex(if current { c.accent } else { c.border });
-            let tile = BaseTile::new((self.id, index), name, current)
-                .disabled(!reached)
-                .child(div().h(px(4.)).w_full().rounded_full().bg(if reached {
-                    bar
-                } else {
-                    hex(c.raised)
-                }))
-                .child(
+            let fill = match (current, reached, self.compact) {
+                (true, ..) => hex(c.accent),
+                // Finished.
+                (_, true, true) => hue(Hue::Green, cx),
+                (_, true, false) => hex(c.border),
+                _ => hex(c.raised),
+            };
+            // The compact bar says the current step above it, so no part is tinted.
+            let bar = div().h(px(4.)).w_full().rounded_full().bg(fill);
+            // A thumb's height around the thin bar of a phone.
+            let bar = if self.compact {
+                div().flex().items_center().w_full().h(px(48.)).child(bar)
+            } else {
+                bar
+            };
+            let tile = BaseTile::new((self.id, index), name, current && !self.compact)
+                .disabled(!reached && !self.compact)
+                .child(bar)
+                .children((!self.compact).then(|| {
                     div()
                         .w_full()
                         .truncate()
                         .text_center()
                         .text_sm()
-                        .child(format!("{} {name}", index + 1)),
-                );
+                        .child(format!("{} {name}", index + 1))
+                }));
             let tile = match &self.on_pick {
-                Some(pick) => {
+                Some(pick) if reached => {
                     let pick = pick.clone();
                     tile.on_click(move |_, window, cx| pick(&index, window, cx))
                 }
-                None => tile,
+                _ => tile,
             };
             div().flex().flex_col().flex_1().min_w_0().child(tile)
         });
-        div().flex().gap_1().w_full().children(steps)
+        let bar = div().flex().gap_1().w_full().children(steps);
+        if !self.compact {
+            return bar;
+        }
+        let name = self.names.get(self.step).copied().unwrap_or_default();
+        let said = div()
+            .debug_selector(|| "step-name".into())
+            .flex()
+            .gap_1()
+            .text_color(hex(c.muted))
+            .child(format!("Step {} of {} ·", self.step + 1, self.names.len()))
+            .child(
+                div()
+                    .text_color(hex(c.text))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(name),
+            );
+        div().flex().flex_col().w_full().child(said).child(bar)
     }
 }
 
@@ -120,6 +156,7 @@ pub struct ComplexActions {
     other: Option<(&'static str, Click)>,
     primary: Option<(&'static str, Click)>,
     error: Option<SharedString>,
+    docked: bool,
 }
 
 impl ComplexActions {
@@ -131,7 +168,14 @@ impl ComplexActions {
             other: None,
             primary: None,
             error: None,
+            docked: false,
         }
+    }
+
+    /// A bar under the page, edge to edge, instead of a box over it.
+    pub fn docked(mut self, docked: bool) -> Self {
+        self.docked = docked;
+        self
     }
 
     pub fn cancel(
@@ -185,21 +229,30 @@ impl RenderOnce for ComplexActions {
             )
             .on_click(handler)
         };
-        div()
+        let frame = div()
             .id(self.id)
             .debug_selector(|| "action-box".into())
             .flex()
             .flex_col()
-            .items_end()
             .gap_2()
             .p_2()
-            .max_w(px(440.))
-            .rounded(px(16.))
-            .border_1()
             .border_color(hex(c.border))
             .bg(hex(c.surface))
-            .shadow_lg()
-            .occlude()
+            .occlude();
+        let frame = if self.docked {
+            frame.px_4().w_full().flex_none().border_t_1()
+        } else {
+            frame
+                .items_end()
+                .max_w(px(440.))
+                .rounded(px(16.))
+                .border_1()
+                .shadow_lg()
+        };
+        let main = self
+            .primary
+            .map(|(label, h)| div().child(button(label, h).primary().disabled(blocked)));
+        frame
             .children(self.error.map(|text| problem(Tone::Error, text, cx).px_2()))
             .child(
                 div()
@@ -208,15 +261,14 @@ impl RenderOnce for ComplexActions {
                     .justify_end()
                     .gap_2()
                     .children(self.cancel.map(|h| button("Cancel", h).way_back()))
+                    // Docked, leaving keeps to the left and going on to the right.
+                    .children(self.docked.then(|| div().flex_1()))
                     .children(self.back.map(|h| button("Back", h).way_back()))
                     .children(
                         self.other
                             .map(|(label, h)| button(label, h).secondary().disabled(blocked)),
                     )
-                    .children(
-                        self.primary
-                            .map(|(label, h)| button(label, h).primary().disabled(blocked)),
-                    ),
+                    .children(main),
             )
     }
 }
@@ -226,10 +278,16 @@ impl RenderOnce for ComplexActions {
 pub struct PickApp {
     pub name: SharedString,
     pub icon: Option<PathBuf>,
+    /// No device here has it.
+    pub away: bool,
+    /// Its icon is on its way.
+    pub coming: bool,
     pub open: bool,
     pub on: bool,
     /// Cannot be changed now.
     pub fixed: bool,
+    /// Says whether it is a phone's or a computer's app, once both are listed.
+    pub mark: Option<IconName>,
 }
 
 /// How the apps are laid out.
@@ -253,6 +311,7 @@ type PickView = Rc<dyn Fn(&AppView, &mut Window, &mut App)>;
 #[derive(IntoElement)]
 pub struct ComplexAppPicker {
     bare: bool,
+    phone: bool,
     id: &'static str,
     apps: Vec<PickApp>,
     view: AppView,
@@ -272,6 +331,7 @@ impl ComplexAppPicker {
     pub fn new(id: &'static str, apps: impl IntoIterator<Item = PickApp>) -> Self {
         ComplexAppPicker {
             bare: false,
+            phone: false,
             id,
             apps: apps.into_iter().collect(),
             view: AppView::default(),
@@ -284,6 +344,12 @@ impl ComplexAppPicker {
 
     pub fn view(mut self, view: AppView) -> Self {
         self.view = view;
+        self
+    }
+
+    /// Centred grids, three apps to a row.
+    pub fn phone(mut self, phone: bool) -> Self {
+        self.phone = phone;
         self
     }
 
@@ -319,6 +385,7 @@ fn app_tile(
 ) -> (BaseTile, gpui_kit::Div) {
     let c = tokens(cx).c;
     let file = app.icon.as_deref();
+    let (away, coming) = (app.away, app.coming);
     let open = if app.open { "open now" } else { "" };
     let spoken = if app.open {
         SharedString::from(format!("{}, open now", app.name))
@@ -326,6 +393,14 @@ fn app_tile(
         app.name.clone()
     };
     let tile = BaseTile::new((id, index), spoken, app.on).disabled(app.fixed);
+    let muted = hex(c.muted);
+    let kind = app.mark.map(|mark| {
+        div()
+            .debug_selector(move || format!("{id}-mark-{index}"))
+            .flex_none()
+            .text_color(muted)
+            .child(icon(mark, 14.))
+    });
     match view {
         AppView::List => {
             let mark = div()
@@ -347,18 +422,32 @@ fn app_tile(
             let tile = tile
                 .row()
                 .child(mark)
-                .child(app_icon(file, 24.))
+                .child(app_icon(file, 24.).away(away).coming(coming))
                 .child(div().flex_1().min_w_0().truncate().child(app.name))
-                .child(note(open, cx).text_xs());
+                .child(note(open, cx).text_xs())
+                .children(kind);
             (tile, div().w_full())
         }
         AppView::Grid => {
-            let name = div().w_full().truncate().text_center().text_xs();
-            let tile = tile.child(app_icon(file, 44.)).child(name.child(app.name));
-            (tile, div().flex().flex_col().w(px(108.)))
+            let name = div().min_w_0().truncate().text_center().text_xs();
+            let name = div()
+                .flex()
+                .w_full()
+                .justify_center()
+                .items_center()
+                .gap_1()
+                .children(kind)
+                .child(name.child(app.name));
+            let tile = tile
+                .child(app_icon(file, 44.).away(away).coming(coming))
+                .child(name);
+            (tile, div().flex().flex_col().w(px(108.)).max_w_full())
         }
         AppView::Icons => {
-            let tile = tile.named_on_hover().child(app_icon(file, 40.));
+            let tile = tile
+                .named_on_hover()
+                .child(app_icon(file, 40.).away(away).coming(coming))
+                .children(kind);
             (tile, div())
         }
     }
@@ -396,29 +485,44 @@ impl RenderOnce for ComplexAppPicker {
         } else if self.apps.is_empty() {
             note("No app found.", cx).into_any_element()
         } else {
-            let tiles: Vec<_> = self
-                .apps
-                .into_iter()
-                .enumerate()
-                .map(|(index, app)| {
-                    let (tile, frame) = app_tile(self.id, index, app, view, cx);
-                    let tile = match &self.on_pick {
-                        Some(pick) => {
-                            let pick = pick.clone();
-                            tile.on_click(move |_, window, cx| pick(&index, window, cx))
-                        }
-                        None => tile,
+            let marked = self.apps.iter().any(|a| a.mark.is_some());
+            let (columns, height) = match view {
+                AppView::List => (Columns::One, 44.),
+                AppView::Grid if self.phone => (Columns::Shared(3), 88.),
+                AppView::Grid => (Columns::Fitting(108.), 88.),
+                AppView::Icons => {
+                    let height = if marked { 72. } else { 52. };
+                    let columns = if self.phone {
+                        Columns::Shared(5)
+                    } else {
+                        Columns::Fitting(52.)
                     };
-                    frame.child(tile)
-                })
-                .collect();
-            let body = div().flex().w_full().gap_1();
-            let body = if view == AppView::List {
-                body.flex_col()
-            } else {
-                body.flex_wrap()
+                    (columns, height)
+                }
             };
-            body.children(tiles).into_any_element()
+            let (id, apps, on_pick) = (self.id, self.apps, self.on_pick);
+            BaseLazyGrid::new(apps.len(), columns, height, 4., move |index, _, cx| {
+                let (tile, frame) = app_tile(id, index, apps[index].clone(), view, cx);
+                let tile = match &on_pick {
+                    Some(pick) => {
+                        let pick = pick.clone();
+                        tile.on_click(move |_, window, cx| pick(&index, window, cx))
+                    }
+                    None => tile,
+                };
+                let frame = frame.child(tile);
+                match view {
+                    AppView::List => frame.into_any_element(),
+                    // In the middle of its share of the width.
+                    _ => div()
+                        .flex()
+                        .justify_center()
+                        .w_full()
+                        .child(frame)
+                        .into_any_element(),
+                }
+            })
+            .into_any_element()
         };
         let card = if self.bare {
             div().flex().flex_col().gap_2().w_full()
@@ -441,8 +545,11 @@ pub struct ComplexIntervalEditor {
     locked: bool,
     kept: [bool; 7],
     frozen_times: bool,
+    days_only: bool,
     fields: Option<(Entity<TextState>, Entity<TextState>)>,
     on_day: Option<Pick>,
+    /// Told which time was tapped: 0 for the first, 1 for the second.
+    on_time: Option<Pick>,
 }
 
 impl ComplexIntervalEditor {
@@ -468,9 +575,17 @@ impl ComplexIntervalEditor {
             locked: false,
             kept: [false; 7],
             frozen_times: false,
+            days_only: false,
             fields: None,
             on_day: None,
+            on_time: None,
         }
+    }
+
+    /// Days alone, with no times.
+    pub fn days_only(mut self) -> Self {
+        self.days_only = true;
+        self
     }
 
     pub fn error(mut self, message: impl Into<SharedString>) -> Self {
@@ -506,6 +621,11 @@ impl ComplexIntervalEditor {
         self.on_day = Some(Rc::new(handler));
         self
     }
+
+    pub fn on_time(mut self, handler: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_time = Some(Rc::new(handler));
+        self
+    }
 }
 
 impl RenderOnce for ComplexIntervalEditor {
@@ -519,9 +639,16 @@ impl RenderOnce for ComplexIntervalEditor {
             None => days,
         };
         let time = |part: usize, text: SharedString| {
-            BaseButton::new((self.id, part + 10), text)
+            let button = BaseButton::new((self.id, part + 10), text)
                 .icon(IconName::Clock)
-                .disabled(self.locked)
+                .disabled(self.locked || self.frozen_times);
+            match &self.on_time {
+                Some(pick) => {
+                    let pick = pick.clone();
+                    button.on_click(move |_, window, cx| pick(&part, window, cx))
+                }
+                None => button,
+            }
         };
         let (from, to) = match &self.fields {
             Some((from, to)) => (
@@ -553,7 +680,7 @@ impl RenderOnce for ComplexIntervalEditor {
             surface(cx).child(heading("When"))
         };
         card.child(days)
-            .child(range)
+            .children((!self.days_only).then_some(range))
             .children(self.error.map(|text| problem(Tone::Error, text, cx)))
             .children(
                 self.locked

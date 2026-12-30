@@ -67,10 +67,21 @@ pub fn apply(look: Look, touch: bool, system_dark: bool, cx: &mut App) {
 
 /// Larger as well as heavier: some system fonts have only one weight.
 pub fn heading(text: impl Into<SharedString>) -> Div {
+    named("title", text.into()).text_xl()
+}
+
+/// The name of a part inside a section.
+pub fn subheading(text: impl Into<SharedString>) -> Div {
+    named("part", text.into()).text_base()
+}
+
+/// Bold, and found by tests as `kind:text`.
+fn named(kind: &'static str, text: SharedString) -> Div {
+    let id = text.clone();
     div()
-        .text_lg()
-        .font_weight(FontWeight::SEMIBOLD)
-        .child(text.into())
+        .debug_selector(move || format!("{kind}:{id}"))
+        .font_weight(FontWeight::BOLD)
+        .child(text)
 }
 
 /// Secondary text.

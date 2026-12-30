@@ -8,8 +8,8 @@
       "sourceType": "github"
     },
     "afe-commit": {
-      "commit": "d952ace41a65f7eccead47f0cc14ec17bade44e7",
-      "computedHash": "1903d0164136e18eff8d97a3b596315e8cedcb724581cd4873ce75947b8880e6",
+      "commit": "cf63b27ddd64dce19da9d5be7d8d6868a53c4c8f",
+      "computedHash": "a7d3a9e7f7df3b90a1d30505017fe6f969996c38357c4fd4b5708ed47ded705d",
       "skillPath": "skills/core/afe-commit/SKILL.md",
       "source": "plantaeart/afe-sanctuary-skills",
       "sourceType": "github"
@@ -29,15 +29,15 @@
       "sourceType": "github"
     },
     "afe-design-board": {
-      "commit": "dc8405c365ba99308af36c34004c3cb0d88d2d96",
-      "computedHash": "a11ea3cdac3110d7b4810fcbf634a67145f7653b0ce7687a1eeb8fa8648ece1c",
+      "commit": "cf63b27ddd64dce19da9d5be7d8d6868a53c4c8f",
+      "computedHash": "6c75a6ae6b1e069b37954030acd5fdca361fff58092ab7afdf34cbcced60cc00",
       "skillPath": "skills/core/afe-design-board/SKILL.md",
       "source": "plantaeart/afe-sanctuary-skills",
       "sourceType": "github"
     },
     "afe-get-context": {
-      "commit": "d952ace41a65f7eccead47f0cc14ec17bade44e7",
-      "computedHash": "f93d4cdfd75989e52137566feec11a1e5567ad58fdb34380b7ae26fed4d0eae1",
+      "commit": "cf63b27ddd64dce19da9d5be7d8d6868a53c4c8f",
+      "computedHash": "1711dff855725083c971b98fedfc5cca921c382b01b9b341c829be14deedf785",
       "skillPath": "skills/core/afe-get-context/SKILL.md",
       "source": "plantaeart/afe-sanctuary-skills",
       "sourceType": "github"
@@ -85,8 +85,8 @@
       "sourceType": "github"
     },
     "afe-spec": {
-      "commit": "d952ace41a65f7eccead47f0cc14ec17bade44e7",
-      "computedHash": "134b8f19b6410393627de312235fd47c99981c980fff79ae23a6c7cc87868362",
+      "commit": "cf63b27ddd64dce19da9d5be7d8d6868a53c4c8f",
+      "computedHash": "daf8df5728803c3acdcb0459daadf10680a2e2e0049c8cf94c31d6938c24fca9",
       "skillPath": "skills/core/afe-spec/SKILL.md",
       "source": "plantaeart/afe-sanctuary-skills",
       "sourceType": "github"
@@ -113,8 +113,8 @@
       "sourceType": "github"
     },
     "afe-verify": {
-      "commit": "d952ace41a65f7eccead47f0cc14ec17bade44e7",
-      "computedHash": "1c8b85571bde6cd068ff1cd9b6377755828b62e544bc6420e4411e4dcd884d01",
+      "commit": "cf63b27ddd64dce19da9d5be7d8d6868a53c4c8f",
+      "computedHash": "7f2a72a162409c5eb34f04564e0546d33ec7432ebea12a67310efe0d2a45e90c",
       "skillPath": "skills/core/afe-verify/SKILL.md",
       "source": "plantaeart/afe-sanctuary-skills",
       "sourceType": "github"

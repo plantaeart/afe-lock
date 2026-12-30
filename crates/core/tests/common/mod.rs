@@ -55,6 +55,13 @@ impl Sim {
         }
     }
 
+    /// The same, on a phone.
+    pub fn phone(local: &str) -> Self {
+        let mut sim = Sim::at(local);
+        sim.core = Core::new(config(Platform::Phone), sim.clock);
+        sim
+    }
+
     pub fn tick(&mut self) -> Vec<Order> {
         self.core.tick(self.clock, &self.screen)
     }
@@ -108,17 +115,18 @@ impl Sim {
         self.core.save_profile(changed).unwrap();
     }
 
-    /// A profile on those groups, with the wait method (1 minute) and 15 minute unlocks.
+    /// A profile on those groups, with the wait method (1 minute).
     pub fn profile(&mut self, id: &str, groups: &[&str]) {
         self.core.save_profile(profile(id, groups)).unwrap();
     }
 
-    /// Waits out the profile's wait method and confirms.
-    pub fn unlock(&mut self, id: &str, until: Until) {
+    /// Waits out the profile's wait method, confirms and takes the choice.
+    pub fn unlock(&mut self, id: &str, choice: Choice) {
         let target = Target::Profile(id.into());
         self.core.request(&target, false).unwrap();
         self.minutes(1);
-        self.core.confirm(&target, until).unwrap();
+        self.core.confirm(&target).unwrap();
+        self.core.open(id, choice).unwrap();
     }
 }
 
@@ -157,12 +165,21 @@ pub fn rules(groups: &[&str]) -> BTreeMap<String, Rule> {
         .collect()
 }
 
+/// Makes it a Daily time profile, of every day unless it has its days already.
+fn timed(profile: &mut Profile) {
+    if profile.daily_days.is_empty() {
+        profile.daily_days = EVERY_DAY.to_vec();
+    }
+}
+
 pub fn daily(profile: &mut Profile, group: &str, minutes: u32) {
+    timed(profile);
     profile.groups.get_mut(group).unwrap().daily_minutes = Some(minutes);
 }
 
 /// A daily time of its own for a desktop app of a group.
 pub fn app_daily(profile: &mut Profile, group: &str, id: &str, minutes: u32) {
+    timed(profile);
     let rule = profile.groups.get_mut(group).unwrap();
     rule.app_minutes.insert(app(id), minutes);
 }
@@ -171,7 +188,8 @@ pub fn gate(methods: &[Method], wait_minutes: u32) -> Gate {
     Gate {
         methods: methods.iter().copied().collect(),
         wait_minutes,
-        confirm: Confirm::WithinFiveMinutes,
+        confirm: Confirm::Within,
+        confirm_minutes: 5,
     }
 }
 
@@ -182,9 +200,7 @@ pub fn profile(id: &str, groups: &[&str]) -> Profile {
         groups: rules(groups),
         unlock: Unlock {
             gate: gate(&[Method::Wait], 1),
-            minutes: 15,
             emergency: false,
-            used_time_final: false,
         },
         ..Profile::default()
     }

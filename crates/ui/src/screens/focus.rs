@@ -10,7 +10,7 @@ use gpui_kit::{
 
 use super::editor::Stepper;
 use super::{Action, Backend, Page, Question, Running, Screens, Then, Way};
-use crate::base::{BaseButton, BaseInput, BaseSegmented, focus_all, icon_tile, note};
+use crate::base::{BaseButton, BaseInput, BaseSegmented, icon_tile, note, subheading};
 use crate::complex::{ComplexEmptyState, ComplexFocusCard, ComplexFocusTimer, ComplexIconPicker};
 
 pub(super) const STEPS: [&str; 5] = ["Name and icon", "Groups", "Time", "Rules", "Review"];
@@ -64,6 +64,12 @@ fn kind(mode: Mode) -> String {
     }
 }
 
+const WHERE: [(Devices, &str); 3] = [
+    (Devices::This, "This device"),
+    (Devices::Other, "Other devices"),
+    (Devices::Both, "Both"),
+];
+
 fn rules(session: &Session) -> String {
     let open = match session.on_open {
         OnOpen::Close => "Open apps are closed",
@@ -81,7 +87,7 @@ fn labelled(label: &'static str, control: BaseSegmented) -> AnyElement {
         .flex()
         .flex_col()
         .gap_2()
-        .child(label)
+        .child(subheading(label))
         .child(control)
         .into_any_element()
 }
@@ -89,18 +95,21 @@ fn labelled(label: &'static str, control: BaseSegmented) -> AnyElement {
 impl<B: Backend> Screens<B> {
     pub(super) fn new_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let session = Session {
-            id: self.new_id("session"),
+            id: self.backend.new_id("session"),
             name: next_name("Focus", self.model.saved.iter().map(|s| s.name.as_str())),
             icon: "headphones".into(),
             mode: Mode::Timer { minutes: 25 },
             groups: BTreeSet::new(),
             stop: None,
-            devices: Devices::This,
+            // Every paired device, unless said otherwise.
+            devices: if self.model.devices.is_empty() {
+                Devices::This
+            } else {
+                Devices::Both
+            },
             on_open: OnOpen::Close,
         };
         self.edit_focus(session, true, 0, window, cx);
-        // Typing replaces the name given by default.
-        focus_all(&self.fields.name, window, cx);
     }
 
     pub(super) fn edit_focus(
@@ -202,6 +211,7 @@ impl<B: Backend> Screens<B> {
             &afe_lock_core::ICONS,
             form.session.icon.clone(),
         )
+        .phone(self.model.phone)
         .on_pick(cx.listener(|this, index: &usize, _, cx| {
             if let Some(&icon) = afe_lock_core::ICONS.get(*index) {
                 this.change_focus(|s| s.icon = icon.into(), cx);
@@ -209,7 +219,7 @@ impl<B: Backend> Screens<B> {
         }));
         vec![
             named.into_any_element(),
-            note("Icon", cx).into_any_element(),
+            subheading("Icon").into_any_element(),
             icons.into_any_element(),
         ]
     }
@@ -354,6 +364,17 @@ impl<B: Backend> Screens<B> {
                 }));
             parts.push(labelled("Stopping", stop));
         }
+        if !self.model.devices.is_empty() {
+            let chosen = WHERE.iter().position(|w| w.0 == form.session.devices);
+            let devices = BaseSegmented::new("focus-where", WHERE.map(|w| w.1))
+                .chosen(chosen.unwrap_or(0))
+                .on_pick(cx.listener(|this, index: &usize, _, cx| {
+                    if let Some(&(devices, _)) = WHERE.get(*index) {
+                        this.change_focus(|s| s.devices = devices, cx);
+                    }
+                }));
+            parts.push(labelled("Block on", devices));
+        }
         parts
     }
 
@@ -376,7 +397,13 @@ impl<B: Backend> Screens<B> {
             Self::app_names(self.faces(&session.groups), cx).into_any_element(),
         ];
         let time = vec![kind(session.mode).into_any_element()];
-        let rule = vec![rules(&session).into_any_element()];
+        let mut said = rules(&session);
+        if !self.model.devices.is_empty()
+            && let Some((_, name)) = WHERE.iter().find(|w| w.0 == session.devices)
+        {
+            said = format!("{said} · blocks on: {name}");
+        }
+        let rule = vec![said.into_any_element()];
         let renamed = session.name != before.name || session.icon != before.icon;
         [
             ("Name and icon", "edit-name", "changed-name", renamed, name),
@@ -494,6 +521,7 @@ impl<B: Backend> Screens<B> {
             .danger()
             .icon(IconName::Trash)
             .on_click(cx.listener(move |this, _, _, cx| {
+                this.menu = None;
                 this.question = Some(Question {
                     title: format!("Delete {name}?").into(),
                     text: "Its groups stay.".into(),
@@ -505,17 +533,21 @@ impl<B: Backend> Screens<B> {
             }));
         let (long, unit) = length(session.mode);
         let opened = session.clone();
-        ComplexFocusCard::new(session.name.clone(), session.icon.clone(), long, unit)
+        let card = ComplexFocusCard::new(session.name.clone(), session.icon.clone(), long, unit)
             .apps(self.faces(&session.groups))
-            .action(start)
-            .action(edit)
-            .action(delete)
-            .on_open(
-                ("open-focus", index),
-                cx.listener(move |this, _, window, cx| {
-                    this.edit_focus(opened.clone(), false, REVIEW, window, cx);
-                }),
-            )
+            .action(start);
+        // On a phone, a tap on the card edits it.
+        let card = if self.model.phone {
+            card.action(self.more("more-focus", index, delete, cx))
+        } else {
+            card.action(edit).action(delete)
+        };
+        card.on_open(
+            ("open-focus", index),
+            cx.listener(move |this, _, window, cx| {
+                this.edit_focus(opened.clone(), false, REVIEW, window, cx);
+            }),
+        )
     }
 
     pub(super) fn focus_page(&mut self, cx: &mut Context<Self>) -> Page {
@@ -528,6 +560,7 @@ impl<B: Backend> Screens<B> {
         }
         let new = BaseButton::new("new-focus", "New Focus")
             .primary()
+            .icon_only(self.model.phone)
             .icon(IconName::Plus)
             .on_click(cx.listener(|this, _, window, cx| this.new_focus(window, cx)));
         if self.model.saved.is_empty() {

@@ -1,11 +1,14 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::{
-    App, ClickEvent, ElementId, FontWeight, Hsla, InteractiveElement as _, IntoElement,
-    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Window, div, px,
+    Anchor, AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla, InteractiveElement as _,
+    IntoElement, ParentElement as _, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window, anchored, deferred, div, point, px,
+    relative,
 };
 
-use super::motion::BaseLift;
+use std::rc::Rc;
+
+use super::motion::{BaseLift, counting};
 use super::overlay::BaseTooltip;
 use super::theme::{Paint, Paints, greyed, hex, icon, live, paint, tokens};
 use crate::catalogue::State;
@@ -108,6 +111,9 @@ pub struct BaseButton {
     preview: Option<State>,
     disabled: bool,
     wide: bool,
+    icon_only: bool,
+    /// What is left of a wait it shows: a part of it, and that part in seconds.
+    countdown: Option<(f32, u64)>,
     on_click: Option<Click>,
 }
 
@@ -121,6 +127,8 @@ impl BaseButton {
             preview: None,
             disabled: false,
             wide: false,
+            icon_only: false,
+            countdown: None,
             on_click: None,
         }
     }
@@ -184,6 +192,20 @@ impl BaseButton {
         self
     }
 
+    /// Shows its icon alone, square; its words are read out and shown on hover.
+    pub fn icon_only(mut self, icon_only: bool) -> Self {
+        self.icon_only = icon_only;
+        self
+    }
+
+    /// Fills up as a wait runs out, and does nothing until then: `part` of the wait, `left`
+    /// seconds, is still to come.
+    pub fn countdown(mut self, part: f32, left: u64) -> Self {
+        self.countdown = Some((part, left));
+        self.preview = Some(State::Rest);
+        self
+    }
+
     pub fn on_click(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -194,7 +216,11 @@ impl BaseButton {
 }
 
 impl RenderOnce for BaseButton {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let filled = self.countdown.map(|(part, left)| {
+            let id = self.id.clone();
+            1. - window.with_id(id, |window| counting(part, left, window, cx))
+        });
         let loading = self.preview == Some(State::Loading);
         let answers = live(self.preview, self.disabled) && !loading;
         let shown_icon = if loading {
@@ -214,19 +240,41 @@ impl RenderOnce for BaseButton {
             .justify_center()
             .gap_2()
             .h(px(control_height(tokens(cx).touch)))
-            .px_4()
             .rounded(px(10.))
             .font_weight(FontWeight::MEDIUM)
             .whitespace_nowrap();
-        let element = if self.wide { element.w_full() } else { element };
+        let element = match (self.icon_only, self.wide) {
+            (true, _) => element.w(px(control_height(tokens(cx).touch))),
+            (false, true) => element.px_4().w_full(),
+            (false, false) => element.px_4(),
+        };
+        let fill = filled.map(|filled| {
+            let id = self.id.clone();
+            div()
+                .debug_selector(move || format!("fill-{id}"))
+                .absolute()
+                .left_0()
+                .top_0()
+                .bottom_0()
+                .w(relative(filled))
+                .rounded(px(10.))
+                .bg(hex(tokens(cx).c.accent).opacity(0.35))
+        });
         let element = paint(
-            element,
+            element.relative(),
             paints(self.variant, cx),
             self.preview,
             self.disabled,
         )
+        .children(fill)
         .children(shown_icon.map(|name| icon(name, 16.)))
-        .child(self.label);
+        .children((!self.icon_only).then(|| self.label.clone()));
+        let element = if self.icon_only && answers {
+            let name = self.label;
+            element.tooltip(move |_, cx| BaseTooltip::view(name.clone(), cx))
+        } else {
+            element
+        };
         let handler = self.on_click.filter(|_| answers);
         // A click on a button never reaches the card under it.
         let element = element.on_click(move |event, window, cx| {
@@ -238,6 +286,94 @@ impl RenderOnce for BaseButton {
         // A previewed button holds still.
         let still = !answers || self.preview.is_some();
         BaseLift::new(self.id, element).radius(10.).still(still)
+    }
+}
+
+type Toggle = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
+
+/// "⋮": the actions of a thing that are not worth a button each. A tap anywhere else closes it.
+#[derive(IntoElement)]
+pub struct BaseMenu {
+    id: ElementId,
+    open: bool,
+    items: Vec<AnyElement>,
+    on_toggle: Toggle,
+}
+
+impl BaseMenu {
+    pub fn new(
+        id: impl Into<ElementId>,
+        open: bool,
+        on_toggle: impl Fn(&bool, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        BaseMenu {
+            id: id.into(),
+            open,
+            items: Vec::new(),
+            on_toggle: Rc::new(on_toggle),
+        }
+    }
+
+    pub fn item(mut self, item: impl IntoElement) -> Self {
+        self.items.push(item.into_any_element());
+        self
+    }
+}
+
+impl RenderOnce for BaseMenu {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let c = tokens(cx).c;
+        let (open, toggle) = (self.open, self.on_toggle);
+        let trigger = toggle.clone();
+        let button = BaseIconButton::new(self.id, IconName::Ellipsis, "More actions")
+            .on(open)
+            .on_click(move |_, window, cx| trigger(&!open, window, cx));
+        // Under the list and over the rest of the window, so that nothing else is touched.
+        let away = open.then(|| {
+            let size = window.viewport_size();
+            let away = div()
+                .id("menu-away")
+                .w(size.width)
+                .h(size.height)
+                .occlude()
+                .on_click(move |_, window, cx| {
+                    cx.stop_propagation();
+                    toggle(&false, window, cx);
+                });
+            deferred(anchored().position(point(px(0.), px(0.))).child(away)).with_priority(1)
+        });
+        // Hung from the button's lower right corner, so that it covers neither it nor its card.
+        let list = open.then(|| {
+            let list = div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .mt_1()
+                .p_1()
+                .rounded(px(10.))
+                .border_1()
+                .border_color(hex(c.border))
+                .bg(hex(c.surface))
+                .shadow_lg()
+                .occlude()
+                .children(self.items);
+            div().absolute().top(relative(1.)).right_0().child(
+                deferred(
+                    anchored()
+                        .anchor(Anchor::TopRight)
+                        .snap_to_window()
+                        .child(list),
+                )
+                .with_priority(2),
+            )
+        });
+        div()
+            .relative()
+            .flex()
+            .flex_col()
+            .children(away)
+            .child(button)
+            .children(list)
     }
 }
 
@@ -322,10 +458,14 @@ impl RenderOnce for BaseIconButton {
         let element = if live(self.preview, self.disabled) {
             let name = self.name;
             let element = element.tooltip(move |_, cx| BaseTooltip::view(name.clone(), cx));
-            match self.on_click {
-                Some(handler) => element.on_click(handler),
-                None => element,
-            }
+            let handler = self.on_click;
+            // A click on a button never reaches the card under it.
+            element.on_click(move |event, window, cx| {
+                cx.stop_propagation();
+                if let Some(handler) = &handler {
+                    handler(event, window, cx);
+                }
+            })
         } else {
             element
         };

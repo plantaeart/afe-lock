@@ -2,11 +2,16 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use afe_lock_core::{Mode, Session};
+use std::time::Duration;
+
+use afe_lock_core::{App, Devices, Mode, Platform, Session};
 use afe_lock_ui::base;
-use afe_lock_ui::design::Look;
+use afe_lock_ui::design::{Look, PALETTES};
 use afe_lock_ui::screens::fake::{Fake, Scenario};
-use afe_lock_ui::screens::{Backend as _, Model, Screens, Section};
+use afe_lock_ui::screens::{
+    Action, AppItem, Backend as _, Brand, Model, Notice, Opening, Permission, Screens, Section,
+    Syncing, network_steps,
+};
 use gpui_kit::{
     AppContext as _, Entity, Modifiers, ScrollDelta, ScrollWheelEvent, TestAppContext,
     VisualTestContext, point, px, size,
@@ -21,6 +26,14 @@ struct Ui {
 impl Ui {
     /// In a window `height` high, by default tall enough to show a whole page.
     fn sized(height: f32) -> Ui {
+        Ui::on(Fake::new(Scenario::Free, Look::default()), height)
+    }
+
+    fn with(backend: Fake) -> Ui {
+        Ui::on(backend, 4000.)
+    }
+
+    fn on(backend: Fake, height: f32) -> Ui {
         let mut cx = TestAppContext::single();
         cx.update(|cx| {
             gpui_kit::init(cx);
@@ -29,17 +42,25 @@ impl Ui {
         });
         let mut screens = None;
         let window = cx.add_window(|window, cx| {
-            let backend = Fake::new(Scenario::Free, Look::default());
             let view = cx.new(|cx| Screens::new(backend, window, cx));
             screens = Some(view.clone());
             gpui_kit::base::Root::new(view, window, cx)
         });
-        let cx = VisualTestContext::from_window(window.into(), &cx);
+        let mut cx = VisualTestContext::from_window(window.into(), &cx);
         cx.simulate_resize(size(px(1200.), px(height)));
+        // As an app that is open: a test window starts behind.
+        cx.update(|window, _| window.activate_window());
         Ui {
             screens: screens.unwrap(),
             cx,
         }
+    }
+
+    /// As on a phone: 360 wide, tall enough to show a whole page.
+    fn phone() -> Ui {
+        let ui = Ui::with(Fake::new(Scenario::Free, Look::default()).phone(&[]));
+        ui.cx.simulate_resize(size(px(360.), px(4000.)));
+        ui
     }
 
     fn open(section: Section) -> Ui {
@@ -65,6 +86,24 @@ impl Ui {
         self.cx.run_until_parked();
     }
 
+    /// Lets the screens' own seconds pass.
+    fn wait(&mut self, seconds: u64) {
+        for _ in 0..seconds {
+            self.cx.executor().advance_clock(Duration::from_secs(1));
+            self.cx.run_until_parked();
+        }
+    }
+
+    /// Rolls a wheel by whole words with the arrow keys, after a click on it.
+    fn turn(&mut self, wheel: &'static str, words: i32) {
+        self.click(wheel);
+        let key = if words < 0 { "up" } else { "down" };
+        for _ in 0..words.abs() {
+            self.cx.simulate_keystrokes(key);
+        }
+        self.cx.run_until_parked();
+    }
+
     fn typed(&mut self, text: &str) {
         self.cx.simulate_input(text);
         self.cx.run_until_parked();
@@ -73,6 +112,21 @@ impl Ui {
     fn shows(&mut self, id: &'static str) -> bool {
         self.cx.run_until_parked();
         self.cx.debug_bounds(id).is_some()
+    }
+
+    /// Opens a profile's review from its row of Profiles.
+    fn review(&mut self, index: usize) {
+        const IDS: [(&str, &str); 3] = [
+            ("open-profile-0", "edit-profile-0"),
+            ("open-profile-1", "edit-profile-1"),
+            ("open-profile-2", "edit-profile-2"),
+        ];
+        let (row, edit) = IDS[index];
+        // A row stays open while its editor is visited.
+        if !self.shows(edit) {
+            self.click(row);
+        }
+        self.click(edit);
     }
 
     /// The section, and the step of what is being edited.
@@ -90,9 +144,9 @@ impl Ui {
 fn test_t_gui_015_lock_asks_how_long_and_confirms_over_a_day() {
     let mut ui = Ui::open(Section::Home);
     ui.click("lock-now-0");
-    // "Other", typed.
+    // "Other": the hours wheel from 1 to 25.
     ui.click("lock-for-3");
-    ui.typed("25h");
+    ui.turn("lock-hours", 24);
     ui.click("lock-1");
     assert!(ui.model().locks.is_empty(), "not before the confirmation");
     ui.click("question-0");
@@ -110,8 +164,8 @@ fn test_t_gui_023_an_existing_profile_opens_with_every_step() {
     ui.click("new-profile");
     assert_eq!(ui.at(), (Section::Profiles, Some(0)));
     ui.go(Section::Profiles);
-    ui.click("edit-profile-0");
-    for (step, at) in [("step-3", 3), ("step-1", 1), ("step-4", 4)] {
+    ui.review(0);
+    for (step, at) in [("step-4", 4), ("step-2", 2), ("step-5", 5)] {
         ui.click(step);
         assert_eq!(ui.at(), (Section::Profiles, Some(at)));
     }
@@ -152,30 +206,31 @@ fn test_t_gui_029_a_saved_focus_starts_with_its_choices() {
 #[test]
 fn test_t_gui_038_advanced_gives_one_app_its_own_time() {
     let mut ui = Ui::open(Section::Profiles);
-    let sleep = |ui: &mut Ui| {
+    let video = |ui: &mut Ui| {
         let profiles = ui.model().profiles;
-        let sleep = profiles.into_iter().find(|p| p.id == "sleep").unwrap();
-        sleep.groups["games"].clone()
+        let limits = profiles.into_iter().find(|p| p.id == "limits").unwrap();
+        limits.groups["video"].clone()
     };
-    assert!(sleep(&mut ui).app_minutes.is_empty());
+    assert!(video(&mut ui).app_minutes.is_empty());
 
-    ui.click("edit-profile-1");
-    ui.click("step-2");
-    ui.click("advanced-0");
+    ui.review(2);
+    ui.click("step-3");
+    ui.click("advanced-1");
     // The third choice of the first app: 30 minutes.
-    ui.click("app-time-0-0-2");
+    ui.click("app-time-1-0-2");
     ui.click("save");
-    let rule = sleep(&mut ui);
+    let rule = video(&mut ui);
     assert_eq!(rule.app_minutes.values().collect::<Vec<_>>(), [&30]);
-    assert_eq!(rule.daily_minutes, None);
+    assert_eq!(rule.daily_minutes, Some(30), "the group's time stays");
 
-    // A time of one's own, typed.
-    ui.click("edit-profile-1");
-    ui.click("step-2");
-    ui.click("app-time-0-0-5");
-    ui.typed("2h45");
+    // A time of one's own, on the wheels: from 30 minutes to 2 hours 45.
+    ui.review(2);
+    ui.click("step-3");
+    ui.click("app-time-1-0-5");
+    ui.turn("app-time-1-0-hours", 2);
+    ui.turn("app-time-1-0-minutes", 15);
     ui.click("save");
-    let rule = sleep(&mut ui);
+    let rule = video(&mut ui);
     assert_eq!(rule.app_minutes.values().collect::<Vec<_>>(), [&165]);
 }
 
@@ -183,9 +238,9 @@ fn test_t_gui_038_advanced_gives_one_app_its_own_time() {
 fn test_t_gui_043_the_title_and_the_actions_stay_while_a_page_scrolls() {
     let mut ui = Ui::sized(600.);
     ui.go(Section::Profiles);
-    ui.click("edit-profile-0");
+    ui.review(0);
     // The blocking step is longer than the window.
-    ui.click("step-2");
+    ui.click("step-3");
     let title = ui.cx.debug_bounds("page-title").unwrap();
     let actions = ui.cx.debug_bounds("action-box").unwrap();
     let end = ui.cx.debug_bounds("page-end").unwrap();
@@ -208,7 +263,7 @@ fn test_t_gui_045_a_new_item_only_offers_the_steps_reached() {
     let mut ui = Ui::open(Section::Profiles);
     ui.click("new-profile");
     ui.click("next");
-    ui.click("step-3");
+    ui.click("step-4");
     assert_eq!(ui.at(), (Section::Profiles, Some(1)));
     ui.click("step-0");
     assert_eq!(ui.at(), (Section::Profiles, Some(0)));
@@ -218,30 +273,33 @@ fn test_t_gui_045_a_new_item_only_offers_the_steps_reached() {
 fn test_t_gui_046_a_profile_card_on_home_opens_its_review() {
     let mut ui = Ui::open(Section::Home);
     ui.click("open-quick-1");
-    assert_eq!(ui.at(), (Section::Profiles, Some(4)));
+    assert_eq!(ui.at(), (Section::Profiles, Some(5)));
     assert!(ui.model().locks.is_empty());
 }
 
 #[test]
 fn test_t_gui_047_a_card_opens_on_the_review_and_edit_on_the_first_step() {
     let mut ui = Ui::open(Section::Profiles);
+    assert!(!ui.shows("edit-profile-0"));
     ui.click("open-profile-0");
-    assert_eq!(ui.at(), (Section::Profiles, Some(4)));
-    ui.click("way-back");
-    assert_eq!(ui.at(), (Section::Profiles, None));
+    assert_eq!(ui.at(), (Section::Profiles, None), "the row opens in place");
     ui.click("edit-profile-0");
-    assert_eq!(ui.at(), (Section::Profiles, Some(0)));
+    assert_eq!(ui.at(), (Section::Profiles, Some(5)));
+    ui.click("way-back");
+    ui.go(Section::Groups);
+    ui.click("edit-group-0");
+    assert_eq!(ui.at(), (Section::Groups, Some(0)));
 }
 
 #[test]
 fn test_t_gui_048_the_review_tags_only_what_changed() {
     let mut ui = Ui::open(Section::Profiles);
-    ui.click("open-profile-0");
+    ui.review(0);
     assert!(!ui.shows("changed-blocking"));
-    ui.click("step-2");
+    ui.click("step-3");
     // Saturday too.
     ui.click("when-0-5");
-    ui.click("step-4");
+    ui.click("step-5");
     assert!(ui.shows("changed-blocking"));
     for other in ["changed-name", "changed-groups", "changed-unlock"] {
         assert!(!ui.shows(other), "{other}");
@@ -312,4 +370,1073 @@ fn test_t_gui_052_home_offers_a_new_profile_in_its_header() {
     let mut ui = Ui::open(Section::Home);
     ui.click("new-profile");
     assert_eq!(ui.at(), (Section::Profiles, Some(0)));
+    assert!(
+        !Ui::phone().shows("new-profile"),
+        "a phone has it on Profiles"
+    );
+}
+
+#[test]
+fn test_t_gui_053_home_says_a_profile_is_unlocked_and_until_when() {
+    let mut ui = Ui::open(Section::Home);
+    ui.click("lock-now-0");
+    ui.click("lock-1");
+    ui.click("unlock-0");
+    // The preview's wait is ten seconds.
+    ui.wait(11);
+    ui.click("confirm-0");
+    assert!(ui.shows("unlockable-note"), "confirmed, it is still locked");
+    ui.click("open-15-0");
+    let model = ui.model();
+    assert!(model.locks.iter().all(|l| l.paused));
+    assert_eq!(model.open[0].profile, "work");
+    assert!(matches!(model.open[0].state, Opening::Until { .. }));
+    assert!(ui.shows("open-0"));
+    ui.click("relock-0");
+    assert!(ui.shows("unlock-0"), "locked again, the next unlock waits");
+}
+
+#[test]
+fn test_t_gui_063_a_phones_home_shows_the_time_as_a_ring_over_the_daily_times() {
+    let mut ui = Ui::phone();
+    ui.click("lock-now-0");
+    ui.click("lock-1");
+    ui.cx.simulate_resize(size(px(360.), px(800.)));
+    ui.cx.run_until_parked();
+    let ring = ui.cx.debug_bounds("home-ring").unwrap();
+    let daily = ui.cx.debug_bounds("open-today-0").unwrap();
+    assert!(ring.bottom() < daily.top(), "the lock comes first");
+    // Above the section bar, without scrolling.
+    assert!(daily.top() < px(700.), "the daily time is at {daily:?}");
+}
+
+#[test]
+fn test_t_gui_061_a_phone_shows_the_block_screen_and_no_fold_choice() {
+    let notice = Notice {
+        name: "Chat".into(),
+        free: "free at 17:00".into(),
+        message: Some("Back to work".into()),
+        unlockable: true,
+    };
+    let mut ui = Ui::with(
+        Fake::new(Scenario::Free, Look::default())
+            .phone(&[])
+            .blocked(notice),
+    );
+    ui.click("blocked-1");
+    assert_eq!(ui.at().0, Section::Home);
+    assert!(ui.model().blocked.is_none());
+    ui.go(Section::Profiles);
+    ui.review(0);
+    ui.click("step-3");
+    assert!(ui.shows("rule-warning-0-0"), "the Blocking step");
+    assert!(!ui.shows("rule-open-0-0"), "no fold on a phone");
+}
+
+#[test]
+fn test_t_gui_070_a_phones_block_screen_shows_when_it_is_free_over_the_way_back() {
+    let block = |free: &str| {
+        let notice = Notice {
+            name: "Chat".into(),
+            free: free.into(),
+            message: None,
+            unlockable: true,
+        };
+        let fake = Fake::new(Scenario::Locked, Look::default())
+            .phone(&[])
+            .blocked(notice);
+        let ui = Ui::with(fake);
+        ui.cx.simulate_resize(size(px(360.), px(800.)));
+        ui
+    };
+    let mut ui = block("free at 17:00");
+    ui.cx.run_until_parked();
+    let ring = ui.cx.debug_bounds("block-ring").unwrap();
+    let back = ui.cx.debug_bounds("blocked-0").unwrap();
+    assert!(
+        ring.bottom() < back.top() && back.top() > px(600.),
+        "{back:?}"
+    );
+    assert!(!block("until the session is stopped").shows("block-ring"));
+}
+
+#[test]
+fn test_t_gui_062_a_phones_back_goes_back_and_asks_before_losing_changes() {
+    let mut ui = Ui::with(Fake::new(Scenario::Free, Look::default()).phone(&[]));
+    let back = |ui: &mut Ui| {
+        let stayed = ui.cx.update(|window, cx| {
+            ui.screens
+                .update(cx, |screens, cx| screens.back(window, cx))
+        });
+        ui.cx.run_until_parked();
+        stayed
+    };
+    ui.go(Section::Groups);
+    ui.click("new-group");
+    ui.click("Group name");
+    ui.typed("Games");
+    assert!(back(&mut ui));
+    assert!(ui.shows("question-0"), "it asks before the name is lost");
+    assert!(back(&mut ui), "back answers no");
+    assert!(!ui.shows("question-0"));
+    assert_eq!(ui.at(), (Section::Groups, Some(0)));
+    assert!(back(&mut ui));
+    ui.click("question-1");
+    assert_eq!(ui.at(), (Section::Groups, None));
+    assert!(back(&mut ui));
+    assert_eq!(ui.at().0, Section::Home);
+    assert!(!back(&mut ui), "on Home there is only the app to leave");
+}
+
+#[test]
+fn test_t_gui_064_a_phones_guide_names_the_step_with_no_section_bar() {
+    let mut ui = Ui::phone();
+    ui.cx.simulate_resize(size(px(360.), px(800.)));
+    ui.go(Section::Profiles);
+    assert!(ui.shows("nav-bottom-0"), "the section bar");
+    ui.click("new-profile");
+    assert!(ui.shows("step-name"));
+    assert!(!ui.shows("nav-bottom-0"), "no section bar in an editor");
+    // The buttons are a bar under the page, edge to edge.
+    let bar = ui.cx.debug_bounds("action-box").unwrap();
+    let page_low = bar.bottom() >= px(799.) && bar.size.width >= px(360.);
+    assert!(page_low, "{bar:?}");
+    // A step reached can still be gone back to.
+    ui.click("next");
+    ui.click("step-0");
+    assert_eq!(ui.at(), (Section::Profiles, Some(0)));
+}
+
+#[test]
+fn test_t_gui_065_the_field_typed_in_stays_above_the_keyboard() {
+    let mut ui = Ui::phone();
+    ui.go(Section::Profiles);
+    ui.review(2);
+    ui.click("step-3");
+    ui.click("Block message");
+    // The keyboard comes: Android leaves the app what is above it.
+    ui.cx.simulate_resize(size(px(360.), px(420.)));
+    ui.cx.run_until_parked();
+    let field = ui.cx.debug_bounds("Block message").unwrap();
+    let buttons = ui.cx.debug_bounds("action-box").unwrap();
+    assert!(
+        field.top() >= px(0.) && field.bottom() <= buttons.top(),
+        "the field is at {field:?}, the buttons at {buttons:?}"
+    );
+}
+
+#[test]
+fn test_t_gui_066_a_phones_controls_are_big_enough_to_touch() {
+    let mut ui = Ui::phone();
+    let tall = |ui: &mut Ui, ids: &[&'static str]| {
+        ui.cx.run_until_parked();
+        for &id in ids {
+            let bounds = ui.cx.debug_bounds(id);
+            let bounds = bounds.unwrap_or_else(|| panic!("{id} is not on the screen"));
+            let high = bounds.size.height;
+            assert!(high >= px(44.), "{id} is {high:?} high");
+        }
+    };
+    tall(&mut ui, &["lock-now-0"]);
+    ui.go(Section::Profiles);
+    tall(&mut ui, &["new-profile", "open-profile-0"]);
+    ui.click("open-profile-0");
+    tall(
+        &mut ui,
+        &["card-lock-0", "edit-profile-0", "delete-profile-0"],
+    );
+    ui.review(0);
+    ui.click("step-3");
+    tall(&mut ui, &["step-3", "rule-warning-0-0"]);
+    ui.go(Section::Settings);
+    tall(&mut ui, &["mode-0", "export"]);
+}
+
+#[test]
+fn test_t_gui_067_a_phone_card_has_no_edit_and_keeps_delete_in_a_menu() {
+    let mut ui = Ui::phone();
+    let cards = [
+        (
+            Section::Groups,
+            "edit-group-0",
+            "more-group-0",
+            "delete-group-0",
+        ),
+        (
+            Section::Focus,
+            "edit-focus-0",
+            "more-focus-0",
+            "delete-focus-0",
+        ),
+    ];
+    for (section, edit, more, delete) in cards {
+        ui.go(section);
+        assert!(!ui.shows(edit) && !ui.shows(delete), "{edit}, {delete}");
+        ui.click(more);
+        ui.click(delete);
+        assert!(ui.shows("question-0"), "{delete} asks first");
+        ui.click("question-0");
+        assert_eq!(
+            ui.at(),
+            (section, None),
+            "the card did not open under its menu"
+        );
+        assert!(!ui.shows(delete), "the menu has closed");
+    }
+    ui.go(Section::Profiles);
+    ui.click("open-profile-0");
+    ui.click("delete-profile-0");
+    assert!(ui.shows("question-0"), "a profile asks first too");
+}
+
+#[test]
+fn test_t_gui_069_nothing_runs_past_a_narrow_phone() {
+    let mut ui = Ui::phone();
+    let bounds = |ui: &mut Ui, id: &'static str| {
+        ui.cx.run_until_parked();
+        let bounds = ui.cx.debug_bounds(id);
+        bounds.unwrap_or_else(|| panic!("{id} is not on the screen"))
+    };
+    ui.go(Section::Groups);
+    let (card, more) = (
+        bounds(&mut ui, "open-group-0"),
+        bounds(&mut ui, "more-group-0"),
+    );
+    assert!(more.top() - card.top() < px(30.), "⋮ is under the name");
+    ui.go(Section::Profiles);
+    ui.review(0);
+    ui.click("step-4");
+    let label = bounds(&mut ui, "urgent-label");
+    assert!(
+        label.right() <= px(360.),
+        "the label ends at {:?}",
+        label.right()
+    );
+    ui.go(Section::Focus);
+    ui.click("start-focus-0");
+    let clock = bounds(&mut ui, "focus-run-clock");
+    assert!(
+        clock.left() >= px(0.) && clock.right() <= px(360.),
+        "{clock:?}"
+    );
+}
+
+#[test]
+fn test_t_gui_071_a_phones_grids_are_centred() {
+    let mut ui = Ui::phone();
+    // The first and last of a full row: level, and as far from one edge as from the other.
+    let centred = |ui: &mut Ui, first: &'static str, last: &'static str| {
+        ui.cx.run_until_parked();
+        let [a, b] = [first, last].map(|id| {
+            let bounds = ui.cx.debug_bounds(id);
+            bounds.unwrap_or_else(|| panic!("{id} is not on the screen"))
+        });
+        assert_eq!(a.top(), b.top(), "{first} and {last} are not on a row");
+        let (left, right) = (a.left(), px(360.) - b.right());
+        assert!(
+            (left - right).abs() <= px(1.),
+            "{first}..{last}: {left:?} on the left, {right:?} on the right"
+        );
+    };
+    ui.go(Section::Profiles);
+    ui.review(0);
+    ui.click("step-2");
+    centred(&mut ui, "profile-groups-0", "profile-groups-2");
+    ui.go(Section::Groups);
+    ui.click("open-group-0");
+    ui.click("step-0");
+    centred(&mut ui, "group-icon-0", "group-icon-5");
+    ui.click("step-1");
+    ui.click("group-apps-100001");
+    centred(&mut ui, "group-apps-0", "group-apps-2");
+    ui.click("group-apps-100002");
+    centred(&mut ui, "group-apps-0", "group-apps-4");
+}
+
+#[test]
+fn test_t_gui_072_a_title_stands_over_the_names_of_the_parts() {
+    let mut ui = Ui::phone();
+    let height = |ui: &mut Ui, id: &'static str| {
+        ui.cx.run_until_parked();
+        let bounds = ui.cx.debug_bounds(id);
+        bounds
+            .unwrap_or_else(|| panic!("{id} is not on the screen"))
+            .size
+            .height
+    };
+    ui.go(Section::Settings);
+    let title = height(&mut ui, "title:Unlock objects");
+    ui.go(Section::Profiles);
+    ui.review(0);
+    ui.click("step-4");
+    let part = height(&mut ui, "part:Wait");
+    assert!(title > part, "title {title:?}, part {part:?}");
+}
+
+#[test]
+fn test_t_gui_073_the_buttons_under_a_phone_editor_are_as_wide_as_their_words() {
+    let mut ui = Ui::phone();
+    ui.go(Section::Groups);
+    ui.click("new-group");
+    ui.click("next");
+    let [cancel, back, next] = ["cancel", "back", "next"].map(|id| {
+        ui.cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("{id} is not on the screen"))
+    });
+    // The page's margin is 1 rem, the same on both sides.
+    let margin = cancel.left();
+    assert!(
+        margin >= px(14.) && margin <= px(16.),
+        "Cancel at {margin:?}"
+    );
+    assert_eq!(next.right(), px(360.) - margin, "Next");
+    assert!(next.size.width < px(120.), "Next is {:?}", next.size.width);
+    assert!(back.left() > px(180.), "Back stays beside Next: {back:?}");
+}
+
+#[test]
+fn test_t_gui_074_a_card_menu_opens_under_its_button() {
+    let mut ui = Ui::phone();
+    ui.go(Section::Groups);
+    ui.click("more-group-0");
+    let button = ui.cx.debug_bounds("more-group-0").unwrap();
+    let delete = ui.cx.debug_bounds("delete-group-0").unwrap();
+    assert!(
+        delete.top() >= button.bottom(),
+        "{delete:?} covers {button:?}"
+    );
+    let out = button.right() - delete.right();
+    assert!(out >= px(0.) && out <= px(8.), "{delete:?} and {button:?}");
+}
+
+#[test]
+fn test_t_gui_075_a_group_tile_shows_its_first_apps() {
+    let mut fake = Fake::new(Scenario::Free, Look::default()).phone(&[]);
+    let mut games = fake.model().groups.first().cloned().unwrap();
+    for id in ["mail", "shop"] {
+        let mut app = games.apps.first().cloned().unwrap();
+        app.id = id.into();
+        games.apps.insert(app);
+    }
+    fake.run(Action::SaveGroup(games)).unwrap();
+    let mut ui = Ui::with(fake);
+    ui.cx.simulate_resize(size(px(360.), px(4000.)));
+    ui.go(Section::Profiles);
+    ui.click("new-profile");
+    ui.click("next");
+    ui.click("next");
+    for shown in [
+        "tile-app-Space Game",
+        "tile-app-Music",
+        "tile-app-Mail",
+        "tile-app-more",
+    ] {
+        assert!(ui.shows(shown), "{shown}");
+    }
+    assert!(!ui.shows("tile-app-Shop"), "the fourth is only counted");
+}
+
+#[test]
+fn test_t_gui_076_a_daily_time_profile_asks_for_days_and_times() {
+    let mut ui = Ui::open(Section::Profiles);
+    ui.click("new-profile");
+    ui.click("type-1");
+    ui.click("next");
+    assert!(!ui.shows("start-0"), "the starting points are hours");
+    ui.click("next");
+    ui.click("profile-groups-0");
+    ui.click("next");
+    assert!(!ui.shows("add-time"), "no hours");
+    assert!(ui.shows("rule-daily-0-0"));
+    ui.click("next");
+    assert!(ui.shows("used-up-note"));
+    ui.click("next");
+    ui.click("create");
+    let made = ui.model().profiles.pop().unwrap();
+    assert_eq!(made.daily_days.len(), 7);
+    assert!(made.weekly.is_empty());
+    let times: Vec<_> = made.groups.values().map(|r| r.daily_minutes).collect();
+    assert_eq!(times, [Some(60)]);
+}
+
+#[test]
+fn test_t_gui_078_a_locked_profile_keeps_its_type() {
+    let mut ui = Ui::with(Fake::new(Scenario::Locked, Look::default()));
+    ui.go(Section::Profiles);
+    ui.review(0);
+    ui.click("step-0");
+    ui.click("type-1");
+    ui.click("step-3");
+    assert!(ui.shows("add-time"), "still hours");
+}
+
+#[test]
+fn test_t_gui_080_a_dialog_and_a_message_stay_on_a_narrow_phone() {
+    // A Galaxy S22 set to show things larger is about 339 wide.
+    let mut ui = Ui::phone();
+    ui.cx.simulate_resize(size(px(339.), px(4000.)));
+    let inside = |ui: &mut Ui, id: &'static str| {
+        let at = ui
+            .cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("{id} is not on the screen"));
+        assert!(
+            at.left() >= px(12.) && at.right() <= px(327.),
+            "{id}: {at:?}"
+        );
+    };
+    ui.go(Section::Profiles);
+    ui.click("open-profile-0");
+    ui.click("card-lock-0");
+    inside(&mut ui, "dialog");
+    ui.click("lock-1");
+    ui.go(Section::Home);
+    ui.click("unlock-0");
+    ui.wait(11);
+    ui.click("confirm-0");
+    ui.click("relock-lock-0");
+    inside(&mut ui, "toast");
+    let bar = ui.cx.debug_bounds("nav-bottom-0").expect("the section bar");
+    let toast = ui.cx.debug_bounds("toast").expect("the message");
+    assert!(toast.bottom() <= bar.top(), "{toast:?} over {bar:?}");
+}
+
+#[test]
+fn test_t_gui_081_a_phones_screens_ask_nothing_while_left() {
+    let mut ui = Ui::phone();
+    ui.go(Section::Home);
+    ui.click("lock-now-0");
+    ui.click("lock-1");
+    ui.click("unlock-0");
+    ui.cx.deactivate_window();
+    // The preview's wait is ten seconds, which pass only when asked.
+    ui.wait(11);
+    assert!(!ui.shows("confirm-0"));
+    ui.cx.update(|window, _| window.activate_window());
+    ui.wait(11);
+    assert!(ui.shows("confirm-0"));
+}
+
+#[test]
+fn test_t_gui_082_settings_pairs_and_removes_devices() {
+    let mut ui = Ui::open(Section::Settings);
+    assert!(!ui.shows("pairing-code"));
+    ui.click("pair-phone");
+    assert!(ui.shows("pairing-code"));
+    ui.click("cancel-pair");
+    assert!(!ui.shows("pairing-code"));
+
+    let mut ui = Ui::with(Fake::new(Scenario::Free, Look::default()).paired());
+    ui.go(Section::Settings);
+    ui.click("unpair-0");
+    assert_eq!(ui.model().devices.len(), 1, "asked first");
+    ui.click("question-1");
+    assert!(ui.model().devices.is_empty());
+
+    let mut ui = Ui::phone();
+    ui.go(Section::Settings);
+    ui.click("pair-computer");
+    assert_eq!(ui.model().devices.len(), 1);
+    assert!(ui.shows("unpair-0"));
+}
+
+#[test]
+fn test_t_gui_083_a_group_can_hold_the_apps_of_a_paired_phone() {
+    let mut ui = Ui::with(Fake::new(Scenario::Free, Look::default()).paired());
+    ui.go(Section::Groups);
+    let before = ui.model().groups[0].apps.clone();
+    ui.click("edit-group-0");
+    ui.click("step-1");
+    // After the computer's own 8 apps: the phone's, by name.
+    ui.click("group-apps-8");
+    ui.click("save");
+    let apps = ui.model().groups[0].apps.clone();
+    let theirs = App {
+        platform: Platform::Phone,
+        id: "calc".into(),
+    };
+    assert!(apps.contains(&theirs) && apps.is_superset(&before));
+}
+
+#[test]
+fn test_t_gui_084_a_focus_says_which_devices_it_blocks() {
+    let to_the_rules = |ui: &mut Ui| {
+        ui.go(Section::Focus);
+        ui.click("new-focus");
+        ui.click("next");
+        ui.click("focus-groups-0");
+        ui.click("next");
+        ui.click("next");
+    };
+    let mut ui = Ui::open(Section::Focus);
+    to_the_rules(&mut ui);
+    assert!(!ui.shows("focus-where-0"), "nothing is paired");
+
+    let paired = || Ui::with(Fake::new(Scenario::Free, Look::default()).paired());
+    let made = |ui: &mut Ui| {
+        ui.click("next");
+        ui.click("create");
+        ui.model().saved.last().unwrap().devices
+    };
+    let mut ui = paired();
+    to_the_rules(&mut ui);
+    assert_eq!(made(&mut ui), Devices::Both, "both at first");
+    let mut ui = paired();
+    to_the_rules(&mut ui);
+    ui.click("focus-where-1");
+    assert_eq!(made(&mut ui), Devices::Other);
+}
+
+fn paired_settings() -> Ui {
+    let mut ui = Ui::with(Fake::new(Scenario::Free, Look::default()).paired());
+    ui.go(Section::Settings);
+    ui
+}
+
+/// The apps step of the first group, on a computer with a phone paired.
+fn paired_apps() -> Ui {
+    let mut ui = Ui::with(Fake::new(Scenario::Free, Look::default()).paired());
+    ui.go(Section::Groups);
+    ui.click("edit-group-0");
+    ui.click("step-1");
+    ui
+}
+
+fn back(ui: &mut Ui) {
+    ui.cx.update(|window, cx| {
+        ui.screens
+            .update(cx, |screens, cx| screens.back(window, cx));
+    });
+    ui.cx.run_until_parked();
+}
+
+#[test]
+fn test_t_gui_085_the_pairing_code_keeps_its_size_in_the_middle_of_a_card() {
+    let mut ui = Ui::open(Section::Settings);
+    ui.click("pair-phone");
+    let code = ui.cx.debug_bounds("pairing-code").unwrap();
+    let card = ui.cx.debug_bounds("pairing-card").unwrap();
+    assert_eq!(code.size, size(px(280.), px(280.)));
+    assert!((code.center().x - card.center().x).abs() <= px(1.));
+}
+
+#[test]
+fn test_t_gui_086_a_paired_device_has_a_card_and_can_be_renamed() {
+    let mut ui = paired_settings();
+    assert!(ui.shows("device-0") && !ui.shows("pair-phone"), "one only");
+    ui.click("rename-0");
+    ui.typed("Pocket");
+    ui.click("rename-save");
+    assert_eq!(ui.model().devices[0].name, "Pocket");
+}
+
+#[test]
+fn test_t_gui_087_removing_a_device_says_what_goes_with_it() {
+    let mut ui = paired_settings();
+    ui.click("unpair-0");
+    let asked = ui
+        .screens
+        .update(&mut ui.cx, |screens, _| screens.asked().map(str::to_owned));
+    assert!(asked.unwrap().contains("Break apps"));
+}
+
+#[test]
+fn test_t_gui_088_pairing_is_said_to_have_worked() {
+    let mut ui = Ui::phone();
+    ui.go(Section::Settings);
+    assert!(!ui.shows("paired-1"));
+    ui.click("pair-computer");
+    ui.click("paired-1");
+    assert!(!ui.shows("paired-1"));
+}
+
+#[test]
+fn test_t_gui_089_apps_and_groups_say_whose_they_are_once_paired() {
+    let mut ui = paired_apps();
+    assert!(ui.shows("group-apps-mark-0") && ui.shows("group-apps-mark-8"));
+    let mut ui = Ui::open(Section::Groups);
+    ui.click("edit-group-0");
+    ui.click("step-1");
+    assert!(!ui.shows("group-apps-mark-0"));
+}
+
+#[test]
+fn test_t_gui_090_a_filter_shows_the_phones_or_the_computers() {
+    let mut ui = paired_apps();
+    ui.click("kind-filter-1");
+    assert!(ui.shows("group-apps-1") && !ui.shows("group-apps-2"));
+    ui.click("cancel");
+    ui.go(Section::Groups);
+    assert!(
+        !ui.shows("open-group-0"),
+        "the computer's group is left out"
+    );
+    ui.click("kind-filter-2");
+    assert!(ui.shows("open-group-0"));
+    assert!(!Ui::open(Section::Groups).shows("kind-filter-0"));
+}
+
+#[test]
+fn test_t_gui_091_every_page_shows_the_guard_at_its_top() {
+    for section in Section::ALL {
+        assert!(Ui::open(section).shows("header-guard"), "{section:?}");
+    }
+    // On a phone it stays beside the title, also when the page's button wraps.
+    let mut ui = Ui::phone();
+    for tab in ["nav-bottom-1", "nav-bottom-2"] {
+        ui.click(tab);
+        let title = ui.cx.debug_bounds("page-title").unwrap();
+        let guard = ui.cx.debug_bounds("header-guard").unwrap();
+        assert!(guard.top() < title.bottom(), "{tab}");
+    }
+}
+
+#[test]
+fn test_t_gui_092_a_new_item_does_not_take_the_keyboard() {
+    for (section, new) in [
+        (Section::Groups, "new-group"),
+        (Section::Focus, "new-focus"),
+    ] {
+        let mut ui = Ui::open(section);
+        ui.click(new);
+        ui.typed("zzz");
+        // Nothing was typed anywhere: leaving asks nothing.
+        back(&mut ui);
+        assert_eq!(ui.at(), (section, None));
+    }
+}
+
+#[test]
+fn test_t_gui_093_a_confirmed_unlock_offers_how_long() {
+    let mut ui = Ui::open(Section::Home);
+    ui.click("lock-now-0");
+    ui.click("lock-1");
+    ui.click("unlock-0");
+    ui.wait(11);
+    ui.click("confirm-0");
+    for id in ["open-5-0", "open-15-0", "open-30-0", "relock-lock-0"] {
+        assert!(ui.shows(id), "{id}");
+    }
+    ui.click("open-off-0");
+    assert!(matches!(ui.model().open[0].state, Opening::Off));
+    ui.click("relock-0");
+    assert!(ui.model().open.is_empty() && ui.shows("unlock-0"));
+}
+
+#[test]
+fn test_t_gui_094_the_unlock_step_explains_itself_and_takes_a_time_of_ones_own() {
+    let mut ui = Ui::open(Section::Profiles);
+    ui.review(0);
+    ui.click("step-4");
+    assert!(ui.shows("wait-note") && ui.shows("confirm-note"));
+    assert!(!ui.shows("unlock-minutes-0"), "picked at the unlock now");
+    ui.click("confirm-2");
+    // From 5 minutes to 20.
+    ui.turn("confirm-minutes", 15);
+    ui.click("save");
+    let gate = ui.model().profiles[0].unlock.gate.clone();
+    assert_eq!(gate.confirm_minutes, 20);
+}
+
+#[test]
+fn test_t_gui_095_hours_are_read_on_the_chosen_clock() {
+    let mut ui = Ui::open(Section::Settings);
+    ui.click("hours-1");
+    assert!(ui.model().twelve);
+    ui.go(Section::Home);
+    ui.click("lock-now-0");
+    ui.click("lock-1");
+    let until = ui.model().locks[0].until.clone();
+    assert!(until.ends_with('M'), "{until}");
+}
+
+#[test]
+fn test_t_gui_096_a_phone_rolls_the_hour_on_wheels() {
+    let mut ui = Ui::phone();
+    ui.go(Section::Profiles);
+    ui.review(0);
+    ui.click("edit-blocking");
+    ui.click("when-0-10");
+    let wheel = ui.cx.debug_bounds("wheel-hours").expect("the hours");
+    ui.cx.simulate_event(ScrollWheelEvent {
+        position: wheel.center(),
+        delta: ScrollDelta::Pixels(point(px(0.), px(-40.))),
+        ..Default::default()
+    });
+    ui.wait(1);
+    ui.click("hour-pick-1");
+    ui.click("save");
+    let from = ui.model().profiles[0].weekly[0].from;
+    assert_eq!(from.to_string(), "10:00:00");
+}
+
+#[test]
+fn test_t_gui_097_settings_says_the_version() {
+    assert!(Ui::open(Section::Settings).shows("version"));
+}
+
+#[test]
+fn test_t_gui_098_only_the_apps_in_view_are_built() {
+    let apps = (0..300)
+        .map(|n| AppItem {
+            platform: Platform::Desktop,
+            id: format!("app{n}"),
+            name: format!("App {n:03}"),
+            open: false,
+            icon: None,
+            device: None,
+            away: false,
+            coming: false,
+        })
+        .collect();
+    let mut ui = Ui::on(Fake::with_apps(Scenario::Free, Look::default(), apps), 800.);
+    ui.go(Section::Groups);
+    ui.click("new-group");
+    ui.click("next");
+    assert!(ui.shows("group-apps-0") && !ui.shows("group-apps-299"));
+    ui.cx.simulate_event(ScrollWheelEvent {
+        position: point(px(600.), px(400.)),
+        delta: ScrollDelta::Pixels(point(px(0.), px(-100_000.))),
+        ..Default::default()
+    });
+    ui.cx.run_until_parked();
+    assert!(ui.shows("group-apps-299") && !ui.shows("group-apps-0"));
+}
+
+#[test]
+fn test_t_gui_099_new_group_is_a_button_in_the_middle() {
+    let mut ui = Ui::open(Section::Profiles);
+    ui.review(0);
+    ui.click("step-2");
+    let button = ui.cx.debug_bounds("guide-group").unwrap();
+    let title = ui.cx.debug_bounds("page-end").unwrap();
+    assert!((button.center().x - title.center().x).abs() <= px(1.));
+}
+
+#[test]
+fn test_t_gui_068_a_phone_shows_all_the_colours_at_once() {
+    let mut ui = Ui::phone();
+    ui.go(Section::Settings);
+    let swatches: Vec<_> = PALETTES
+        .iter()
+        .map(|p| ui.cx.debug_bounds(p.key).unwrap())
+        .collect();
+    for (palette, swatch) in PALETTES.iter().zip(&swatches) {
+        let size = swatch.size;
+        assert!(
+            size.width >= px(44.) && size.height >= px(44.),
+            "{}: {size:?}",
+            palette.key
+        );
+        assert!(swatch.right() <= px(360.), "{} is cut", palette.key);
+    }
+    let top = swatches
+        .iter()
+        .map(|s| s.top())
+        .fold(px(4000.), |a, b| a.min(b));
+    let bottom = swatches
+        .iter()
+        .map(|s| s.bottom())
+        .fold(px(0.), |a, b| a.max(b));
+    assert!(
+        bottom - top <= px(300.),
+        "{:?} from first to last",
+        bottom - top
+    );
+}
+
+#[test]
+fn test_t_gui_100_one_running_profile_is_a_ring_and_several_are_cards() {
+    let mut ui = Ui::open(Section::Home);
+    ui.click("lock-now-0");
+    ui.click("lock-1");
+    assert!(ui.shows("home-ring") && !ui.shows("card-Work"));
+    ui.click("lock-now-1");
+    ui.click("lock-1");
+    assert!(!ui.shows("home-ring"), "no main one among several");
+    assert!(ui.shows("card-Work") && ui.shows("card-Sleep"));
+}
+
+#[test]
+fn test_t_gui_101_what_is_not_running_is_listed_apart_with_lock() {
+    let mut ui = Ui::open(Section::Home);
+    assert!(ui.shows("nothing-locked"));
+    assert!(ui.shows("lock-now-0") && ui.shows("lock-now-1") && ui.shows("lock-now-2"));
+    ui.click("lock-now-0");
+    ui.click("lock-1");
+    assert!(!ui.shows("nothing-locked") && !ui.shows("lock-now-0"));
+    assert!(ui.shows("lock-now-1") && ui.shows("lock-now-2"));
+}
+
+#[test]
+fn test_t_gui_102_a_wait_is_a_filling_button_and_no_second_ring() {
+    let mut ui = Ui::open(Section::Home);
+    ui.click("lock-now-0");
+    ui.click("lock-1");
+    ui.click("unlock-0");
+    assert!(ui.shows("waiting-0") && ui.shows("fill-waiting-0"));
+    assert!(!ui.shows("confirm-0"));
+    ui.wait(11);
+    assert!(ui.shows("confirm-0") && !ui.shows("waiting-0"));
+}
+
+#[test]
+fn test_t_gui_104_profiles_lists_the_running_ones_first() {
+    let mut ui = Ui::open(Section::Home);
+    ui.click("lock-now-1");
+    ui.click("lock-1");
+    ui.go(Section::Profiles);
+    let [work, sleep] = ["open-profile-0", "open-profile-1"].map(|id| {
+        ui.cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("{id} is not on the screen"))
+    });
+    assert!(sleep.top() < work.top(), "the running one is first");
+    ui.click("open-profile-1");
+    assert!(ui.shows("edit-profile-1") && !ui.shows("card-lock-1"));
+    ui.click("open-profile-1");
+    assert!(!ui.shows("edit-profile-1"), "and shuts again");
+}
+
+#[test]
+fn test_t_gui_105_a_card_folds_away_where_it_was() {
+    let mut ui = Ui::open(Section::Home);
+    ui.cx.update(|_, cx| cx.set_reduce_motion(false));
+    ui.wait(1);
+    ui.click("lock-now-0");
+    ui.click("lock-1");
+    assert!(ui.shows("leaving-row-work"), "its row is closing");
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    ui.wait(1);
+    assert!(!ui.shows("leaving-row-work"));
+}
+
+#[test]
+fn test_t_gui_107_the_pages_button_is_left_of_the_guard() {
+    for (phone, section, new) in [
+        (false, Section::Groups, "new-group"),
+        (true, Section::Groups, "new-group"),
+        (true, Section::Profiles, "new-profile"),
+        (true, Section::Focus, "new-focus"),
+    ] {
+        let mut ui = if phone {
+            Ui::phone()
+        } else {
+            Ui::open(section)
+        };
+        ui.go(section);
+        let button = ui.cx.debug_bounds(new).unwrap();
+        let guard = ui.cx.debug_bounds("header-guard").unwrap();
+        let title = ui.cx.debug_bounds("page-title").unwrap();
+        assert!(button.right() <= guard.left(), "{section:?} {phone}");
+        assert!(guard.top() < title.bottom(), "the guard stays at the top");
+        // A phone's button is its "+" alone.
+        assert_eq!(button.size.width <= px(44.), phone, "{section:?}");
+    }
+}
+
+#[test]
+fn test_t_gui_108_a_phones_step_bar_is_easy_to_hit() {
+    let mut ui = Ui::phone();
+    ui.go(Section::Profiles);
+    ui.review(0);
+    let step = ui.cx.debug_bounds("step-3").unwrap();
+    assert!(step.size.height >= px(56.), "{step:?}");
+}
+
+#[test]
+fn test_t_gui_109_a_profiles_actions_are_icons_on_one_line() {
+    let mut ui = Ui::phone();
+    ui.go(Section::Profiles);
+    ui.click("open-profile-0");
+    let ids = ["edit-profile-0", "card-lock-0", "delete-profile-0"];
+    let buttons = ids.map(|id| ui.cx.debug_bounds(id).unwrap());
+    for button in buttons {
+        assert_eq!(button.top(), buttons[0].top(), "one line");
+        assert_eq!(button.size.width, button.size.height, "an icon alone");
+    }
+}
+
+#[test]
+fn test_t_gui_110_a_phone_exports_without_a_dialog_of_its_own() {
+    let mut ui = Ui::phone();
+    ui.go(Section::Settings);
+    ui.click("export");
+    assert!(ui.shows("toast"), "what came of it is said");
+}
+
+#[test]
+fn test_t_gui_113_an_app_no_device_has_wears_a_cross() {
+    assert!(!Ui::open(Section::Groups).shows("away"));
+    let discord = AppItem {
+        platform: Platform::Desktop,
+        id: "com.example.discord".into(),
+        name: "discord".into(),
+        open: false,
+        icon: None,
+        device: None,
+        away: true,
+        coming: false,
+    };
+    let fake = Fake::with_apps(Scenario::Free, Look::default(), vec![discord]);
+    let mut ui = Ui::with(fake);
+    ui.go(Section::Groups);
+    assert!(ui.shows("away"));
+}
+
+fn on_its_way(waiting: bool) -> Syncing {
+    Syncing {
+        device: "Laptop".into(),
+        got: 1,
+        total: 2,
+        waiting,
+    }
+}
+
+#[test]
+fn test_t_gui_114_icons_on_their_way_spin_under_a_bar_that_counts_them() {
+    let app = AppItem {
+        platform: Platform::Desktop,
+        id: "com.example.discord".into(),
+        name: "Discord".into(),
+        open: false,
+        icon: None,
+        device: Some("Laptop".into()),
+        away: false,
+        coming: true,
+    };
+    let fake = Fake::with_apps(Scenario::Free, Look::default(), vec![app]);
+    let mut ui = Ui::with(fake.syncing(on_its_way(false)));
+    assert!(ui.shows("syncing") && !ui.shows("waiting"));
+    ui.go(Section::Groups);
+    assert!(ui.shows("syncing"), "on every page");
+    assert!(ui.shows("coming"));
+
+    let fake = Fake::new(Scenario::Free, Look::default());
+    let mut ui = Ui::with(fake.syncing(on_its_way(true)));
+    assert!(ui.shows("waiting") && !ui.shows("coming"));
+}
+
+#[test]
+fn test_t_gui_115_a_phone_without_its_network_offers_to_allow_it() {
+    let fake = Fake::new(Scenario::Free, Look::default());
+    let mut ui = Ui::with(fake.phone(&[]).local_off());
+    ui.cx.simulate_resize(size(px(360.), px(4000.)));
+    ui.go(Section::Settings);
+    assert!(!ui.shows("allow-local"), "nothing to reach yet");
+    ui.click("pair-computer");
+    ui.click("paired-1");
+    // The sentence wraps inside the phone's screen.
+    let said = ui.cx.debug_bounds("slow-sharing").unwrap();
+    assert!(said.right() <= px(360.), "{said:?}");
+    ui.click("allow-local");
+    assert!(!ui.shows("allow-local"));
+}
+
+#[test]
+fn test_t_gui_117_a_long_device_name_never_hides_the_count() {
+    let sync = Syncing {
+        device: "A phone with a very long name indeed, the second one".into(),
+        got: 34,
+        total: 137,
+        waiting: false,
+    };
+    let fake = Fake::new(Scenario::Free, Look::default());
+    let mut ui = Ui::with(fake.phone(&[]).syncing(sync));
+    ui.cx.simulate_resize(size(px(360.), px(4000.)));
+    ui.cx.run_until_parked();
+    let bar = ui.cx.debug_bounds("syncing").unwrap();
+    let count = ui.cx.debug_bounds("sync-count").unwrap();
+    assert!(count.size.width > px(20.), "{count:?}");
+    assert!(count.right() <= bar.right(), "{count:?} {bar:?}");
+}
+
+#[test]
+fn test_t_gui_118_settings_marks_each_need_beside_its_button() {
+    let fake = Fake::new(Scenario::Free, Look::default())
+        .phone(&[Permission::Battery])
+        .brand(Brand::OnePlus, &[Permission::Startup]);
+    let mut ui = Ui::with(fake);
+    ui.cx.simulate_resize(size(px(360.), px(4000.)));
+    // The list opens by itself at first use.
+    ui.click("later");
+    ui.go(Section::Settings);
+    let button = ui.cx.debug_bounds("what-is-needed").unwrap();
+    for mark in ["mark-0-on", "mark-1-off", "mark-2-check"] {
+        let mark = ui.cx.debug_bounds(mark).unwrap();
+        assert!(mark.left() >= button.right(), "{mark:?} {button:?}");
+        assert!(mark.right() <= px(360.), "{mark:?}");
+    }
+}
+
+#[test]
+fn test_t_gui_119_a_finished_download_is_shown_green_then_leaves() {
+    let sync = Syncing {
+        device: "Laptop".into(),
+        got: 2,
+        total: 2,
+        waiting: false,
+    };
+    let fake = Fake::new(Scenario::Free, Look::default());
+    let mut ui = Ui::with(fake.syncing(sync));
+    assert!(ui.shows("synced") && !ui.shows("syncing"));
+    ui.wait(3);
+    assert!(ui.shows("synced"), "long enough to be read");
+    ui.wait(1);
+    assert!(!ui.shows("synced"));
+    ui.wait(2);
+    assert!(!ui.shows("synced"), "not shown again");
+}
+
+#[test]
+fn test_t_gui_120_the_sharing_status_stays_with_a_way_to_change_it() {
+    let fake = Fake::new(Scenario::Free, Look::default());
+    let mut ui = Ui::with(fake.phone(&[]).local_off());
+    ui.cx.simulate_resize(size(px(360.), px(4000.)));
+    ui.go(Section::Settings);
+    ui.click("pair-computer");
+    ui.click("paired-1");
+    assert!(ui.shows("badge-off") && !ui.shows("badge-on"));
+    let title = ui.cx.debug_bounds("status-title").unwrap();
+    let under = ui.cx.debug_bounds("allow-local").unwrap();
+    assert!(title.bottom() <= under.top(), "{title:?} {under:?}");
+    let badge = ui.cx.debug_bounds("badge-off").unwrap();
+    assert!(badge.left() >= title.right() && badge.top() < title.bottom());
+    assert!(!ui.shows("status-help"));
+    ui.click("wifi-help");
+    let help = ui.cx.debug_bounds("status-help").unwrap();
+    assert!(help.right() <= px(360.), "{help:?}");
+    ui.click("wifi-help");
+    assert!(!ui.shows("status-help"));
+    let general = |brand| {
+        let notes = network_steps(brand).into_iter().filter_map(|how| how.note);
+        notes.collect::<String>().contains("may differ")
+    };
+    assert!(general(Brand::Other) && !general(Brand::OnePlus) && !general(Brand::Samsung));
+    let how = network_steps(Brand::OnePlus);
+    assert_eq!([how[0].title, how[1].title], ["Turn on", "Turn off"]);
+    assert_eq!(how[1].steps.last(), Some(&("Choose", "Don't allow")));
+    ui.click("allow-local");
+    let said = ui.cx.debug_bounds("fast-sharing").unwrap();
+    assert!(said.right() <= px(360.), "{said:?}");
+    ui.click("stop-local");
+    assert!(ui.shows("slow-sharing") && !ui.shows("fast-sharing"));
+
+    // Before Android 17 there is nothing to allow.
+    let mut ui = Ui::phone();
+    ui.go(Section::Settings);
+    ui.click("pair-computer");
+    ui.click("paired-1");
+    assert!(!ui.shows("slow-sharing") && !ui.shows("fast-sharing"));
+}
+
+#[test]
+fn test_t_gui_116_icon_tiles_do_not_touch() {
+    let mut ui = paired_apps();
+    // The third view: icons only.
+    ui.click("group-apps-100002");
+    let first = ui.cx.debug_bounds("group-apps-0").unwrap();
+    let next = ui.cx.debug_bounds("group-apps-1").unwrap();
+    assert!(next.left() - first.right() >= px(3.), "{first:?} {next:?}");
 }

@@ -1,9 +1,12 @@
-//! The command line, and the two windows a lock shows: the warning and the block screen.
+//! The background service: it looks once a second, answers the window over the bus and
+//! shows the warning and block windows (S-DESK-004).
 
-use std::collections::{BTreeMap, BTreeSet};
 use std::process::ExitCode;
+use std::rc::Rc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use afe_lock_core::{App as LockedApp, *};
+use super::start_apart;
+use crate::view;
 use afe_lock_desktop::*;
 use afe_lock_ui::base::{self, BaseTitleBar, Root, hex, tokens};
 use afe_lock_ui::complex::{ComplexBlockScreen, ComplexLockWarning};
@@ -14,111 +17,6 @@ use gpui_kit::{
     Render, SharedString, Styled as _, Window, WindowAppearance, WindowBackgroundAppearance,
     WindowBounds, WindowHandle, WindowOptions, div, px, size,
 };
-
-const USAGE: &str = "usage:
-  just try --list
-  just try <app id>... [--minutes N] [--warning 0-10] [--fold]
-Ctrl+C ends the try and its lock: nothing is saved.";
-
-struct Trial {
-    apps: Vec<String>,
-    minutes: u32,
-    warning: u32,
-    on_open: OnOpen,
-}
-
-fn parse(args: impl Iterator<Item = String>) -> Option<Trial> {
-    let mut trial = Trial {
-        apps: Vec::new(),
-        minutes: 2,
-        warning: 1,
-        on_open: OnOpen::Close,
-    };
-    let mut args = args;
-    while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "--fold" => trial.on_open = OnOpen::Fold,
-            "--minutes" => trial.minutes = args.next()?.parse().ok()?,
-            "--warning" => trial.warning = args.next()?.parse().ok()?,
-            _ if arg.starts_with('-') => return None,
-            _ => trial.apps.push(arg),
-        }
-    }
-    (!trial.apps.is_empty()).then_some(trial)
-}
-
-pub fn run(args: impl Iterator<Item = String>) -> ExitCode {
-    let args: Vec<String> = args.collect();
-    let system = match Linux::new() {
-        Ok(system) => system,
-        Err(error) => return fail(&format!("no desktop session: {error}")),
-    };
-    let mut desk = Desk::new(Core::new(config("this computer"), Linux::now()), system);
-    if args == ["--list"] {
-        let open = desk.observe().open;
-        let mut apps = desk.apps();
-        apps.sort_by_key(|a| a.name.to_lowercase());
-        for app in apps {
-            let mark = if open.contains(&app.id) { "open" } else { "" };
-            println!("{mark:4}  {}  ({})", app.name, app.id);
-        }
-        return ExitCode::SUCCESS;
-    }
-    let Some(trial) = parse(args.into_iter()) else {
-        return fail(USAGE);
-    };
-    match start(&mut desk, &trial) {
-        Ok(()) => {
-            println!("locked {} for {} min", trial.apps.join(", "), trial.minutes);
-            show(desk, trial.apps);
-            ExitCode::SUCCESS
-        }
-        Err(error) => fail(&error.to_string()),
-    }
-}
-
-fn fail(message: &str) -> ExitCode {
-    eprintln!("{message}");
-    ExitCode::FAILURE
-}
-
-fn start(desk: &mut Desk<Linux>, trial: &Trial) -> Result<(), DeskError> {
-    let known: BTreeSet<String> = desk.apps().into_iter().map(|a| a.id).collect();
-    if let Some(unknown) = trial.apps.iter().find(|a| !known.contains(*a)) {
-        eprintln!("`{unknown}` is not in `just try --list`");
-        return Err(Refusal::Unknown.into());
-    }
-    desk.core_mut().save_group(Group {
-        id: "try".into(),
-        name: "try".into(),
-        apps: trial
-            .apps
-            .iter()
-            .map(|id| LockedApp {
-                platform: Platform::Desktop,
-                id: id.clone(),
-            })
-            .collect(),
-        ..Group::default()
-    })?;
-    desk.save_profile(Profile {
-        id: "try".into(),
-        name: "try".into(),
-        groups: BTreeMap::from([(
-            "try".to_owned(),
-            Rule {
-                on_open: trial.on_open,
-                warning_minutes: trial.warning,
-                ..Rule::default()
-            },
-        )]),
-        message: Some("This is a try of afe-lock.".into()),
-        ..Profile::default()
-    })?;
-    // The first look is taken before locking, so that open apps get their warning.
-    desk.tick(Linux::now());
-    desk.lock_now("try", trial.minutes, false)
-}
 
 struct Warning {
     countdowns: Vec<Countdown>,
@@ -137,29 +35,40 @@ impl Render for Warning {
     }
 }
 
-struct BlockView {
+/// The block screen of one app.
+pub struct BlockView {
     blocked: Blocked,
+    /// Hours are read on a 12 hour clock.
+    twelve: bool,
+    unlock: Rc<dyn Fn()>,
+}
+
+impl BlockView {
+    /// `unlock` opens the window, where the lock that can be left is shown first.
+    pub fn new(blocked: Blocked, twelve: bool, unlock: impl Fn() + 'static) -> BlockView {
+        BlockView {
+            blocked,
+            twelve,
+            unlock: Rc::new(unlock),
+        }
+    }
 }
 
 impl Render for BlockView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let until = self
-            .blocked
-            .free_at
-            .and_then(|at| chrono::DateTime::from_timestamp(at, 0))
-            .map_or_else(
-                || "until the session is stopped".to_owned(),
-                |at| {
-                    format!(
-                        "free at {}",
-                        at.with_timezone(&chrono::Local).format("%H:%M")
-                    )
-                },
-            );
+        let until = crate::view::free_words(self.blocked.free_at, self.twelve);
         let screen = ComplexBlockScreen::new("blocked", &self.blocked.name, until)
-            .without_unlock()
             .frameless()
             .on_back(|_, window, _| window.remove_window());
+        let screen = if self.blocked.unlockable {
+            let unlock = self.unlock.clone();
+            screen.on_unlock(move |_, window, _| {
+                unlock();
+                window.remove_window();
+            })
+        } else {
+            screen.without_unlock()
+        };
         let screen = match self.blocked.messages.first() {
             Some(message) => screen.message(message),
             None => screen,
@@ -169,7 +78,7 @@ impl Render for BlockView {
             .flex_col()
             .size_full()
             .bg(hex(tokens(cx).c.background))
-            .child(BaseTitleBar::new("afe-lock"))
+            .child(BaseTitleBar::new("AFE lock"))
             .child(
                 div()
                     .flex()
@@ -183,7 +92,8 @@ impl Render for BlockView {
 
 /// Options of a small window of its own, with `class` as its window class.
 fn options(class: &'static str, (width, height): (f32, f32), cx: &mut App) -> WindowOptions {
-    let mut options = BaseTitleBar::window_options("afe-lock");
+    // Windows gives no class to set: the service knows its windows by their title there.
+    let mut options = BaseTitleBar::window_options(if cfg!(windows) { class } else { "AFE lock" });
     options.app_id = Some(class.into());
     options.window_min_size = None;
     options.window_bounds = Some(WindowBounds::Windowed(Bounds::centered(
@@ -217,10 +127,20 @@ fn open_warning(
     }))
 }
 
-fn open_block_screen(blocked: Blocked, cx: &mut App) -> Option<WindowHandle<Root>> {
+/// Starts the window as a program of its own.
+fn open_window() {
+    let started = std::env::current_exe().and_then(|program| start_apart(&program, &[]));
+    if let Err(error) = started {
+        eprintln!("the window could not be started: {error}");
+    }
+}
+
+fn open_block_screen(blocked: Blocked, twelve: bool, cx: &mut App) -> Option<WindowHandle<Root>> {
     let options = options(BLOCK_WINDOW, (340., 520.), cx);
     report_failure(cx.open_window(options, |window, cx| {
-        let view: AnyView = cx.new(|_| BlockView { blocked }).into();
+        let view: AnyView = cx
+            .new(|_| BlockView::new(blocked, twelve, open_window))
+            .into();
         base::root(view, window, cx)
     }))
 }
@@ -236,16 +156,20 @@ fn is_dark(cx: &App) -> bool {
     )
 }
 
-/// Looks every second and keeps the windows matching what it saw, until the lock ends.
-fn show(mut desk: Desk<Linux>, apps: Vec<String>) {
+fn lock<S: System>(service: &Mutex<Service<S>>) -> MutexGuard<'_, Service<S>> {
+    service.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Looks every second and keeps the windows matching what it saw.
+fn watch<S: System + Send + 'static>(service: Arc<Mutex<Service<S>>>) {
     gpui_platform::application()
         .with_assets(AllAssets)
         .with_quit_mode(QuitMode::Explicit)
         .run(move |cx| {
             gpui_kit::init(cx);
             cx.set_reduce_motion(reduced_motion());
-            let mut dark = is_dark(cx);
-            base::apply(Look::default(), false, dark, cx);
+            let mut shown: (Look, bool) = (view::look(lock(&service).settings()), is_dark(cx));
+            base::apply(shown.0, false, shown.1, cx);
             cx.spawn(async move |cx| {
                 let mut warning: Option<WindowHandle<Warning>> = None;
                 let mut screens: Vec<(String, WindowHandle<Root>)> = Vec::new();
@@ -253,18 +177,22 @@ fn show(mut desk: Desk<Linux>, apps: Vec<String>) {
                     cx.background_executor().timer(LOOK_EVERY).await;
                     // Gone without the loop removing it: the user closed it.
                     if warning.is_some_and(|w| !cx.update(|cx| alive(&w, cx))) {
-                        desk.dismiss_warning();
+                        lock(&service).dismiss_warning();
                         warning = None;
                     }
                     // shortcut: the desktop is asked from the window thread; move it off
                     // if the windows ever stutter.
-                    let report = desk.tick(Linux::now());
-                    let over = apps.iter().all(|app| desk.core().block(app).is_none());
+                    let (report, look, twelve) = {
+                        let mut service = lock(&service);
+                        let report = service.tick(now());
+                        let settings = service.settings();
+                        (report, view::look(settings), view::twelve(settings))
+                    };
                     cx.update(|cx| {
                         // The desktop tells its light or dark setting a little after the start.
-                        if dark != is_dark(cx) {
-                            dark = !dark;
-                            base::apply(Look::default(), false, dark, cx);
+                        if shown != (look, is_dark(cx)) {
+                            shown = (look, is_dark(cx));
+                            base::apply(shown.0, false, shown.1, cx);
                         }
                         let (listed, part) = (report.countdowns, report.warning_part);
                         warning = match warning.take() {
@@ -291,20 +219,76 @@ fn show(mut desk: Desk<Linux>, apps: Vec<String>) {
                                 continue;
                             }
                             let name = blocked.name.clone();
-                            if let Some(window) = open_block_screen(blocked, cx) {
+                            if let Some(window) = open_block_screen(blocked, twelve, cx) {
                                 screens.push((name, window));
                             }
                         }
-                        if over {
-                            println!("the lock is over");
-                            cx.quit();
-                        }
                     });
-                    if over {
-                        break;
-                    }
                 }
             })
             .detach();
         });
+}
+
+/// Reaches the paired devices for as long as the node is held. Locks hold without it.
+fn share<S: System + Send + 'static>(service: &Arc<Mutex<Service<S>>>) -> Option<Node> {
+    Node::start(service.clone(), Reach::Internet)
+        .inspect_err(|error| eprintln!("paired devices cannot be reached: {error}"))
+        .ok()
+}
+
+fn fail(message: String) -> ExitCode {
+    eprintln!("{message}");
+    ExitCode::FAILURE
+}
+
+/// Another service answers already: this one is not needed.
+fn already() -> ExitCode {
+    println!("AFE lock is already running");
+    ExitCode::from(ALREADY_RUNNING)
+}
+
+/// `afe-lock service`: runs until the session ends.
+#[cfg(target_os = "linux")]
+pub fn run() -> ExitCode {
+    let folder = match afe_lock_desktop::install_linux::Home::of_user() {
+        Ok(home) => home.data_folder(),
+        Err(error) => return fail(error.to_string()),
+    };
+    let started = Linux::new().and_then(|system| {
+        serve(zbus::blocking::connection::Builder::session()?, || {
+            Service::open(&folder, system, now())
+        })
+    });
+    match started {
+        // Kept until the end: dropping the connection gives the name up.
+        Ok(Some((_connection, service))) => {
+            let _paired = share(&service);
+            watch(service);
+            ExitCode::SUCCESS
+        }
+        Ok(None) => already(),
+        Err(error) => fail(format!("no desktop session: {error}")),
+    }
+}
+
+/// `afe-lock service`: runs until the user logs out.
+#[cfg(windows)]
+pub fn run() -> ExitCode {
+    let folder = match afe_lock_desktop::install_windows::Places::of_user() {
+        Ok(places) => places.data_folder(),
+        Err(error) => return fail(error.to_string()),
+    };
+    let served = serve_pipe(&pipe_name(), || {
+        Service::open(&folder, Windows::new(), now())
+    });
+    match served {
+        Ok(Some(service)) => {
+            let _paired = share(&service);
+            watch(service);
+            ExitCode::SUCCESS
+        }
+        Ok(None) => already(),
+        Err(error) => fail(format!("the service could not be reached: {error}")),
+    }
 }

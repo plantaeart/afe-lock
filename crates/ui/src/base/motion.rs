@@ -9,7 +9,7 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, Window, div, point, px,
 };
 
-use crate::design::{Motion, glide};
+use crate::design::{Motion, countdown, glide};
 
 /// Fast at first, then settling.
 fn ease(t: f32) -> f32 {
@@ -69,6 +69,98 @@ pub(crate) fn moving(
         window.request_animation_frame();
     }
     at(current)
+}
+
+/// What is left of a wait, moving every frame: it is told in whole seconds, `part` of the
+/// wait being `left` of them, and runs to its end by itself between two tellings.
+pub(crate) fn counting(part: f32, left: u64, window: &mut Window, cx: &mut App) -> f32 {
+    if cx.reduce_motion() || left == 0 {
+        return part;
+    }
+    let now = Instant::now();
+    let told = now + Duration::from_secs(left);
+    let state = window.use_keyed_state("ends", cx, |_, _| told);
+    let mut ends = *state.read(cx);
+    // Within a second and a half of what was first told, that stands: no jumping back.
+    if ends.max(told) - ends.min(told) > Duration::from_millis(1500) {
+        ends = told;
+        state.update(cx, |state, _| *state = told);
+    }
+    let remaining = ends.saturating_duration_since(now);
+    if !remaining.is_zero() {
+        window.request_animation_frame();
+    }
+    countdown(part, left, remaining)
+}
+
+/// Opens from nothing to its height, or closes to nothing, fading as it goes: what it holds
+/// comes and leaves without the page jumping.
+#[derive(IntoElement)]
+pub struct BaseFold {
+    id: ElementId,
+    open: bool,
+    coming: bool,
+    child: AnyElement,
+}
+
+impl BaseFold {
+    pub fn new(id: impl Into<ElementId>, child: impl IntoElement) -> Self {
+        BaseFold {
+            id: id.into(),
+            open: true,
+            coming: false,
+            child: child.into_any_element(),
+        }
+    }
+
+    /// Just come: it starts closed.
+    pub fn coming(mut self, coming: bool) -> Self {
+        self.coming = coming;
+        self
+    }
+
+    /// On its way out.
+    pub fn leaving(mut self, leaving: bool) -> Self {
+        self.open = !leaving;
+        self
+    }
+}
+
+impl RenderOnce for BaseFold {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let time = Motion::Page.time(cx.reduce_motion());
+        let (open, coming) = (self.open, self.coming && !time.is_zero());
+        let (part, height) = window.with_id(self.id, |window| {
+            let seen = window.use_keyed_state("seen", cx, |_, _| !coming);
+            let first = !*seen.read(cx);
+            if first {
+                seen.update(cx, |seen, _| *seen = true);
+                window.request_animation_frame();
+            }
+            let target = f32::from(u8::from(open && !first));
+            let part = moving("fold", target, time, ease, 0., window, cx);
+            (part, window.use_keyed_state("height", cx, |_, _| px(0.)))
+        });
+        if part <= 0. && !open {
+            return div();
+        }
+        let high = *height.read(cx);
+        let folded = div()
+            .flex()
+            .flex_col()
+            .w_full()
+            .on_children_prepainted(move |bounds, _, cx| {
+                if let Some(child) = bounds.first().filter(|_| open) {
+                    height.update(cx, |height, _| *height = child.size.height);
+                }
+            })
+            // Its own height, whatever the room: that is what is measured.
+            .child(div().flex_none().w_full().child(self.child));
+        if part >= 1. {
+            return folded;
+        }
+        folded.h(high * part).overflow_hidden().opacity(part)
+    }
 }
 
 /// A switch or a choice on its way between off (0) and on (1).

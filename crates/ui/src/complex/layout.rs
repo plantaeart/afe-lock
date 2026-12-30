@@ -5,7 +5,7 @@ use gpui_kit::{
     Window, div, px,
 };
 
-use crate::base::{BaseButton, heading, hex, icon, note, tokens};
+use crate::base::{BaseButton, BaseProgressBar, heading, hex, icon, note, spinner, tokens};
 use crate::catalogue::State;
 use crate::design::{Palette, Tone};
 use crate::face::{Face, face};
@@ -13,7 +13,7 @@ use crate::face::{Face, face};
 type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 /// Page title with a line that says what the page is for, after the way back; its action
-/// goes to the right.
+/// and then the guard go to the right.
 #[derive(IntoElement)]
 pub struct ComplexPageHeader {
     title: SharedString,
@@ -53,15 +53,16 @@ impl RenderOnce for ComplexPageHeader {
             .flex()
             .flex_wrap()
             .items_start()
-            .justify_between()
             .gap_4()
             .w_full()
             .child(
+                // Takes what the button and the guard leave.
                 div()
                     .flex()
                     .items_center()
                     .gap_3()
-                    .min_w_0()
+                    .flex_1()
+                    .min_w(px(200.))
                     .children(self.back.map(|(label, handler)| {
                         BaseButton::new("way-back", label)
                             .way_back()
@@ -84,7 +85,147 @@ impl RenderOnce for ComplexPageHeader {
                             .children((!self.about.is_empty()).then(|| note(self.about, cx))),
                     ),
             )
-            .children(self.action)
+            // The guard is at the top right of every page, after the page's own button: the
+            // two wrap together and keep to the right.
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .ml_auto()
+                    .children(self.action)
+                    .child(
+                        div()
+                            .debug_selector(|| "header-guard".into())
+                            .child(face(Face::Happy, 44.)),
+                    ),
+            )
+    }
+}
+
+/// How many icons of a paired device have arrived, that they all have, or that it is
+/// waited for.
+#[derive(IntoElement)]
+pub struct ComplexSyncBar {
+    device: SharedString,
+    got: usize,
+    total: usize,
+    waiting: bool,
+}
+
+impl ComplexSyncBar {
+    pub fn new(device: impl Into<SharedString>, got: usize, total: usize) -> Self {
+        ComplexSyncBar {
+            device: device.into(),
+            got,
+            total,
+            waiting: false,
+        }
+    }
+
+    /// Nothing is arriving: the device has gone quiet.
+    pub fn waiting(mut self, waiting: bool) -> Self {
+        self.waiting = waiting;
+        self
+    }
+}
+
+impl RenderOnce for ComplexSyncBar {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let c = tokens(cx).c;
+        let done = !self.waiting && self.got >= self.total;
+        let (selector, said) = if self.waiting {
+            ("waiting", format!("Waiting for {}", self.device))
+        } else if done {
+            ("synced", format!("All icons from {}", self.device))
+        } else {
+            ("syncing", format!("Getting icons from {}", self.device))
+        };
+        let count = format!("{}/{}", self.got, self.total);
+        let part = self.got as f32 / self.total.max(1) as f32;
+        let (edge, fill) = if done {
+            (c.success, c.success)
+        } else {
+            (c.border, c.accent)
+        };
+        let mark = if done {
+            let tick = div().flex_none().text_color(hex(c.success));
+            Some(tick.child(icon(IconName::Check, 14.)).into_any_element())
+        } else {
+            (!self.waiting).then(|| spinner(14., cx).into_any_element())
+        };
+        div()
+            .debug_selector(move || selector.into())
+            .flex()
+            .flex_col()
+            .gap_1()
+            .w(px(340.))
+            .max_w_full()
+            .px_4()
+            .py_2()
+            .rounded(px(16.))
+            .border_1()
+            .border_color(hex(edge))
+            .bg(hex(c.surface))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .text_sm()
+                    .children(mark)
+                    .child(div().flex_1().min_w_0().truncate().child(said))
+                    // The name is what gets cut, never the count.
+                    .child(
+                        div()
+                            .debug_selector(|| "sync-count".into())
+                            .flex_none()
+                            .child(count),
+                    ),
+            )
+            // A bar of its own once done: it is full at once, not still on its way there.
+            .child(BaseProgressBar::new(
+                if done { "sync-done" } else { "sync-part" },
+                part,
+                hex(fill),
+            ))
+    }
+}
+
+/// The app's mark, name and version number.
+#[derive(IntoElement)]
+pub struct ComplexVersion {
+    number: SharedString,
+}
+
+impl ComplexVersion {
+    pub fn new(number: impl Into<SharedString>) -> Self {
+        ComplexVersion {
+            number: number.into(),
+        }
+    }
+}
+
+impl RenderOnce for ComplexVersion {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let c = tokens(cx).c;
+        div()
+            .debug_selector(|| "version".into())
+            .flex()
+            .items_center()
+            .justify_center()
+            .gap_2()
+            .child(face(Face::Roar, 32.))
+            .child(div().font_weight(FontWeight::SEMIBOLD).child("AFE lock"))
+            .child(
+                div()
+                    .px_2()
+                    .rounded_full()
+                    .bg(hex(c.accent_soft))
+                    .text_sm()
+                    .text_color(hex(c.text))
+                    .child(format!("v{}", self.number)),
+            )
     }
 }
 
@@ -96,6 +237,7 @@ pub struct ComplexSection {
     empty: Option<SharedString>,
     changed: Option<&'static str>,
     action: Option<AnyElement>,
+    live: bool,
 }
 
 impl ComplexSection {
@@ -106,12 +248,19 @@ impl ComplexSection {
             empty: None,
             changed: None,
             action: None,
+            live: false,
         }
     }
 
     /// A "Changed" tag beside the title; `id` names it for tests.
     pub fn changed(mut self, id: &'static str) -> Self {
         self.changed = Some(id);
+        self
+    }
+
+    /// A dot before the title: what is under it is running now.
+    pub fn live(mut self) -> Self {
+        self.live = true;
         self
     }
 
@@ -164,6 +313,10 @@ impl RenderOnce for ComplexSection {
                     .flex()
                     .items_center()
                     .gap_2()
+                    .children(
+                        self.live
+                            .then(|| div().size(px(8.)).rounded_full().bg(hex(c.accent))),
+                    )
                     .child(heading(self.title))
                     .children(tag)
                     .child(div().flex_1())
@@ -247,8 +400,10 @@ impl RenderOnce for ComplexCard {
                 .child(icon(Tone::Error.icon(), 16.))
                 .child(message)
         });
+        let name = self.id.clone();
         let card = div()
             .id(self.id)
+            .debug_selector(move || name.to_string())
             .flex()
             .flex_col()
             .gap_2()
@@ -453,6 +608,7 @@ pub struct ComplexPaletteSwatch {
     palette: &'static Palette,
     dark: bool,
     chosen: bool,
+    compact: bool,
     preview: Option<State>,
     on_click: Option<Click>,
 }
@@ -464,6 +620,7 @@ impl ComplexPaletteSwatch {
             palette,
             dark,
             chosen: false,
+            compact: false,
             preview: None,
             on_click: None,
         }
@@ -471,6 +628,12 @@ impl ComplexPaletteSwatch {
 
     pub fn chosen(mut self, chosen: bool) -> Self {
         self.chosen = chosen;
+        self
+    }
+
+    /// Its colours only, for a narrow screen: the name is still read aloud.
+    pub fn compact(mut self, compact: bool) -> Self {
+        self.compact = compact;
         self
     }
 
@@ -505,45 +668,53 @@ impl RenderOnce for ComplexPaletteSwatch {
         };
         let bar =
             |width: f32, color: u32| div().h(px(6.)).w(px(width)).rounded_full().bg(hex(color));
+        let selector = self.id.clone();
         let swatch = div()
             .id(self.id)
+            .debug_selector(move || selector.to_string())
             .role(Role::RadioButton)
             .aria_label(self.palette.name)
             .aria_selected(self.chosen)
             .flex()
             .flex_col()
             .gap_2()
-            .p_2()
-            .w(px(132.))
             .rounded(px(10.))
             .border_2()
-            .border_color(edge)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .h(px(44.))
-                    .px_2()
-                    .rounded(px(10.))
-                    .border_1()
-                    .border_color(hex(shown.border))
-                    .bg(hex(shown.background))
-                    .child(div().size(px(16.)).rounded_full().bg(hex(shown.accent)))
-                    .child(bar(46., shown.text))
-                    .child(bar(18., shown.muted)),
-            )
-            .child(
-                div()
-                    .flex()
-                    .justify_between()
-                    .text_sm()
-                    .child(self.palette.name)
-                    .children(
-                        self.chosen
-                            .then(|| icon(gpui_kit::assets::IconName::Check, 14.)),
-                    ),
-            );
+            .border_color(edge);
+        let check = || {
+            self.chosen
+                .then(|| icon(gpui_kit::assets::IconName::Check, 14.))
+        };
+        let colours = div()
+            .flex()
+            .items_center()
+            .h(px(44.))
+            .rounded(px(10.))
+            .border_1()
+            .border_color(hex(shown.border))
+            .bg(hex(shown.background))
+            .child(div().size(px(16.)).rounded_full().bg(hex(shown.accent)));
+        let swatch = if self.compact {
+            let colours = colours
+                .justify_center()
+                .gap_1()
+                .text_color(hex(shown.text))
+                .children(check());
+            swatch.p(px(2.)).w(px(56.)).child(colours)
+        } else {
+            let colours = colours
+                .gap_2()
+                .px_2()
+                .child(bar(46., shown.text))
+                .child(bar(18., shown.muted));
+            let name = div()
+                .flex()
+                .justify_between()
+                .text_sm()
+                .child(self.palette.name)
+                .children(check());
+            swatch.p_2().w(px(132.)).child(colours).child(name)
+        };
         match self.on_click {
             Some(handler) => swatch
                 .tab_index(0)

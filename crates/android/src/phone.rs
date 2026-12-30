@@ -1,0 +1,226 @@
+//! The phone as the desk sees it (S-AND-001, S-AND-002): the app in front is its only
+//! window, and closing it means leaving it.
+
+use std::collections::BTreeSet;
+use std::mem;
+
+use afe_lock_core::{Config, Method, Platform, Target, Tick};
+use afe_lock_desktop::{
+    Blocked, Countdown, Entry, Process, Request, Response, Scope, Service, System, Window, config,
+};
+use serde::{Deserialize, Serialize};
+
+/// What Android reports.
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct Seen {
+    /// The package of the screen in front.
+    pub front: Option<String>,
+    pub screen_off: bool,
+    /// The accessibility permission is on.
+    pub seeing: bool,
+}
+
+/// What Android has to do.
+#[derive(Debug, Default, Serialize)]
+pub struct Orders {
+    /// The package to leave.
+    pub leave: Option<String>,
+    /// What the block screen says about it.
+    pub blocked: Option<Blocked>,
+    /// The warning to draw over the app in front, unless the user closed it.
+    pub countdown: Option<Warned>,
+}
+
+/// The countdown as Android draws it.
+#[derive(Debug, Serialize)]
+pub struct Warned {
+    pub name: String,
+    pub seconds: u64,
+    /// The guard's, angrier as the time runs out.
+    pub face: &'static str,
+}
+
+#[derive(Default)]
+pub struct Phone {
+    /// What it is called, and its maker and model: paired devices show them.
+    pub name: String,
+    pub about: (String, String),
+    apps: Vec<Entry>,
+    /// The dialer, home screen, Settings, keyboards and afe-lock: never seen, so never
+    /// touched.
+    protected: BTreeSet<String>,
+    seen: Seen,
+    leave: bool,
+}
+
+impl Phone {
+    /// `apps` are those with an icon in the launcher.
+    pub fn new(apps: Vec<Entry>, protected: BTreeSet<String>) -> Phone {
+        Phone {
+            apps,
+            protected,
+            ..Phone::default()
+        }
+    }
+
+    /// Apps were installed or removed, or a default app changed.
+    pub fn set_apps(&mut self, apps: Vec<Entry>, protected: BTreeSet<String>) {
+        self.apps = apps;
+        self.protected = protected;
+    }
+}
+
+impl System for Phone {
+    fn name(&self) -> String {
+        if self.name.is_empty() {
+            "Phone".into()
+        } else {
+            self.name.clone()
+        }
+    }
+    fn about(&self) -> (String, String) {
+        self.about.clone()
+    }
+    fn entries(&mut self) -> Vec<Entry> {
+        self.apps.clone()
+    }
+
+    fn windows(&mut self) -> Option<Vec<Window>> {
+        let front = self.seen.front.iter().filter(|front| {
+            !self.protected.contains(*front) && self.apps.iter().any(|a| &a.id == *front)
+        });
+        let windows = front.map(|front| Window {
+            id: 1,
+            // No process to end: Android lets no app end another.
+            pid: 0,
+            class: front.clone(),
+            focused: true,
+            scope: None,
+        });
+        self.seen.seeing.then(|| windows.collect())
+    }
+
+    fn background(&mut self) -> Vec<Scope> {
+        Vec::new()
+    }
+
+    fn processes(&mut self) -> Vec<Process> {
+        Vec::new()
+    }
+
+    fn screen_locked(&mut self) -> bool {
+        self.seen.screen_off
+    }
+
+    fn own_pid(&self) -> u32 {
+        0
+    }
+
+    fn close(&mut self, _: u32) {
+        self.leave = true;
+    }
+
+    /// Android lets no app fold another away: it is left too.
+    fn minimise(&mut self, _: u32) {
+        self.leave = true;
+    }
+
+    fn pin_top_right(&mut self, _: u32) {}
+
+    fn activate(&mut self, _: u32) {}
+
+    fn end(&mut self, _: u32, _: bool) {}
+
+    fn config(&self) -> Config {
+        let mut config = config("phone");
+        config.platform = Platform::Phone;
+        config.protected.extend(self.protected.iter().cloned());
+        config
+    }
+
+    fn off_message(&self) -> String {
+        "turn on AFE lock's accessibility permission first \
+         (Settings, Accessibility, Installed apps, AFE lock)"
+            .into()
+    }
+}
+
+/// Why an object could not be read.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Trouble {
+    CameraRefused,
+    NoNfc,
+    NfcOff,
+}
+
+/// What reading an object gave.
+pub enum Read {
+    /// The barcode's value, or the tag's serial number.
+    Code(String),
+    Trouble(Trouble),
+}
+
+/// An object was read: without a target it is registered, with one it unlocks. What there
+/// is to say about it.
+pub fn take_key(
+    service: &mut Service<Phone>,
+    method: Method,
+    target: Option<Target>,
+    read: Read,
+) -> Option<String> {
+    let code = match read {
+        Read::Code(code) => code,
+        Read::Trouble(trouble) => {
+            return Some(
+                match trouble {
+                    Trouble::CameraRefused => "Allow the camera to scan a barcode",
+                    Trouble::NoNfc => "This phone has no NFC",
+                    Trouble::NfcOff => "Turn on NFC first",
+                }
+                .into(),
+            );
+        }
+    };
+    let request = match target {
+        Some(target) => Request::ReadKey {
+            target,
+            method,
+            code,
+        },
+        None => Request::RegisterKey { method, code },
+    };
+    match service.handle(request) {
+        Ok(Response::Done(said)) => said,
+        Ok(Response::State(_)) => None,
+        Err(refusal) => Some(refusal),
+    }
+}
+
+/// One look: once a second, and each time another screen comes to the front.
+pub fn look(service: &mut Service<Phone>, seen: Seen, tick: Tick) -> Orders {
+    service.system_mut().seen = seen;
+    let report = service.tick(tick);
+    let phone = service.system_mut();
+    let leave = mem::take(&mut phone.leave)
+        .then(|| phone.seen.front.clone())
+        .flatten();
+    Orders {
+        blocked: leave.as_deref().and_then(|app| service.blocked(app)),
+        leave,
+        countdown: report
+            .countdowns
+            .into_iter()
+            .min_by_key(|countdown| countdown.seconds)
+            .filter(|_| report.show_warning)
+            .map(|Countdown { name, seconds }| Warned {
+                face: match seconds {
+                    31.. => "suspicious",
+                    11.. => "glare",
+                    _ => "red",
+                },
+                name,
+                seconds,
+            }),
+    }
+}

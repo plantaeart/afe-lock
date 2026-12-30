@@ -1,14 +1,15 @@
 //! Groups of apps: one row each, and three steps to make one (S-UI-004).
 
-use afe_lock_core::{App, Group, ICONS, Id, Platform, next_name};
+use afe_lock_core::{App, Group, ICONS, Id, next_name};
 use gpui_kit::assets::IconName;
 use gpui_kit::{
-    AnyElement, App as Ui, Context, IntoElement, ParentElement as _, Styled as _, Window, div,
+    AnyElement, App as Ui, Context, InteractiveElement as _, IntoElement, ParentElement as _,
+    Styled as _, Window, div,
 };
 
 use super::editor::Stepper;
-use super::{Action, Backend, Page, Question, Screens, Section, Then};
-use crate::base::{BaseButton, BaseInput, focus_all, icon_tile, note};
+use super::{Action, Backend, Page, Question, Screens, Section, Then, kind_mark};
+use crate::base::{BaseButton, BaseInput, icon_tile, note, subheading};
 use crate::complex::{
     AppFace, AppView, ComplexAppPicker, ComplexEmptyState, ComplexGroupRow, ComplexIconPicker,
     PickApp,
@@ -34,13 +35,11 @@ impl<B: Backend> Screens<B> {
         cx: &mut Context<Self>,
     ) {
         let group = Group {
-            id: self.new_id("group"),
+            id: self.backend.new_id("group"),
             name: next_name("Group", self.model.groups.iter().map(|g| g.name.as_str())),
             ..Group::default()
         };
         self.edit_group(group, from_profile, true, 0, window, cx);
-        // Typing replaces the name given by default.
-        focus_all(&self.fields.name, window, cx);
     }
 
     pub(super) fn edit_group(
@@ -136,6 +135,7 @@ impl<B: Backend> Screens<B> {
         }
         let new = BaseButton::new("new-group", "New group")
             .primary()
+            .icon_only(self.model.phone)
             .icon(IconName::Plus)
             .on_click(cx.listener(|this, _, window, cx| this.new_group(false, window, cx)));
         let header = Self::header("Groups", "Sort your distracting apps once, then lock them.");
@@ -145,11 +145,13 @@ impl<B: Backend> Screens<B> {
                     .action(new);
             return Page::new(header, empty);
         }
+        let paired = !self.model.devices.is_empty();
         let rows: Vec<_> = self
             .model
             .groups
             .iter()
             .enumerate()
+            .filter(|(_, group)| self.filtered(group.apps.iter().map(|a| a.platform)))
             .map(|(index, group)| {
                 let edited = group.clone();
                 let edit = BaseButton::new(("edit-group", index), "Edit")
@@ -163,6 +165,7 @@ impl<B: Backend> Screens<B> {
                     .danger()
                     .icon(IconName::Trash)
                     .on_click(cx.listener(move |this, _, _, cx| {
+                        this.menu = None;
                         this.question = Some(Question {
                             title: format!("Delete {name}?").into(),
                             text: "Its apps stay on your computer.".into(),
@@ -185,22 +188,29 @@ impl<B: Backend> Screens<B> {
                     format!("In {}", users.join(", "))
                 };
                 let opened = group.clone();
-                ComplexGroupRow::new(group.name.clone(), group.icon.clone(), about)
-                    .apps(self.faces([&group.id]))
-                    .action(edit)
-                    .action(delete)
-                    .on_open(
-                        ("open-group", index),
-                        cx.listener(move |this, _, window, cx| {
-                            this.edit_group(opened.clone(), false, false, REVIEW, window, cx);
-                        }),
-                    )
+                let (desktop, phone) = self.devices([&group.id]);
+                let row = ComplexGroupRow::new(group.name.clone(), group.icon.clone(), about)
+                    .devices(paired && desktop, paired && phone)
+                    .apps(self.faces([&group.id]));
+                // On a phone, a tap on the card edits it.
+                let row = if self.model.phone {
+                    row.menu(self.more("more-group", index, delete, cx))
+                } else {
+                    row.action(edit).action(delete)
+                };
+                row.on_open(
+                    ("open-group", index),
+                    cx.listener(move |this, _, window, cx| {
+                        this.edit_group(opened.clone(), false, false, REVIEW, window, cx);
+                    }),
+                )
             })
             .collect();
         let body = div()
             .flex()
             .flex_col()
             .gap_6()
+            .children(self.filter_bar(cx))
             .children(self.error_line(cx))
             .child(self.grid("groups", 1, rows));
         Page::new(header.action(new), body)
@@ -217,18 +227,20 @@ impl<B: Backend> Screens<B> {
             .gap_3()
             .child(icon_tile(&form.group.icon, 56., cx))
             .child(BaseInput::new(&self.fields.name, "Group name"));
-        let icons = ComplexIconPicker::new("group-icon", &ICONS, form.group.icon.clone()).on_pick(
-            cx.listener(|this, index: &usize, _, cx| {
-                if let (Some(form), Some(&icon)) = (&mut this.group, ICONS.get(*index)) {
-                    form.group.icon = icon.into();
-                }
-                this.error = None;
-                cx.notify();
-            }),
-        );
+        let icons = ComplexIconPicker::new("group-icon", &ICONS, form.group.icon.clone());
+        let icons =
+            icons
+                .phone(self.model.phone)
+                .on_pick(cx.listener(|this, index: &usize, _, cx| {
+                    if let (Some(form), Some(&icon)) = (&mut this.group, ICONS.get(*index)) {
+                        form.group.icon = icon.into();
+                    }
+                    this.error = None;
+                    cx.notify();
+                }));
         vec![
             named.into_any_element(),
-            note("Icon", cx).into_any_element(),
+            subheading("Icon").into_any_element(),
             icons.into_any_element(),
         ]
     }
@@ -240,50 +252,57 @@ impl<B: Backend> Screens<B> {
         };
         let group = &form.group;
         let search = Self::typed(&self.fields.search, cx).to_lowercase();
-        let chosen = |id: &str| group.apps.iter().any(|a| a.id == id);
-        // Open apps first, then by name.
+        // This device's apps first, open ones at the top, then by name.
         let mut apps: Vec<_> = self
             .model
             .apps
             .iter()
-            .filter(|a| a.name.to_lowercase().contains(&search))
+            .filter(|a| a.label().to_lowercase().contains(&search))
+            .filter(|a| self.filtered([a.platform].into_iter()))
             .collect();
-        apps.sort_by_cached_key(|a| (!a.open, a.name.to_lowercase()));
-        let ids: Vec<String> = apps.iter().map(|a| a.id.clone()).collect();
+        apps.sort_by_cached_key(|a| (a.device.clone(), !a.open, a.name.to_lowercase()));
+        let keys: Vec<App> = apps
+            .iter()
+            .map(|a| App {
+                platform: a.platform,
+                id: a.id.clone(),
+            })
+            .collect();
         let held = self.model.held.contains(&group.id);
+        let paired = !self.model.devices.is_empty();
         let picks = apps.iter().map(|a| PickApp {
-            name: a.name.clone().into(),
+            mark: paired.then(|| kind_mark(a.platform)),
+            name: a.label().into(),
             icon: a.icon.clone(),
+            away: a.away,
+            coming: a.coming,
             open: a.open,
-            on: chosen(&a.id),
+            on: group.apps.iter().any(|x| a.is(x)),
             // A lock keeps what the group already holds.
-            fixed: held && form.before.apps.iter().any(|x| x.id == a.id),
+            fixed: held && form.before.apps.iter().any(|x| a.is(x)),
         });
         let picker = ComplexAppPicker::new("group-apps", picks)
             .view(self.model.view)
+            .phone(self.model.phone)
             .count(group.apps.len())
             .bare()
             .on_view(cx.listener(|this, view: &AppView, window, cx| {
                 this.run(Action::SetView(*view), window, cx);
             }))
             .on_pick(cx.listener(move |this, index: &usize, _, cx| {
-                let (Some(form), Some(id)) = (&mut this.group, ids.get(*index)) else {
+                let (Some(form), Some(app)) = (&mut this.group, keys.get(*index)) else {
                     return;
                 };
-                let app = App {
-                    platform: Platform::Desktop,
-                    id: id.clone(),
-                };
                 this.error = None;
-                if !form.group.apps.remove(&app) {
-                    form.group.apps.insert(app);
+                if !form.group.apps.remove(app) {
+                    form.group.apps.insert(app.clone());
                 }
                 cx.notify();
             }));
-        vec![
-            BaseInput::new(&self.fields.search, "Search apps").into_any_element(),
-            picker.into_any_element(),
-        ]
+        let mut parts = vec![BaseInput::new(&self.fields.search, "Search apps").into_any_element()];
+        parts.extend(self.filter_bar(cx));
+        parts.push(picker.into_any_element());
+        parts
     }
 
     /// The icon and name, then each part, with what changed.
@@ -298,10 +317,12 @@ impl<B: Backend> Screens<B> {
             .model
             .apps
             .iter()
-            .filter(|a| group.apps.iter().any(|x| x.id == a.id))
+            .filter(|a| group.apps.iter().any(|x| a.is(x)))
             .map(|a| AppFace {
-                name: a.name.clone().into(),
+                name: a.label().into(),
                 icon: a.icon.clone(),
+                away: a.away,
+                coming: a.coming,
             })
             .collect();
         let name = vec![Self::review_name(&group.icon, group.name.clone(), cx)];
@@ -331,7 +352,10 @@ impl<B: Backend> Screens<B> {
             return Page::new(Self::header("Groups", ""), div());
         };
         let held = self.model.held.contains(&form.group.id);
-        let locked = held.then(|| note("A lock holds this group: no app can be taken out.", cx));
+        let locked = held.then(|| {
+            note("A lock holds this group: no app can be taken out.", cx)
+                .debug_selector(|| "held-note".into())
+        });
         let title = if form.at.new {
             "New group".to_owned()
         } else {

@@ -3,11 +3,13 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{DateTime, NaiveDate, NaiveDateTime};
+use chrono::{DateTime, Datelike as _, NaiveDate, NaiveDateTime, Weekday};
 use serde::{Deserialize, Serialize};
 
 use crate::locks::{SESSION_WARNING, strictest};
 use crate::model::*;
+use crate::saved::{Saved, stored};
+use crate::share::Deed;
 
 /// Seconds between the close request and forcing it.
 const FORCE_AFTER: u64 = 10;
@@ -66,11 +68,11 @@ impl Data {
             })
     }
 
-    /// The lowest of the daily times any profile sets on it.
-    pub fn daily_limit(&self, timed: Timed) -> Option<u32> {
+    /// The lowest of the daily times set on it by the profiles that count that day.
+    pub fn daily_limit(&self, timed: Timed, day: Weekday) -> Option<u32> {
         self.profiles
             .values()
-            .filter(|p| !p.deleted)
+            .filter(|p| !p.deleted && p.value.daily_days.contains(&day))
             .flat_map(|p| self.times(&p.value))
             .filter(|(t, ..)| *t == timed)
             .map(|(.., minutes)| minutes)
@@ -95,7 +97,13 @@ pub(crate) struct Running {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub(crate) struct Pause {
     pub end: u64,
-    pub emergency: bool,
+}
+
+/// A profile turned off: what was already used up then stays blocked that day.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct Off {
+    pub date: NaiveDate,
+    pub used_up: BTreeSet<Id>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -117,7 +125,14 @@ pub(crate) struct Live {
     /// Per profile, the run second at which lock now ends.
     pub lock_now: BTreeMap<Id, u64>,
     pub running: BTreeMap<Id, Running>,
+    /// Profiles open for some minutes.
     pub pause: BTreeMap<Id, Pause>,
+    /// Profiles whose way out was taken, until they are locked again.
+    #[serde(default)]
+    pub unlocked: BTreeSet<Id>,
+    /// Among them, those turned off.
+    #[serde(default)]
+    pub off: BTreeMap<Id, Off>,
     pub pending: Vec<(Target, Pending)>,
     pub windows: BTreeMap<Id, BTreeMap<NaiveDateTime, Window>>,
     /// Intervals unlocked until the next one.
@@ -126,6 +141,14 @@ pub(crate) struct Live {
     pub opened_time: BTreeMap<Id, BTreeMap<Id, NaiveDate>>,
     pub front: BTreeSet<String>,
     open: BTreeSet<String>,
+    /// Per locked profile, the run second it was first seen locked.
+    #[serde(default)]
+    pub since: BTreeMap<Id, u64>,
+    /// What was done to locks, here and on paired devices, and how many here.
+    #[serde(default)]
+    pub deeds: Vec<Deed>,
+    #[serde(default)]
+    pub count: u64,
     /// Per locked open app, the run second at which it is closed or folded.
     grace: BTreeMap<String, u64>,
     warned: BTreeSet<String>,
@@ -134,7 +157,7 @@ pub(crate) struct Live {
 /// Time as the core believes it: the wall clock only counts when the network sets it
 /// or after a restart, and never backwards.
 /// shortcut: a clock set by hand after boot is followed at the next restart only.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
 pub(crate) struct Clock {
     boot: u64,
     mono: u64,
@@ -153,11 +176,13 @@ pub(crate) struct Moment {
     pub ahead: u64,
 }
 
+/// What is not an item: what runs on this device and the time spent.
 #[derive(Serialize, Deserialize)]
-struct Saved {
-    data: Data,
+struct State {
     live: Live,
     clock: Clock,
+    usage: BTreeMap<Id, Usage>,
+    emergency: BTreeMap<Id, i64>,
 }
 
 pub struct Core {
@@ -177,41 +202,65 @@ impl Core {
                 boot: tick.boot,
                 mono: tick.mono,
                 utc: tick.utc,
-                run: 0,
+                // Room behind, for what a paired device did before this one was set up.
+                run: 1 << 32,
                 offset: tick.offset,
             },
         }
     }
 
-    /// Restores what [`Core::save`] wrote.
-    pub fn load(config: Config, state: &str, tick: Tick) -> Result<Self, Refusal> {
-        let saved: Saved = serde_json::from_str(state).map_err(|_| Refusal::Damaged)?;
+    /// Restores what [`Core::save`] gave.
+    pub fn load(config: Config, saved: &Saved, tick: Tick) -> Result<Self, Refusal> {
+        let state: State = serde_json::from_str(&saved.state).map_err(|_| Refusal::Damaged)?;
+        let mut data = Data {
+            usage: state.usage,
+            emergency: state.emergency,
+            ..Data::default()
+        };
+        for stored in &saved.records {
+            stored.put_in(&mut data).ok_or(Refusal::Damaged)?;
+        }
         let mut core = Core {
             config,
-            data: saved.data,
-            live: saved.live,
-            clock: saved.clock,
+            data,
+            live: state.live,
+            clock: state.clock,
         };
         core.advance(tick);
         core.settle();
         Ok(core)
     }
 
-    /// Everything, for the platform to write to disk.
-    pub fn save(&self) -> String {
+    /// Everything, for the platform to write to disk: each item on its own, and the rest.
+    pub fn save(&self) -> Saved {
+        self.saved(self.clock)
+    }
+
+    /// [`Core::save`] with the clock left at zero: it differs only when there is something new
+    /// to keep, however much time has passed.
+    pub fn content(&self) -> Saved {
+        self.saved(Clock::default())
+    }
+
+    fn saved(&self, clock: Clock) -> Saved {
         #[derive(Serialize)]
         struct Borrowed<'a> {
-            data: &'a Data,
             live: &'a Live,
             clock: Clock,
+            usage: &'a BTreeMap<Id, Usage>,
+            emergency: &'a BTreeMap<Id, i64>,
         }
-        // Maps with string keys and plain values: serializing cannot fail.
-        serde_json::to_string(&Borrowed {
-            data: &self.data,
-            live: &self.live,
-            clock: self.clock,
-        })
-        .unwrap_or_default()
+        Saved {
+            records: stored(&self.data),
+            // Maps with string keys and plain values: serializing cannot fail.
+            state: serde_json::to_string(&Borrowed {
+                live: &self.live,
+                clock,
+                usage: &self.data.usage,
+                emergency: &self.data.emergency,
+            })
+            .unwrap_or_default(),
+        }
     }
 
     /// Call often (about once a second) and before any other call after time has passed.
@@ -267,7 +316,7 @@ impl Core {
     fn count(&mut self, apps: &[App], seconds: u64) {
         let today = self.moment(0).local.date();
         let running: BTreeSet<String> = self
-            .live_profiles()
+            .profiles()
             .flat_map(|p| self.data.times(p))
             .filter(|(timed, ..)| match *timed {
                 Timed::Group(id) => self
@@ -293,7 +342,7 @@ impl Core {
     }
 
     /// Drops what has ended and records the intervals that have begun.
-    fn settle(&mut self) {
+    pub(crate) fn settle(&mut self) {
         let now = self.moment(0);
         let run = now.run;
         self.live.lock_now.retain(|_, end| *end > run);
@@ -302,9 +351,23 @@ impl Core {
             .running
             .retain(|_, running| !finished(&running.session.mode, run - running.started));
         self.remember_windows();
+        self.remember_since();
         let mut pending = std::mem::take(&mut self.live.pending);
         pending.retain(|(target, _)| self.is_locked(target));
         self.live.pending = pending;
+    }
+
+    fn remember_since(&mut self) {
+        let now = self.moment(0);
+        let locked: Vec<Id> = self
+            .profiles()
+            .filter(|p| !self.holds(p, now).is_empty())
+            .map(|p| p.id.clone())
+            .collect();
+        self.live.since.retain(|id, _| locked.contains(id));
+        for id in locked {
+            self.live.since.entry(id).or_insert(now.run);
+        }
     }
 
     fn orders(&mut self, screen: &Screen) -> Vec<Order> {
@@ -367,7 +430,7 @@ impl Core {
     /// Seconds until a lock begins, if within its warning time.
     fn lock_within_warning(&self, app: &str) -> Option<u64> {
         let profiles = self
-            .live_profiles()
+            .profiles()
             .flat_map(|p| &p.groups)
             .filter(|(group, _)| self.contains(group, app))
             .map(|(_, rule)| u64::from(rule.warning_minutes) * 60);
@@ -424,6 +487,7 @@ impl Core {
             .iter()
             .filter_map(|b| b.message.map(str::to_owned))
             .collect();
+        let unlockable = blockers.iter().any(|b| b.way_out);
         let mut free_at = None;
         // Locks can chain: follow them to the first free moment.
         for _ in 0..1000 {
@@ -435,6 +499,7 @@ impl Core {
                 return Some(Block {
                     free_at: None,
                     messages,
+                    unlockable,
                 });
             };
             free_at = Some(end);
@@ -444,7 +509,17 @@ impl Core {
                 break;
             }
         }
-        Some(Block { free_at, messages })
+        Some(Block {
+            free_at,
+            messages,
+            unlockable,
+        })
+    }
+
+    /// The time as this device counts it, UTC seconds: ahead of nothing a clock set by
+    /// hand says.
+    pub fn now(&self) -> i64 {
+        self.clock.utc
     }
 
     pub fn group(&self, id: &str) -> Option<&Record<Group>> {
@@ -459,6 +534,22 @@ impl Core {
         self.data.sessions.get(id)
     }
 
+    pub fn groups(&self) -> impl Iterator<Item = &Group> {
+        live(&self.data.groups)
+    }
+
+    pub fn profiles(&self) -> impl Iterator<Item = &Profile> {
+        live(&self.data.profiles)
+    }
+
+    pub fn saved_sessions(&self) -> impl Iterator<Item = &Session> {
+        live(&self.data.sessions)
+    }
+
+    pub fn running_sessions(&self) -> impl Iterator<Item = &Session> {
+        self.live.running.values().map(|r| &r.session)
+    }
+
     /// Seconds left today on a group that a profile gives a daily time.
     pub fn time_left(&self, group: &str) -> Option<u64> {
         self.left(Timed::Group(group))
@@ -470,7 +561,8 @@ impl Core {
     }
 
     fn left(&self, timed: Timed) -> Option<u64> {
-        let limit = u64::from(self.data.daily_limit(timed)?) * 60;
+        let today = self.moment(0).local.weekday();
+        let limit = u64::from(self.data.daily_limit(timed, today)?) * 60;
         Some(limit.saturating_sub(self.used(&timed.key(), self.moment(0))))
     }
 
@@ -494,6 +586,11 @@ impl Core {
         let running = self.live.running.get(id)?;
         Some(self.clock.run - running.started)
     }
+}
+
+/// The items that are not deleted.
+fn live<T>(records: &BTreeMap<Id, Record<T>>) -> impl Iterator<Item = &T> {
+    records.values().filter(|r| !r.deleted).map(|r| &r.value)
 }
 
 pub(crate) fn finished(mode: &Mode, elapsed: u64) -> bool {

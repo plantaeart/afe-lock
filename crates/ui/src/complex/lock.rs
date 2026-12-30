@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::{
-    App, ClickEvent, FontFeatures, FontWeight, IntoElement, ParentElement as _, RenderOnce,
-    SharedString, Styled as _, Window, div, px, relative,
+    App, ClickEvent, FontFeatures, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement as _, RenderOnce, SharedString, Styled as _, Window, div, px, relative,
 };
 
 use crate::base::{
@@ -105,13 +105,16 @@ impl RenderOnce for ComplexFocusTimer {
                 "Ready"
             })
         });
+        let id = self.id;
         div()
+            .debug_selector(move || format!("{id}-clock"))
             .flex()
             .flex_col()
             .items_center()
             .gap_3()
             .p_4()
-            .w(px(380.))
+            .w_full()
+            .max_w(px(380.))
             .rounded(px(16.))
             .border_1()
             .border_color(hex(c.border).opacity(0.45))
@@ -131,6 +134,136 @@ impl RenderOnce for ComplexFocusTimer {
     }
 }
 
+/// What a phone shows in place of a blocked app: the message first, then when it is free, and
+/// the way back under the thumb.
+#[derive(IntoElement)]
+pub struct ComplexPhoneBlock {
+    app: SharedString,
+    /// In words, "free at 17:00" or how it ends.
+    free: SharedString,
+    /// What is left of the lock, from 1 down to 0.
+    part: f32,
+    message: Option<SharedString>,
+    on_back: Click,
+    on_unlock: Option<Click>,
+}
+
+impl ComplexPhoneBlock {
+    pub fn new(
+        app: impl Into<SharedString>,
+        free: impl Into<SharedString>,
+        part: f32,
+        on_back: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        ComplexPhoneBlock {
+            app: app.into(),
+            free: free.into(),
+            part,
+            message: None,
+            on_back: Box::new(on_back),
+            on_unlock: None,
+        }
+    }
+
+    pub fn message(mut self, message: impl Into<SharedString>) -> Self {
+        self.message = Some(message.into());
+        self
+    }
+
+    /// The lock has a way out.
+    pub fn on_unlock(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_unlock = Some(Box::new(handler));
+        self
+    }
+}
+
+impl RenderOnce for ComplexPhoneBlock {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let c = tokens(cx).c;
+        let free = match self.free.strip_prefix("free at ") {
+            Some(time) => {
+                let inside = div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .child(
+                        div()
+                            .text_xl()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(SharedString::from(time.to_owned())),
+                    )
+                    .child(note("free", cx));
+                let ring = BaseProgressRing::new("block-free", self.part, self.free.clone())
+                    .running(true)
+                    .sized(128.)
+                    .around(inside);
+                div()
+                    .debug_selector(|| "block-ring".into())
+                    .child(ring)
+                    .into_any_element()
+            }
+            None => note(self.free, cx).into_any_element(),
+        };
+        let said = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .items_center()
+            .justify_center()
+            .gap_3()
+            .px_6()
+            .text_center()
+            .bg(hex(c.accent).opacity(0.14))
+            .child(face(Face::Red, 120.))
+            .child(
+                div()
+                    .text_2xl()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child("Not now."),
+            )
+            .child(note(format!("{} is locked", self.app), cx))
+            .children(self.message.map(|message| {
+                // The phone's font has no italics: the marks say it is a quote.
+                div()
+                    .text_lg()
+                    .text_color(hex(c.muted))
+                    .child(format!("“{message}”"))
+            }))
+            .child(free);
+        let unlock = self.on_unlock.map(|handler| {
+            BaseButton::new(("blocked", 1_usize), format!("Unlock {}", self.app))
+                .quiet()
+                .wide()
+                .icon(IconName::LockOpen)
+                .on_click(handler)
+        });
+        let ways = div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_4()
+            .child(
+                BaseButton::new(("blocked", 0_usize), "Back to work")
+                    .primary()
+                    .wide()
+                    .on_click(self.on_back),
+            )
+            .children(unlock);
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(hex(c.background))
+            .text_color(hex(c.text))
+            .text_size(px(15.))
+            .child(said)
+            .child(ways)
+    }
+}
+
 /// What the user sees instead of a blocked app.
 #[derive(IntoElement)]
 pub struct ComplexBlockScreen {
@@ -143,6 +276,7 @@ pub struct ComplexBlockScreen {
     unlockable: bool,
     framed: bool,
     on_back: Option<Click>,
+    on_unlock: Option<Click>,
 }
 
 impl ComplexBlockScreen {
@@ -161,6 +295,7 @@ impl ComplexBlockScreen {
             unlockable: true,
             framed: true,
             on_back: None,
+            on_unlock: None,
         }
     }
 
@@ -197,6 +332,14 @@ impl ComplexBlockScreen {
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_back = Some(Box::new(handler));
+        self
+    }
+
+    pub fn on_unlock(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_unlock = Some(Box::new(handler));
         self
     }
 }
@@ -271,9 +414,13 @@ impl RenderOnce for ComplexBlockScreen {
                 }
             })
             .children(self.unlockable.then(|| {
-                BaseButton::new((self.id, 1_usize), "Unlock...")
+                let unlock = BaseButton::new((self.id, 1_usize), "Unlock...")
                     .quiet()
-                    .wide()
+                    .wide();
+                match self.on_unlock {
+                    Some(handler) => unlock.on_click(handler),
+                    None => unlock,
+                }
             }))
     }
 }

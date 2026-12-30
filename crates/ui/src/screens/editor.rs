@@ -57,7 +57,7 @@ impl Editor {
 
 impl<B: Backend> Screens<B> {
     /// The editor on screen.
-    fn editor(&self) -> Option<Editor> {
+    pub(super) fn editor(&self) -> Option<Editor> {
         match self.section {
             Section::Groups => self.group.as_ref().map(|_| Editor::Group),
             Section::Profiles => self.profile.as_ref().map(|_| Editor::Profile),
@@ -149,6 +149,29 @@ impl<B: Backend> Screens<B> {
         }
     }
 
+    /// The back gesture of a phone: one thing back, as the way back on screen does;
+    /// `false` when there is nothing left but to leave the app.
+    pub fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.checklist_shown() {
+            self.close_checklist(cx);
+        } else if self.menu.take().is_some()
+            || self.question.take().is_some()
+            || self.paired.take().is_some()
+            || self.wheel.take().is_some()
+            || self.renaming.take().is_some()
+            || self.lock.take().is_some()
+        {
+            cx.notify();
+        } else if self.editor().is_some() {
+            self.cancel(window, cx);
+        } else if self.section != Section::Home {
+            self.go(Section::Home, cx);
+        } else {
+            return false;
+        }
+        true
+    }
+
     pub(super) fn ask_to_discard(&mut self, then: Then, cx: &mut Context<Self>) {
         self.question = Some(Question {
             title: "Discard changes?".into(),
@@ -196,10 +219,12 @@ impl<B: Backend> Screens<B> {
         let names = editor.steps();
         page.steps = Some(
             ComplexSteps::new("step", names, at.step, at.reached)
+                .compact(self.model.phone)
                 .on_pick(cx.listener(|this, step: &usize, _, cx| this.pick_step(*step, cx))),
         );
         let save = cx.listener(|this, _: &gpui_kit::ClickEvent, window, cx| this.save(window, cx));
         let mut actions = ComplexActions::new("editor")
+            .docked(self.model.phone)
             .cancel(cx.listener(|this, _, window, cx| this.cancel(window, cx)));
         if !at.new {
             actions = actions.primary("Save", save);

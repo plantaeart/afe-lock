@@ -18,12 +18,12 @@ use crate::catalogue::{Kind, State};
 use crate::complex::{
     AppFace, AppView, ComplexActions, ComplexAppPicker, ComplexBlockScreen, ComplexBottomBar,
     ComplexCard, ComplexEmptyState, ComplexFocusCard, ComplexFocusTimer, ComplexGroupRow,
-    ComplexIconPicker, ComplexIntervalEditor, ComplexLockHero, ComplexLockWarning,
-    ComplexPageHeader, ComplexPaletteSwatch, ComplexProfileCard, ComplexQuickCard, ComplexRow,
-    ComplexRuleRow, ComplexSection, ComplexSideBar, ComplexStatCard, ComplexSteps,
-    ComplexUnlockEditor, ComplexWeek, GroupChip, NavItem, PickApp,
+    ComplexIconPicker, ComplexIdleRow, ComplexIntervalEditor, ComplexLockWarning,
+    ComplexPageHeader, ComplexPaletteSwatch, ComplexProfileRow, ComplexRow, ComplexRuleRow,
+    ComplexRunningCard, ComplexSection, ComplexSideBar, ComplexSteps, ComplexSyncBar,
+    ComplexTimeLine, ComplexUnlockEditor, ComplexVersion, GroupChip, NavItem, PickApp,
 };
-use crate::design::{Hue, Look, Mode, PALETTES, Tone, is_dark, palette};
+use crate::design::{Look, Mode, PALETTES, Tone, is_dark, palette};
 use crate::face::{Face, face};
 use afe_lock_core::ICONS;
 
@@ -55,8 +55,11 @@ const MODES: [Mode; 3] = [Mode::System, Mode::Light, Mode::Dark];
 
 fn pick_app(name: &'static str, on: bool) -> PickApp {
     PickApp {
+        mark: None,
         name: name.into(),
         icon: None,
+        away: false,
+        coming: false,
         open: false,
         on,
         fixed: false,
@@ -65,9 +68,13 @@ fn pick_app(name: &'static str, on: bool) -> PickApp {
 
 fn faces() -> Vec<AppFace> {
     APPS.iter()
-        .map(|&name| AppFace {
+        .enumerate()
+        .map(|(nth, &name)| AppFace {
             name: name.into(),
             icon: None,
+            // One that no device has.
+            away: nth == 1,
+            coming: nth == 2,
         })
         .collect()
 }
@@ -79,15 +86,6 @@ fn chips() -> Vec<GroupChip> {
             icon: icon.into(),
         })
         .to_vec()
-}
-
-fn week() -> ComplexWeek {
-    ComplexWeek::new(
-        [true, true, true, true, true, false, false],
-        vec![(9 * 60, 17 * 60)],
-        Hue::Amber,
-        "09:00 to 17:00",
-    )
 }
 
 /// What the live examples hold, so that they answer to clicks.
@@ -434,7 +432,7 @@ impl Gallery {
             .into_any_element(),
             Kind::TitleBar => div()
                 .w(px(520.))
-                .child(BaseTitleBar::new("afe-lock"))
+                .child(BaseTitleBar::new("AFE lock"))
                 .into_any_element(),
             Kind::SideBar => {
                 if live {
@@ -695,13 +693,11 @@ impl Gallery {
                     ),
                 )
                 .into_any_element(),
-            Kind::Week => div().w(px(300.)).child(week()).into_any_element(),
-            Kind::LockHero => div()
-                .w(px(640.))
+            Kind::RunningCard => div()
+                .w(px(360.))
                 .child(
-                    ComplexLockHero::new("Work", "Free at 17:00 · 2 h 41 min left")
-                        .part(0.66)
-                        .devices(true, false)
+                    ComplexRunningCard::new("Work", "briefcase", "Free at 17:00", "Locked")
+                        .left("Lock ends in", "2 h 41 min", 0.66)
                         .apps(faces())
                         .way(
                             div()
@@ -710,19 +706,18 @@ impl Gallery {
                         ),
                 )
                 .into_any_element(),
-            Kind::StatCard => div()
-                .w(px(240.))
+            Kind::IdleRow => div()
+                .w(px(360.))
                 .child(
-                    ComplexStatCard::new("Games", "42 of 60 min left", Hue::Purple, 0.7)
-                        .label("42m"),
+                    ComplexIdleRow::new("Study", "book-open", "Starts when you press Lock")
+                        .control(BaseButton::new(id, "Lock").go()),
                 )
                 .into_any_element(),
-            Kind::QuickCard => div()
-                .w(px(240.))
+            Kind::TimeLine => div()
+                .w(px(360.))
                 .child(
-                    ComplexQuickCard::new("Work", "briefcase")
-                        .apps(faces())
-                        .control(BaseButton::new(id, "Lock now").primary().wide()),
+                    ComplexTimeLine::new("Games", 42, 60, "of 60 min today · Evenings")
+                        .apps(faces()),
                 )
                 .into_any_element(),
             Kind::GroupRow => div()
@@ -733,12 +728,13 @@ impl Gallery {
                         .action(BaseIconButton::new(id, IconName::Pencil, "Edit")),
                 )
                 .into_any_element(),
-            Kind::ProfileCard => div()
+            Kind::ProfileRow => div()
                 .w(px(360.))
                 .child(
-                    ComplexProfileCard::new("Work", "briefcase", "until 17:00", true)
+                    ComplexProfileRow::new("Work", "briefcase", "Mon to Fri 09:00 to 17:00")
+                        .state("Locked", false)
                         .devices(true, true)
-                        .week(week())
+                        .opened(true)
                         .groups(chips())
                         .apps(faces())
                         .action(BaseIconButton::new(id, IconName::Pencil, "Edit")),
@@ -763,6 +759,13 @@ impl Gallery {
                         .action(BaseButton::new(id, "Start").go().icon(IconName::Play)),
                 )
                 .into_any_element(),
+            Kind::Version => ComplexVersion::new("1.2.3").into_any_element(),
+            Kind::SyncBar => {
+                let got = if state == State::On { 101 } else { 43 };
+                ComplexSyncBar::new("Pixel", got, 101)
+                    .waiting(state == State::Loading)
+                    .into_any_element()
+            }
         }
     }
 
@@ -773,6 +776,7 @@ impl Gallery {
             .map(|&state| {
                 let caption = match (kind, state) {
                     (Kind::Steps, State::On) => "an item already saved",
+                    (Kind::SyncBar, State::On) => "all arrived",
                     (Kind::ProgressRing, State::On) | (Kind::FocusTimer, State::On) => "running",
                     (Kind::TitleBar, _) => "its buttons act on this window",
                     (_, State::Rest) => "rest (live)",
@@ -870,7 +874,7 @@ impl Render for Gallery {
             .bg(hex(c.background))
             .text_color(hex(c.text))
             .text_size(px(15.))
-            .child(BaseTitleBar::new("afe-lock gallery"))
+            .child(BaseTitleBar::new("AFE lock gallery"))
             .child(
                 div()
                     .id("gallery")

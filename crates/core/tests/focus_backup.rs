@@ -85,7 +85,7 @@ fn test_t_unit_058_stopping_applies_the_session_choice() {
     assert_eq!(s.core.stop_session("f"), Err(Refusal::MethodNotAllowed));
     s.core.request(&f(), false).unwrap();
     s.minutes(10);
-    s.core.confirm(&f(), Until::NextPeriod).unwrap();
+    s.core.confirm(&f()).unwrap();
     assert_eq!(s.core.session_elapsed("f"), None);
     assert_eq!(s.core.session_elapsed("free"), None);
 }
@@ -204,9 +204,7 @@ fn full() -> Sim {
     s.core.lock_now("p", 120, false).unwrap();
     s.core.request(&Target::Profile("p".into()), true).unwrap();
     s.minutes(60);
-    s.core
-        .confirm(&Target::Profile("p".into()), Until::NextPeriod)
-        .unwrap();
+    s.core.confirm(&Target::Profile("p".into())).unwrap();
     s
 }
 
@@ -317,11 +315,8 @@ fn test_t_unit_071_backup_hides_the_codes() {
 fn test_t_unit_072_restored_key_still_unlocks() {
     let mut new = restored(&full().core.export());
     new.core.lock_now("p", 60, false).unwrap();
-    let unlock = new.core.present(
-        &Target::Profile("p".into()),
-        Method::Code,
-        "printed-secret",
-        Until::NextPeriod,
-    );
+    let unlock = new
+        .core
+        .present(&Target::Profile("p".into()), Method::Code, "printed-secret");
     assert_eq!(unlock, Ok(()));
 }

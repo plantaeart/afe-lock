@@ -1,5 +1,6 @@
 # Every recipe runs in the Nix dev shell (`direnv allow`, or `nix develop`).
 spec_tool := ".agents/skills/afe-spec/scripts/spec.ts"
+set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
 
 default:
     @just --list
@@ -21,9 +22,27 @@ lint:
 test *args:
     cargo test --workspace --locked {{args}}
 
-# afe-lock itself: `just try --list`, `just try <app id> --minutes 2` (Linux)
-try *args:
-    cargo run --locked -p afe-lock-app -- {{args}}
+# Build afe-lock, then add its background service and menu entry for you
+[linux]
+install:
+    cargo build --release --locked -p afe-lock-app
+    # Keeps the libraries it runs with from being cleaned away.
+    -nix develop --profile "${XDG_STATE_HOME:-$HOME/.local/state}/afe-lock-devshell" --command true
+    target/release/afe-lock install
+
+# Remove the service and the menu entry; what you set up is kept
+[linux]
+uninstall:
+    "$HOME/.local/bin/afe-lock" uninstall
+
+[windows]
+install:
+    cargo build --release --locked -p afe-lock-app
+    .\target\release\afe-lock.exe install | Out-Host
+
+[windows]
+uninstall:
+    .\target\release\afe-lock.exe uninstall | Out-Host
 
 # Every screen with made-up data and this computer's apps, to click through
 preview:
@@ -36,6 +55,48 @@ gallery:
 # The same, as pictures in a folder, without a window
 shots out="/tmp/afe-lock-shots":
     cargo run --locked -p afe-lock-ui --example shots -- {{out}}
+
+# The Windows build from Linux: all type-checked, core and desktop tested under Wine
+# (Wine cannot load the screens: it lacks icuuc.dll)
+windows:
+    nix develop .#windows --command cargo clippy --workspace --all-targets --locked -- -D warnings
+    nix develop .#windows --command cargo test --locked -p afe-lock-core -p afe-lock-desktop
+
+# A virtual phone for the Android tests, kept in target/; `adb emu kill` stops it
+phone *args:
+    nix develop .#emulator --command bash scripts/phone.sh {{args}}
+
+# The phone app for tests: x86_64 for the virtual phone, aarch64 for real ones
+android target="x86_64":
+    cd crates/android && cargo tauri android build --debug --target {{target}} --apk
+
+# The phone app to use: optimised, and nobody can read its data over USB
+android-release target="aarch64":
+    cd crates/android && cargo tauri android build --target {{target}} --apk
+
+# On the running virtual phone (`just phone`): a lock is kept, also after a restart
+android-e2e: android
+    cargo test --locked -p afe-lock-android --test emulator -- --ignored --nocapture --test-threads=1
+
+# The same checks on any phone: blocking, staying on, cost. Report in target/phone-check/
+phone-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    case "$(adb shell getprop ro.product.cpu.abi | tr -d '\r')" in
+        arm64-v8a) just android aarch64 ;;
+        *) just android x86_64 ;;
+    esac
+    cargo test --locked -p afe-lock-android --test device -- --ignored --nocapture
+
+# Every screen on made-up data, pictured on the plugged phone or `just phone`, dark and light
+phone-shots *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    case "$(adb shell getprop ro.product.cpu.abi | tr -d '\r')" in
+        arm64-v8a) just android aarch64 ;;
+        *) just android x86_64 ;;
+    esac
+    bash scripts/phone-shots.sh {{args}}
 
 # The spec tool: check, index, show, context, status, next-test...
 spec *args:

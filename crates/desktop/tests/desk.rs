@@ -8,102 +8,9 @@ use std::fs;
 use afe_lock_core::*;
 use afe_lock_desktop::*;
 
-const OWN: u32 = 999;
-
-/// A pretend desktop that records what was done to it.
-#[derive(Default)]
-struct Fake {
-    entries: Vec<Entry>,
-    windows: Vec<Window>,
-    processes: Vec<Process>,
-    extension_off: bool,
-    locked: bool,
-    closed: Vec<u32>,
-    minimised: Vec<u32>,
-    cornered: Vec<u32>,
-    activated: Vec<u32>,
-    ended: Vec<(u32, bool)>,
-}
-
-impl System for Fake {
-    fn entries(&mut self) -> Vec<Entry> {
-        self.entries.clone()
-    }
-    fn windows(&mut self) -> Option<Vec<Window>> {
-        (!self.extension_off).then(|| self.windows.clone())
-    }
-    fn background(&mut self) -> Vec<Scope> {
-        self.processes
-            .iter()
-            .filter_map(|p| p.scope.clone())
-            .collect()
-    }
-    fn processes(&mut self) -> Vec<Process> {
-        self.processes.clone()
-    }
-    fn screen_locked(&mut self) -> bool {
-        self.locked
-    }
-    fn own_pid(&self) -> u32 {
-        OWN
-    }
-    fn close(&mut self, window: u32) {
-        self.closed.push(window);
-    }
-    fn minimise(&mut self, window: u32) {
-        self.minimised.push(window);
-    }
-    fn pin_top_right(&mut self, window: u32) {
-        self.cornered.push(window);
-    }
-    fn activate(&mut self, window: u32) {
-        self.activated.push(window);
-    }
-    fn end(&mut self, pid: u32, force: bool) {
-        self.ended.push((pid, force));
-    }
-}
-
-fn entry(id: &str) -> Entry {
-    Entry {
-        id: id.into(),
-        name: format!("{id} name"),
-        wm_class: None,
-        icon: None,
-    }
-}
-
-fn scope(app: &str) -> Scope {
-    Scope {
-        launcher: None,
-        app: app.into(),
-    }
-}
-
-/// A window of the process `pid`, started as the app `started_as`.
-fn window(id: u32, pid: u32, class: &str, started_as: &str) -> Window {
-    Window {
-        id,
-        pid,
-        class: class.into(),
-        focused: false,
-        scope: (!started_as.is_empty()).then(|| scope(started_as)),
-    }
-}
-
-fn process(pid: u32, parent: u32, started_as: &str) -> Process {
-    Process {
-        pid,
-        parent,
-        scope: (!started_as.is_empty()).then(|| scope(started_as)),
-    }
-}
-
-/// An app with one window and one process.
-fn run(fake: &mut Fake, app: &str, pid: u32) {
-    fake.windows.push(window(pid, pid, app, app));
-    fake.processes.push(process(pid, 1, app));
-}
+#[path = "common/system.rs"]
+mod system;
+use system::*;
 
 struct Sim {
     desk: Desk<Fake>,
@@ -150,6 +57,7 @@ impl Sim {
             })
             .unwrap();
         desk.save_profile(Profile {
+            daily_days: daily_minutes.map_or_else(Vec::new, |_| afe_lock_core::EVERY_DAY.to_vec()),
             id: "p".into(),
             name: "p".into(),
             groups: BTreeMap::from([(
@@ -538,4 +446,21 @@ fn test_t_desk_031_a_listed_app_has_the_icon_of_its_menu_entry() {
             ("gone".to_owned(), None),
         ]
     );
+}
+
+#[test]
+fn test_t_desk_035_the_windows_shell_and_settings_are_never_touched() {
+    let apps = [
+        "explorer.exe",
+        "systemsettings.exe",
+        "applicationframehost.exe",
+    ];
+    let mut s = Sim::new(&apps, OnOpen::Close, None);
+    for (at, app) in apps.iter().enumerate() {
+        run(s.fake(), app, 10 + at as u32);
+    }
+    s.lock();
+    s.force();
+    assert!(s.fake().ended.is_empty(), "{:?}", s.fake().ended);
+    assert!(s.fake().closed.is_empty() && s.fake().minimised.is_empty());
 }

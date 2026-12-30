@@ -96,14 +96,15 @@ fn test_t_gui_002_every_component_and_state_is_listed() {
             "BlockScreen",
             "LockWarning",
             "IconPicker",
-            "Week",
-            "LockHero",
-            "StatCard",
-            "QuickCard",
+            "RunningCard",
+            "IdleRow",
+            "TimeLine",
             "GroupRow",
-            "ProfileCard",
+            "ProfileRow",
             "RuleRow",
-            "FocusCard"
+            "FocusCard",
+            "Version",
+            "SyncBar"
         ]
     );
     for kind in Kind::ALL {
@@ -286,6 +287,15 @@ fn test_t_gui_041_a_ring_moves_between_two_seconds() {
     assert!((at(500) - 0.45).abs() < 1e-6);
     assert!((at(1000) - 0.4).abs() < 1e-6);
     assert!((at(5000) - 0.4).abs() < 1e-6);
+}
+
+#[test]
+fn test_t_gui_103_a_wait_fills_its_button_between_two_seconds() {
+    // 150 of 300 seconds were told; half a second later, half a second is gone.
+    let part = countdown(0.5, 150, Duration::from_millis(149_500));
+    assert!((part - 0.5 * 149.5 / 150.).abs() < 1e-6, "{part}");
+    assert!(countdown(0.5, 150, Duration::ZERO) == 0.);
+    assert!((countdown(0.5, 150, Duration::from_secs(150)) - 0.5).abs() < 1e-6);
 }
 
 #[test]

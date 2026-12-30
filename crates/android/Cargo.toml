@@ -1,0 +1,42 @@
+[package]
+name = "afe-lock-android"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+afe-lock-core = { path = "../core" }
+afe-lock-desktop = { path = "../desktop" }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+
+# The app itself: on a computer only the phone's logic is built and tested.
+[target.'cfg(target_os = "android")'.dependencies]
+afe-lock-app = { path = "../app" }
+afe-lock-ui = { path = "../ui" }
+android_logger = "0.15"
+chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
+gpui-kit = "=0.8.0"
+jni = "0.21"
+log = "0.4"
+# Puts the icons in the library also in debug builds: a phone has not this PC's files.
+rust-embed = { version = "8.12", features = ["debug-embed"] }
+tauri = { version = "2.12", features = ["unstable"] }
+# Pinned with GPUI.
+tauri-plugin-gpui = { version = "=0.1.1", features = ["mobile"] }
+
+[dev-dependencies]
+afe-lock-ui = { path = "../ui" }
+gpui-kit = { version = "=0.8.0", features = ["test-support"] }
+gpui-pre-platform = { version = "=0.3.9", features = ["test-support"] }

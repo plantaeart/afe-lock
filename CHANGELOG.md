@@ -1,0 +1,80 @@
+# Changelog
+
+The format is [Keep a Changelog](https://keepachangelog.com); versions follow
+[semver](https://semver.org). Settings shows the version on each device.
+
+## [Unreleased]
+
+### Added
+
+- While a paired device's icons arrive, each one spins and a bar counts them, as 34/137,
+  then turns green once they are all there.
+- The phone asks to use your Wi-Fi when pairing, so sharing goes straight to the computer.
+  Settings keeps saying whether it does, with an On or Off badge, a button to turn it on or
+  off, and help saying how.
+- On the phone, Settings shows beside "What AFE lock needs" which steps are done, off or
+  waiting for a restart.
+
+### Changed
+
+- Icons of a paired device are fetched in small batches, one after the other without pauses.
+- The left menu of the computer's window is square on the window's side.
+
+### Fixed
+
+- Chosen apps shown as icons alone no longer touch each other.
+- After importing a backup with no phone paired, groups looked empty: their apps are now
+  shown, with a red cross, under the names and icons the backup carries.
+
+## [0.3.0] - 2026-12-30
+
+### Added
+
+- A backup now keeps this device's colours and clock.
+
+### Changed
+
+- The app is shown as "AFE lock", with its mark and version number in Settings.
+- Lock times, daily times and the time to confirm within are rolled on hour and minute
+  wheels instead of typed.
+- The guard stands at the top right, after the page's button; on a phone that button is a "+".
+- A profile's Edit, Lock and Delete are icons on one line.
+- The phone's step bar is easier to hit.
+
+### Fixed
+
+- Export and Import did nothing on the phone.
+- The laptop's app icons never reached a paired phone on a slow connection, and the phone
+  kept an old address for the computer.
+- The guard was jagged.
+
+## [0.2.0] - 2026-12-30
+
+### Added
+
+- Pair a phone with a computer by QR code, and share profiles, groups, locks and app icons.
+- A card for the paired device with its name, maker, model and version; it can be renamed.
+- Phone and computer marks on apps and groups, and an All / Phone / Computer filter.
+- Hour wheels on the phone, and a 12 or 24 hour clock setting.
+- The version in Settings.
+
+### Changed
+
+- Unlocking: after the wait and the confirm, the profile is "Unlockable": still locked
+  until you open it for 5, 15 or 30 minutes, unlock it for good, or relock it. "Unlock
+  until the next lock" and the profile's unlock time are gone.
+- The time to confirm within can be your own.
+- Removing a paired device removes its apps from your groups; only one phone and one
+  computer can be paired.
+- New groups, profiles and Focus no longer put the keyboard in their name.
+- The guard is at the top of every page.
+- Home shows what is running first (a ring for one profile, equal cards for several), then
+  today's time with each line's app icons, then the profiles that are not running.
+- Profiles are rows, the running ones first; tap one for its details, Edit, Lock and Delete.
+- Waiting to unlock fills a button smoothly instead of showing a second ring, and cards fold
+  open and away as profiles start and stop.
+- The phone app is an optimised build, and its long app list scrolls much faster.
+
+### Fixed
+
+- The logo shows in the app menu even when another app left an old icon index.

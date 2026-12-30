@@ -11,3 +11,5 @@
 *.jks
 *.keystore
 key.properties
+# Written by every Tauri build.
+/crates/android/gen/schemas

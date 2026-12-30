@@ -321,6 +321,12 @@ pub fn glide(from: f32, to: f32, passed: Duration, over: Duration) -> f32 {
     }
 }
 
+/// What is left of a wait at this very moment: `part` of it was `left` seconds, and
+/// `remaining` of those are still to come.
+pub fn countdown(part: f32, left: u64, remaining: Duration) -> f32 {
+    (part / left.max(1) as f32 * remaining.as_secs_f32()).clamp(0., 1.)
+}
+
 /// Minutes in a few characters, as they can be typed: `45m`, `2h`, `2h45`.
 pub fn time_words(minutes: u32) -> String {
     match (minutes / 60, minutes % 60) {

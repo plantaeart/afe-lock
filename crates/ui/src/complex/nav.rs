@@ -34,6 +34,7 @@ fn entry(
     let clear = hex(c.surface).opacity(0.);
     let element = div()
         .id((bar, index))
+        .debug_selector(move || format!("{bar}-{index}"))
         .role(Role::Tab)
         .aria_label(item.name)
         .aria_selected(current)
@@ -121,7 +122,7 @@ impl RenderOnce for ComplexSideBar {
         let brand = if narrow {
             brand.justify_center()
         } else {
-            brand.child("afe-lock")
+            brand.child("AFE lock")
         };
         let items = self.items.iter().enumerate().map(|(index, &item)| {
             let current = index == self.current;
@@ -159,7 +160,8 @@ impl RenderOnce for ComplexSideBar {
             .gap_1()
             .p_3()
             .w(px(if narrow { 76. } else { 212. }))
-            .rounded(px(16.))
+            // Against the window's edge on the left: square there.
+            .rounded_r(px(16.))
             .bg(hex(c.surface))
             .child(brand)
             .children(items)

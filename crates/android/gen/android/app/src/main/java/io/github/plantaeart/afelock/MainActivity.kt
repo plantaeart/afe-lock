@@ -1,0 +1,90 @@
+package io.github.plantaeart.afelock
+
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.os.Bundle
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import androidx.activity.OnBackPressedCallback
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import app.tauri.gpui.GpuiView
+import org.json.JSONObject
+
+class MainActivity : TauriActivity() {
+  /** The screens' view; a screen made again after the last was destroyed has a new one. */
+  private val screens: GpuiView?
+    get() = findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as? GpuiView
+
+  /**
+   * Since Android 16, Back is no longer a key press: it is handed to the view as one, which
+   * steps back in the screens or leaves the app, and never destroys them.
+   */
+  private val back = object : OnBackPressedCallback(true) {
+    override fun handleOnBackPressed() {
+      val view = screens ?: run {
+        moveTaskToBack(true)
+        return
+      }
+      // Said here: the screens may ask for it before there is a view to tell.
+      view.setBackEnabled(true)
+      val released = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK)
+      view.onKeyUp(released.keyCode, released)
+    }
+  }
+
+  /**
+   * A Back key is also handed to `back` by Android: the view must not get it too, or one press
+   * would step back twice.
+   */
+  @SuppressLint("GestureBackNavigation")
+  override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+    if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+      event.dispatch(this, window.decorView.keyDispatcherState, this)
+    } else {
+      super.dispatchKeyEvent(event)
+    }
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    Watch.start(this)
+    super.onCreate(savedInstanceState)
+    // Android draws apps under its bars: the screens stay between them and above the keyboard.
+    val content = findViewById<View>(android.R.id.content)
+    ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
+      val bars = insets.getInsets(
+        WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or
+          WindowInsetsCompat.Type.ime()
+      )
+      view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+      WindowInsetsCompat.CONSUMED
+    }
+    picture(intent)
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    picture(intent)
+  }
+
+  /** A debug build shows a made-up screen asked for by name, to be pictured. */
+  private fun picture(intent: Intent) {
+    if (!BuildConfig.DEBUG) return
+    val name = intent.getStringExtra("picture") ?: return
+    Core.call(JSONObject().put("op", "picture").put("name", name).toString())
+  }
+
+  override fun onStop() {
+    super.onStop()
+    if (!isChangingConfigurations) Watch.away()
+  }
+
+  override fun onResume() {
+    super.onResume()
+    // Added again each time, so that it comes before those the libraries add.
+    back.remove()
+    onBackPressedDispatcher.addCallback(this, back)
+    Bars.dress(this)
+    Watch.permissions()
+  }
+}

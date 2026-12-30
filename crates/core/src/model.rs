@@ -131,28 +131,45 @@ pub enum Method {
     Nfc,
 }
 
+/// How long a finished wait can be confirmed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Confirm {
+    /// Within the gate's `confirm_minutes`.
     #[default]
-    WithinFiveMinutes,
+    #[serde(rename = "WithinFiveMinutes")]
+    Within,
     UntilLockEnds,
 }
 
 /// The friction chosen beforehand: which methods open, and how waiting works.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Gate {
     pub methods: BTreeSet<Method>,
     pub wait_minutes: u32,
     pub confirm: Confirm,
+    #[serde(default = "default_confirm_minutes")]
+    pub confirm_minutes: u32,
+}
+
+fn default_confirm_minutes() -> u32 {
+    5
+}
+
+impl Default for Gate {
+    fn default() -> Self {
+        Gate {
+            methods: BTreeSet::new(),
+            wait_minutes: 0,
+            confirm: Confirm::default(),
+            confirm_minutes: default_confirm_minutes(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Unlock {
     pub gate: Gate,
-    /// How long "unlock for some minutes" lasts.
-    pub minutes: u32,
     pub emergency: bool,
-    pub used_time_final: bool,
 }
 
 /// What a lock does to an open app of a group.
@@ -178,6 +195,9 @@ pub struct Profile {
     /// One of [`ICONS`].
     pub icon: String,
     pub groups: BTreeMap<Id, Rule>,
+    /// The days a Daily time profile counts on. Without any, it is a Schedule profile.
+    #[serde(default)]
+    pub daily_days: Vec<Weekday>,
     pub weekly: Vec<Weekly>,
     pub dated: Vec<Dated>,
     pub unlock: Unlock,
@@ -192,12 +212,49 @@ impl Default for Profile {
             name: String::new(),
             icon: ICONS[0].into(),
             groups: BTreeMap::new(),
+            daily_days: Vec::new(),
             weekly: Vec::new(),
             dated: Vec::new(),
             unlock: Unlock::default(),
             strength: Strength::default(),
             message: None,
         }
+    }
+}
+
+/// The week, Monday first.
+pub const EVERY_DAY: [Weekday; 7] = {
+    use Weekday::{Fri, Mon, Sat, Sun, Thu, Tue, Wed};
+    [Mon, Tue, Wed, Thu, Fri, Sat, Sun]
+};
+
+impl Profile {
+    /// Whether it limits the time used on its days, rather than locking at set hours.
+    pub fn is_daily(&self) -> bool {
+        !self.daily_days.is_empty()
+    }
+
+    /// Gives a profile saved before the two types one of them: daily times alone count
+    /// every day, and beside hours they are dropped.
+    pub(crate) fn settle(&mut self) {
+        if self.is_daily() || !self.groups.values().any(Rule::is_timed) {
+            return;
+        }
+        if self.weekly.is_empty() && self.dated.is_empty() {
+            self.daily_days = EVERY_DAY.to_vec();
+        } else {
+            for rule in self.groups.values_mut() {
+                rule.daily_minutes = None;
+                rule.app_minutes.clear();
+            }
+        }
+    }
+}
+
+impl Rule {
+    /// Whether it sets a daily time, on the group or on one of its apps.
+    pub fn is_timed(&self) -> bool {
+        self.daily_minutes.is_some() || !self.app_minutes.is_empty()
     }
 }
 
@@ -300,6 +357,8 @@ pub struct Block {
     /// UTC seconds; `None` only for a stopwatch, which the user can stop at any time.
     pub free_at: Option<i64>,
     pub messages: Vec<String>,
+    /// At least one of the locks on it has a way out.
+    pub unlockable: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -315,10 +374,16 @@ pub enum Target {
     Session(Id),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Until {
-    NextPeriod,
-    Minutes,
+/// The minutes an unlockable profile can be opened for.
+pub const OPEN_MINUTES: [u32; 3] = [5, 15, 30];
+
+/// What the user does with an unlockable profile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Choice {
+    /// One of [`OPEN_MINUTES`].
+    Minutes(u32),
+    /// The profile locks nothing until it is locked again.
+    Off,
 }
 
 /// Which device the core runs on, and the apps it must never block.
@@ -341,13 +406,17 @@ pub enum Refusal {
     NoFreeHour,
     NoDuration,
     DailyTimeOutOfRange,
-    UnreadableTime,
+    GroupWithoutDailyTime,
+    DailyTimeInSchedule,
+    HoursInDailyProfile,
+    UsedUp,
     WarningTooLong,
     IntervalHasNoEnd,
     NeedsConfirmation,
     NotLocked,
     MethodNotAllowed,
     WrongKey,
+    RandomTag,
     NotYet,
     TooLate,
     EmergencyAlreadyUsed,
@@ -368,17 +437,21 @@ impl fmt::Display for Refusal {
             Self::NoFreeHour => "an app would have no free hour in the week",
             Self::NoDuration => "the duration must end",
             Self::DailyTimeOutOfRange => "a daily time is from 1 minute to 24 hours",
-            Self::UnreadableTime => "type a time such as 2h45, 90m or 45",
+            Self::GroupWithoutDailyTime => "give each group a daily time",
+            Self::DailyTimeInSchedule => "a schedule profile has no daily times",
+            Self::HoursInDailyProfile => "a daily time profile has no hours",
+            Self::UsedUp => "a used-up daily time stays locked until midnight",
             Self::WarningTooLong => "a warning is at most 10 minutes",
             Self::IntervalHasNoEnd => "the interval does not end after it starts",
             Self::NeedsConfirmation => "longer than 24 hours: confirm first",
             Self::NotLocked => "nothing is locked",
             Self::MethodNotAllowed => "this unlock method is not enabled",
             Self::WrongKey => "this is not the registered key",
+            Self::RandomTag => "this tag gives a new number each time: choose another",
             Self::NotYet => "the wait is not over",
             Self::TooLate => "the time to confirm has passed: ask again",
             Self::EmergencyAlreadyUsed => "the emergency unlock was used in the last 7 days",
-            Self::NotABackup => "this is not an afe-lock backup, or it is damaged",
+            Self::NotABackup => "this is not an AFE lock backup, or it is damaged",
             Self::NewerBackup => "this backup comes from a newer version",
             Self::Damaged => "the saved data is damaged",
         })

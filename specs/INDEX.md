@@ -5,23 +5,23 @@
 Read this first to get the project: one row per spec. Then `spec.ts show <code>` for the full spec of what you touch,
 `spec.ts impact <path>` for the specs covering a file (`specs/TESTS.md` is the map of every test code, to look one up,
 never to read). A status followed by a risk (`implemented, high`) marks a spec whose tests run first. Spec codes are
-`S-<TYPE>-NNN`, test codes `T-<UNIT|GUI|DESK>-NNN` (in the name or title of a test).
+`S-<TYPE>-NNN`, test codes `T-<UNIT|GUI|AND|DESK>-NNN` (in the name or title of a test).
 The rules are in `specs/spec-template.yaml`; the method is the `afe-spec` skill.
 
 ## Summary
 
 | Type | draft | approved | implemented | deprecated | removed | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| CORE | 0 | 1 | 6 | 0 | 0 | 7 |
+| CORE | 0 | 0 | 7 | 0 | 0 | 7 |
 | SAFE | 0 | 0 | 2 | 0 | 0 | 2 |
-| DESK | 0 | 2 | 2 | 0 | 0 | 4 |
-| AND | 0 | 0 | 0 | 0 | 0 | 0 |
-| SYNC | 0 | 0 | 0 | 0 | 0 | 0 |
+| DESK | 0 | 1 | 4 | 0 | 0 | 5 |
+| AND | 0 | 5 | 0 | 0 | 0 | 5 |
+| SYNC | 0 | 1 | 1 | 0 | 0 | 2 |
 | HARD | 0 | 0 | 0 | 0 | 0 | 0 |
-| UI | 0 | 5 | 0 | 0 | 0 | 5 |
+| UI | 0 | 3 | 2 | 0 | 0 | 5 |
 | OPS | 0 | 0 | 0 | 0 | 0 | 0 |
 
-Test codes in test names: UNIT 84, GUI 32, DESK 17.
+Test codes in test names: UNIT 105, GUI 119, AND 0, DESK 65.
 
 ## CORE
 
@@ -31,9 +31,9 @@ Profiles, schedules, locks, limits and unlock rules.
 | --- | --- | --- | --- |
 | `S-CORE-001` | Profiles and groups | implemented | Groups are sets of apps with an icon; profiles use them and say how each one locks and how to unlock. |
 | `S-CORE-002` | When apps are locked | implemented | Interval, one-off interval, lock now and daily time for a group or an app. |
-| `S-CORE-003` | Unlocking | implemented | Unlock methods, emergency unlock, and unlocking until the next lock or for some minutes. |
+| `S-CORE-003` | Unlocking | implemented | Unlock methods, then an unlockable profile opened for 5, 15 or 30 minutes or turned off until relocked, and the emergency unlock. |
 | `S-CORE-004` | Changes while a profile is locked | implemented | A locked profile can only be made stricter; its unlock settings are frozen. |
-| `S-CORE-005` | Focus sessions | approved, high | Timer, Pomodoro and stopwatch sessions that block chosen groups on this device, the other one or both. |
+| `S-CORE-005` | Focus sessions | implemented, high | Timer, Pomodoro and stopwatch sessions that block chosen groups on this device, the other one or both. |
 | `S-CORE-006` | Backup file | implemented, critical | Export everything to one file and restore it, without lifting a lock or revealing unlock codes. |
 | `S-CORE-007` | Open apps: warning, close or fold | implemented, high | A profile says, group by group, whether a blocked app is closed or folded away and how long it is warned first. |
 
@@ -54,8 +54,30 @@ Blocking on Linux and Windows.
 | --- | --- | --- | --- |
 | `S-DESK-001` | Seeing apps on Linux | implemented, high | Which apps can be picked, which are open or in front, and what happens without the window extension. |
 | `S-DESK-002` | Closing, folding and warning on Linux | implemented, critical | How a blocked app is quit or minimised, what the user sees, and what is never touched. |
-| `S-DESK-003` | Saving on the computer | approved, critical | Everything set up and every running lock is kept in SQLite and restored at start. |
-| `S-DESK-004` | Running in the background | approved, critical | A service starts at login, restarts after a crash and blocks with the window closed. |
+| `S-DESK-003` | Saving on the computer | implemented, critical | Everything set up and every running lock is kept in SQLite and restored at start. |
+| `S-DESK-004` | Running in the background | implemented, critical | A service starts at login, restarts after a crash and blocks with the window closed. |
+| `S-DESK-005` | Blocking on Windows | approved, critical | The same lock on Windows - which apps are seen, how they are closed, and how the service runs. |
+
+## AND
+
+Blocking on Android.
+
+| Code | Title | Status | Summary |
+| --- | --- | --- | --- |
+| `S-AND-001` | Seeing apps on Android | approved, high | Which apps can be picked, which one is in front, and what happens without the accessibility permission. |
+| `S-AND-002` | Blocking on Android | approved, critical | How a locked app is left, the block screen and warning, and what is never touched. |
+| `S-AND-003` | Staying on, on Android | approved, critical | Locks go on with the app closed and after a restart; the data is kept; nothing is watched while the screen is off. |
+| `S-AND-004` | Unlocking with a barcode or an NFC tag on Android | approved, high | How the phone registers a product barcode and an NFC tag, and unlocks with them. |
+| `S-AND-005` | What the phone needs to work | approved, critical | One screen showing what afe-lock needs, what is on or off, and how to turn it on for each phone brand. |
+
+## SYNC
+
+Pairing and sharing between devices.
+
+| Code | Title | Status | Summary |
+| --- | --- | --- | --- |
+| `S-SYNC-001` | Pairing devices | implemented, critical | A phone scans a QR code shown by a computer; the two then know each other by key, with no account. |
+| `S-SYNC-002` | Sharing setup and locks | approved, critical | Paired devices share profiles, groups, time used and locks, and never loosen a lock by doing so. |
 
 ## UI
 
@@ -63,8 +85,8 @@ Screens, palettes, messages, accessibility.
 
 | Code | Title | Status | Summary |
 | --- | --- | --- | --- |
-| `S-UI-001` | Guided profile setup | approved | A step-by-step slider creates a profile and ends on a summary; each part can also be set up on its own. |
-| `S-UI-002` | Look, components and gallery | approved | AFE's themes and colours, base and complex components, and a gallery showing every one in every state. |
-| `S-UI-003` | Home, lock now and unlocking | approved, high | Home shows what is locked and today's time, locks a profile in one press and unlocks by waiting. |
+| `S-UI-001` | Guided profile setup | implemented | A step-by-step slider creates a profile and ends on a summary; each part can also be set up on its own. |
+| `S-UI-002` | Look, components and gallery | implemented | AFE's themes and colours, base and complex components, and a gallery showing every one in every state. |
+| `S-UI-003` | Home, lock now and unlocking | approved, high | Home shows the running profiles, today's time and the profiles not running, locks one in one press and unlocks by waiting. |
 | `S-UI-004` | Groups and profiles | approved, high | Groups of apps with an icon, made in three steps, and profiles that say how each group locks. |
 | `S-UI-005` | Focus and settings | approved, normal | Start and follow focus sessions; choose the colours; export and import a backup. |
