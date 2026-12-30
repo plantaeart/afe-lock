@@ -113,6 +113,7 @@
 | `T-UNIT-115` | `crates/core/tests/update.rs` | `S-UI-005` |
 | `T-UNIT-116` | `crates/core/tests/update.rs` | `S-UI-005` |
 | `T-UNIT-117` | `crates/core/tests/update.rs` | `S-UI-005` |
+| `T-UNIT-118` | `crates/core/tests/locks.rs` | `S-CORE-007` |
 | `T-GUI-001` | `crates/ui/tests/design.rs` | `S-UI-002` |
 | `T-GUI-002` | `crates/ui/tests/design.rs` | `S-UI-002` |
 | `T-GUI-003` | `crates/ui/tests/design.rs` | `S-UI-002` |

@@ -162,6 +162,15 @@ pub struct Desk<S: System> {
     /// The last window of another program that had the keyboard.
     typing_in: Option<u32>,
     warning: Warned,
+    /// What was politely told to go at the last look: it is told once, not every second.
+    told: BTreeSet<Told>,
+}
+
+/// A window asked to close, or a process asked to end.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Told {
+    Window(u32),
+    Process(u32),
 }
 
 /// The running warning: how long it was at its longest, and whether the user closed it.
@@ -184,6 +193,7 @@ impl<S: System> Desk<S> {
             open: BTreeSet::new(),
             typing_in: None,
             warning: Warned::default(),
+            told: BTreeSet::new(),
         }
     }
 
@@ -341,6 +351,7 @@ impl<S: System> Desk<S> {
         }
         let Look { windows, screen } = self.look();
         let orders = self.core.tick(tick, &screen);
+        let told = std::mem::take(&mut self.told);
         let mut report = Report {
             extension_off: windows.is_none(),
             ..Report::default()
@@ -368,13 +379,15 @@ impl<S: System> Desk<S> {
                         }
                     }
                     // Nothing can be minimised: quitting is what is left.
-                    None => self.quit(&order.app, true, &[], &blocked),
+                    None => self.quit(&order.app, true, &[], &blocked, &told),
                 },
                 Action::AskClose => {
-                    self.quit(&order.app, false, windows.unwrap_or_default(), &blocked)
+                    let windows = windows.unwrap_or_default();
+                    self.quit(&order.app, false, windows, &blocked, &told);
                 }
                 Action::ForceClose => {
-                    self.quit(&order.app, true, windows.unwrap_or_default(), &blocked)
+                    let windows = windows.unwrap_or_default();
+                    self.quit(&order.app, true, windows, &blocked, &told);
                 }
             }
         }
@@ -449,7 +462,14 @@ impl<S: System> Desk<S> {
 
     /// Closes an app: its windows when asking, its processes when forcing. Processes it
     /// shares with something that is not locked are never ended.
-    fn quit(&mut self, app: &str, force: bool, windows: &[Window], blocked: &BTreeSet<&str>) {
+    fn quit(
+        &mut self,
+        app: &str,
+        force: bool,
+        windows: &[Window],
+        blocked: &BTreeSet<&str>,
+        told: &BTreeSet<Told>,
+    ) {
         let mine: Vec<&Window> = windows
             .iter()
             .filter(|w| belongs(&self.entries, w, app))
@@ -471,22 +491,28 @@ impl<S: System> Desk<S> {
                 pids.contains(&w.pid) && !blocked.iter().any(|b| belongs(&self.entries, w, b))
             });
         if shared || pids.is_empty() {
+            // Asked once: asked again, an app that wants to be sure asks the user again.
+            // Meanwhile the window is put out of the way.
             for window in mine {
-                self.system.close(window.id);
-                // What stays after being asked is put out of the way.
-                if force {
-                    self.system.minimise(window.id);
+                if self.first_time(Told::Window(window.id), told) {
+                    self.system.close(window.id);
                 }
-            }
-        } else if !force && !mine.is_empty() {
-            for window in mine {
-                self.system.close(window.id);
+                self.system.minimise(window.id);
             }
         } else {
+            // Ended without asking the windows, which may hold on with an "are you sure".
             for pid in pids {
-                self.system.end(pid, force);
+                if self.first_time(Told::Process(pid), told) || force {
+                    self.system.end(pid, force);
+                }
             }
         }
+    }
+
+    /// Remembers that this is being told to go; says whether it was not at the last look.
+    fn first_time(&mut self, what: Told, told: &BTreeSet<Told>) -> bool {
+        self.told.insert(what);
+        !told.contains(&what)
     }
 }
 

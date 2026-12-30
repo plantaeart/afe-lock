@@ -26,6 +26,10 @@ The format is [Keep a Changelog](https://keepachangelog.com); versions follow
   the cursor.
 - On a computer, the warning opens in the top right corner: it no longer shows in the middle
   of the screen first.
+- An app added to a lock that is already running is closed at once, without a new warning.
+- On a computer, a locked app is ended without being asked to close, so it cannot stay open
+  behind an "are you sure". A browser that also runs a free web app is asked once, and folded
+  away.
 
 ## [0.4.0] - 2026-12-30
 

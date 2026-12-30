@@ -188,7 +188,7 @@ fn test_t_desk_007_without_the_extension_open_time_counts() {
 }
 
 #[test]
-fn test_t_desk_008_a_forced_close_ends_every_process() {
+fn test_t_desk_008_a_close_ends_every_process_without_asking() {
     let mut s = Sim::new(&["game"], OnOpen::Close, None);
     run(s.fake(), "game", 10);
     s.fake().processes.push(process(11, 10, "game"));
@@ -208,11 +208,13 @@ fn test_t_desk_008_a_forced_close_ends_every_process() {
     s.lock();
     s.pass(1);
     s.pass(60);
-    assert_eq!(s.fake().closed, [10], "first it is asked to close");
-    assert!(s.fake().ended.is_empty());
-    s.pass(10);
+    s.pass(1);
+    let asked = [(10, false), (11, false), (12, false), (13, false)];
+    assert_eq!(s.fake().ended, asked, "politely, and once");
+    assert!(s.fake().closed.is_empty(), "a window could ask to be sure");
+    s.pass(9);
     assert_eq!(
-        s.fake().ended,
+        s.fake().ended[4..],
         [(10, true), (11, true), (12, true), (13, true)]
     );
 }
@@ -226,8 +228,13 @@ fn test_t_desk_009_a_web_app_never_takes_its_browser_with_it() {
     s.lock();
     s.force();
     assert!(s.fake().ended.is_empty(), "{:?}", s.fake().ended);
-    assert!(s.fake().closed.contains(&2) && s.fake().minimised.contains(&2));
-    assert!(!s.fake().closed.contains(&10) && !s.fake().minimised.contains(&10));
+    assert_eq!(
+        s.fake().closed,
+        [2],
+        "asked once, or it asks to be sure again"
+    );
+    assert!(s.fake().minimised.contains(&2));
+    assert!(!s.fake().minimised.contains(&10));
 }
 
 #[test]
