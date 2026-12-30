@@ -411,11 +411,20 @@ impl<S: System> Desk<S> {
         report.warning_part = soonest as f32 / warning.span.max(1) as f32;
     }
 
+    /// Moves a warning window just opened to its corner without waiting for the next look;
+    /// says whether it was there to move.
+    pub fn corner_warning(&mut self) -> bool {
+        let windows = self.system.windows().unwrap_or_default();
+        self.place_warning(&windows)
+    }
+
     /// The warning stays in its corner and never keeps the keyboard.
-    fn place_warning(&mut self, windows: &[Window]) {
+    fn place_warning(&mut self, windows: &[Window]) -> bool {
         let own = self.system.own_pid();
+        let mut found = false;
         for window in windows {
             if window.class == WARNING_WINDOW && window.pid == own {
+                found = true;
                 self.system.pin_top_right(window.id);
                 if window.focused
                     && let Some(other) = self.typing_in
@@ -427,6 +436,7 @@ impl<S: System> Desk<S> {
                 self.typing_in = Some(window.id);
             }
         }
+        found
     }
 
     fn name(&self, app: &str) -> String {

@@ -300,6 +300,10 @@ impl<S: System> Service<S> {
         self.desk.dismiss_warning();
     }
 
+    pub fn corner_warning(&mut self) -> bool {
+        self.desk.corner_warning()
+    }
+
     /// Once a second: looks, acts and saves.
     pub fn tick(&mut self, tick: Tick) -> Report {
         self.last = tick;

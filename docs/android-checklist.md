@@ -64,3 +64,5 @@ nix develop --command just phone-shots   # every screen on made-up data, dark an
 | Change the clock by hand during a lock | the lock keeps its real duration | | |
 | Tap the edge of a name or search box, then Back, then tap it again | the keyboard opens each time | | |
 | Hold a word in a box, drag each end of the selection | the selection follows the finger | | |
+| First start after install: hold a word in a box | the word is highlighted | | |
+| Slide a finger along a box that has the cursor, with and without a selection | the cursor follows the finger; the page still scrolls up and down | | |

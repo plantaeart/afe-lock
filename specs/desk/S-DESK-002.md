@@ -22,6 +22,7 @@ tests:
   - T-DESK-014
   - T-DESK-015
   - T-DESK-016
+  - T-DESK-071
 risk: critical
 ---
 
@@ -35,7 +36,7 @@ A lock acts on the right app, all of it, and nothing else.
 - R2 If an app shares its processes with an app that is not blocked (a web app and its browser), the system shall only close its windows, and fold one that stays.
 - R3 When an app is to be folded, the system shall minimise its windows and leave it running.
 - R4 When a launcher such as Steam or Heroic is blocked, the system shall close or fold the games and apps it started too.
-- R5 While a warning runs, the system shall keep a small window in the top right corner, above the others and without taking the keyboard, with the guard, each app's name and the time left.
+- R5 While a warning runs, the system shall keep a small window in the top right corner, above the others and without taking the keyboard, with the guard, each app's name and the time left. It shall show nothing before it is in that corner.
 - R6 When an app opened during a lock was closed or folded, the system shall show the block screen with its name, when it is free again and the profile's message.
 - R7 While the Window Calls extension is off, the system shall quit the blocked apps it would have folded.
 - R8 The system shall never close or fold GNOME Shell, GNOME Settings or afe-lock.
@@ -56,6 +57,7 @@ A lock acts on the right app, all of it, and nothing else.
 - A7 (R7) Given the extension off and a blocked app of a fold group, then it is quit. [T-DESK-014]
 - A8 (R8) Given a group listing GNOME Settings and afe-lock, when the profile is locked, then neither is touched. [T-DESK-015]
 - A9 (R9) Given a 5 minute warning that was closed, it returns at 1:00 left and can be closed again; a 1 minute warning returns at 0:10. [T-DESK-016]
+- A10 (R5) Given a warning window that has just opened, then it is moved to its corner at once, not at the next look, and the system says whether it was there to move. [T-DESK-071]
 
 ## Decisions
 

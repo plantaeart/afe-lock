@@ -189,6 +189,63 @@ fn test_t_gui_128_a_press_anywhere_in_a_field_gives_it_the_cursor() {
 }
 
 #[test]
+fn test_t_gui_130_a_finger_slid_along_a_field_moves_the_cursor() {
+    use gpui_kit::{Modifiers, TouchEvent, TouchId, TouchPhase, point, px};
+
+    let mut cx = TestAppContext::single();
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        base::apply(Look::default(), true, false, cx);
+    });
+    let mut state = None;
+    let window = cx.add_window(|window, cx| {
+        let field = base::text_state(window, cx, "Name", "Group 1 focus evening");
+        state = Some(field.clone());
+        let view = cx.new(|_| Field(field));
+        gpui_kit::base::Root::new(view, window, cx)
+    });
+    let state = state.unwrap();
+    let mut cx = gpui_kit::VisualTestContext::from_window(window.into(), &cx);
+    cx.run_until_parked();
+    cx.update(|window, cx| base::focus_all(&state, window, cx));
+    cx.run_until_parked();
+    let field = cx.debug_bounds("Name").unwrap();
+    let middle = field.origin.y + field.size.height / 2.;
+    let at = |x: f32| point(field.origin.x + px(x), middle);
+
+    // Left, then right at once, while the first is still coasting. Each lift is past the last
+    // move: that stretch counts too.
+    // Then lifts across the whole text, on both halves of its letters.
+    let mut slides = vec![(180., 120., 60.), (60., 90., 140.)];
+    slides.extend((0..16).map(|step| (190., 170., 25. + 7. * step as f32)));
+    let mut slid_to = Vec::new();
+    for (touch, &(from, through, lift)) in (1..).zip(&slides) {
+        for (phase, position) in [
+            (TouchPhase::Started, at(from)),
+            (TouchPhase::Moved, at(through)),
+            (TouchPhase::Ended, at(lift)),
+        ] {
+            cx.simulate_event(TouchEvent {
+                id: TouchId(touch),
+                phase,
+                position,
+                ..Default::default()
+            });
+            cx.run_until_parked();
+        }
+        slid_to.push(cx.update(|_, cx| state.read(cx).selected_range()));
+    }
+
+    for (&(_, _, lift), slid_to) in slides.iter().zip(slid_to) {
+        cx.simulate_click(at(lift), Modifiers::none());
+        cx.run_until_parked();
+        let tapped = cx.update(|_, cx| state.read(cx).selected_range());
+        assert!(tapped.is_empty() && tapped.start > 0, "{tapped:?}");
+        assert_eq!(slid_to, tapped, "lifted at {lift}");
+    }
+}
+
+#[test]
 fn test_t_gui_129_every_icon_one_can_pick_has_a_drawing_of_its_own() {
     let drawn: std::collections::BTreeSet<&str> = afe_lock_core::ICONS
         .iter()
