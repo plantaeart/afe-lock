@@ -41,7 +41,7 @@ impl Render for Preview {
             .size_full()
             .bg(hex(c.background))
             .text_color(hex(c.text))
-            .child(BaseTitleBar::new("AFE lock"))
+            .child(BaseTitleBar)
             .child(
                 div()
                     .flex()

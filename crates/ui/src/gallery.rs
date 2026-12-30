@@ -430,10 +430,7 @@ impl Gallery {
                 _ => BaseProgressRing::new(id, 0.35, "8:45"),
             }
             .into_any_element(),
-            Kind::TitleBar => div()
-                .w(px(520.))
-                .child(BaseTitleBar::new("AFE lock"))
-                .into_any_element(),
+            Kind::TitleBar => div().w(px(520.)).child(BaseTitleBar).into_any_element(),
             Kind::SideBar => {
                 if live {
                     let pick = cx.listener(|this, index: &usize, _, cx| {
@@ -874,7 +871,7 @@ impl Render for Gallery {
             .bg(hex(c.background))
             .text_color(hex(c.text))
             .text_size(px(15.))
-            .child(BaseTitleBar::new("AFE lock gallery"))
+            .child(BaseTitleBar)
             .child(
                 div()
                     .id("gallery")

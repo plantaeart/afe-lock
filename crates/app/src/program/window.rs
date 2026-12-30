@@ -104,7 +104,7 @@ impl gpui_kit::Render for Titled {
             .flex()
             .flex_col()
             .size_full()
-            .child(BaseTitleBar::new("AFE lock"))
+            .child(BaseTitleBar)
             .child(div().flex_1().min_h_0().child(self.0.clone()))
     }
 }

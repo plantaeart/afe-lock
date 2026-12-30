@@ -16,6 +16,7 @@ The format is [Keep a Changelog](https://keepachangelog.com); versions follow
   waiting for a restart.
 - Ready-made Focus: Pomodoro Work, Pomodoro Study and Wind down. Starting one makes groups of
   the social, games, video, shopping, messaging or news apps found on your devices.
+- On a computer, the window's header shows only the logo, in the middle.
 
 ### Changed
 
