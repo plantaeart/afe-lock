@@ -409,7 +409,6 @@ impl<B: Backend> Screens<B> {
             .map(|profile| {
                 let about = match self.opened_as(&profile.id) {
                     Some((_, Opening::Off)) => "Off until you relock it".to_owned(),
-                    Some((_, Opening::NextLock)) => "Open until the next lock".to_owned(),
                     Some((_, Opening::Unlockable)) => "You choose at the next lock".to_owned(),
                     _ => match self.model.next.iter().find(|n| n.profile == profile.id) {
                         Some(next) => format!("Next: {}", next.at),
@@ -476,10 +475,6 @@ impl<B: Backend> Screens<B> {
             this.ask_lock(id.clone(), cx);
         });
         match self.opened_as(profile) {
-            Some((open, Opening::NextLock)) => BaseButton::new(("relock", open), "Lock now")
-                .secondary()
-                .icon(IconName::Lock)
-                .on_click(ask),
             Some((open, Opening::Off | Opening::Unlockable)) => {
                 BaseButton::new(("relock", open), "Relock")
                     .secondary()
@@ -690,7 +685,7 @@ impl<B: Backend> Screens<B> {
                         .secondary()
                         .countdown(*part, *left);
                 let about =
-                    emergency.then(|| note("Emergency unlock: confirm when the hour is over.", cx));
+                    emergency.then(|| note("Emergency unlock: confirm when the wait is over.", cx));
                 self.centred_column()
                     .child(row.child(wait))
                     .children(about)

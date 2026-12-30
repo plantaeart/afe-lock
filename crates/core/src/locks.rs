@@ -106,10 +106,6 @@ impl Core {
         for windows in self.live.windows.values_mut() {
             windows.retain(|_, w| w.end_utc > now.utc - 2 * 86_400);
         }
-        for (profile, opened) in &mut self.live.opened_windows {
-            let windows = self.live.windows.get(profile);
-            opened.retain(|start| windows.is_some_and(|w| w.contains_key(start)));
-        }
     }
 
     /// The running intervals of a profile, as (start, end in UTC).
@@ -124,11 +120,7 @@ impl Core {
             .into_iter()
             .filter(|(start, _)| !known.is_some_and(|k| k.contains_key(start)))
             .map(|(start, end)| (start, self.utc_of(end)));
-        let opened = self.live.opened_windows.get(&profile.id);
-        begun
-            .chain(coming)
-            .filter(|(start, _)| !opened.is_some_and(|o| o.contains(start)))
-            .collect()
+        begun.chain(coming).collect()
     }
 
     /// The locks of a profile, temporary unlocks aside: what makes it "locked".
@@ -154,7 +146,6 @@ impl Core {
                 .unwrap_or(today)
                 .and_time(Default::default()),
         );
-        let opened = self.live.opened_time.get(&profile.id);
         let timed_today = profile.daily_days.contains(&weekday);
         for (timed, rule, _) in self.data.times(profile).filter(|_| timed_today) {
             let Some(limit) = self.data.daily_limit(timed, weekday) else {
@@ -170,9 +161,7 @@ impl Core {
                 });
             let extra = if in_front { at.ahead } else { 0 };
             let key = timed.key();
-            if self.used(&key, at) + extra >= u64::from(limit) * 60
-                && opened.and_then(|o| o.get(key.as_ref())) != Some(&today)
-            {
+            if self.used(&key, at) + extra >= u64::from(limit) * 60 {
                 holds.push(Hold {
                     timed: Some(timed),
                     until: midnight,
@@ -241,7 +230,7 @@ impl Core {
             let pause = self.live.pause.get(&profile.id).filter(|p| at.run < p.end);
             for hold in self.holds(profile, at) {
                 // Only the emergency unlock opens a used-up time.
-                let kept = pause.is_none() || hold.timed.is_some();
+                let kept = pause.is_none_or(|p| !p.all && hold.timed.is_some());
                 let handling = match hold.timed {
                     Some(Timed::Group(group)) => {
                         self.handling(profile.groups.get_key_value(group).into_iter(), app)

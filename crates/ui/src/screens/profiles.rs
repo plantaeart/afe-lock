@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use afe_lock_core::{
-    App, Confirm, EVERY_DAY, ICONS, Id, Method, OnOpen, Platform, Profile, Rule, Weekly, next_name,
-    rule_stricter,
+    App, Confirm, EMERGENCY_MINUTES, EVERY_DAY, ICONS, Id, Method, OnOpen, Platform, Profile, Rule,
+    Weekly, next_name, rule_stricter,
 };
 use chrono::{NaiveTime, Timelike as _, Weekday};
 use gpui_kit::assets::IconName;
@@ -216,12 +216,25 @@ fn way_out(profile: &Profile) -> String {
         }
     }
     if unlock.emergency {
-        ways.push("emergency unlock".to_owned());
+        ways.push(format!(
+            "emergency unlock ({} wait, {} open)",
+            length(unlock.emergency_wait),
+            length(unlock.emergency_open)
+        ));
     }
     if ways.is_empty() {
         "no way out before the end".to_owned()
     } else {
         ways.join(", ")
+    }
+}
+
+/// 20 min, 30 min, 1 hour.
+fn length(minutes: u32) -> String {
+    if minutes == 60 {
+        "1 hour".to_owned()
+    } else {
+        format!("{minutes} min")
     }
 }
 
@@ -1093,6 +1106,25 @@ impl<B: Backend> Screens<B> {
                 .child(note(only, cx));
             parts.push(only.into_any_element());
         }
+        // A row of set lengths to pick one from.
+        let minutes = |id: &'static str,
+                       values: &'static [u32],
+                       now: u32,
+                       set: fn(&mut Profile, u32),
+                       cx: &mut Context<Self>| {
+            let labels = values.iter().map(|&v| length(v));
+            BaseSegmented::new(id, labels)
+                .chosen(values.iter().position(|&v| v == now).unwrap_or(0))
+                .disabled(locked)
+                .on_pick(cx.listener(move |this, index: &usize, _, cx| {
+                    if let (Some(form), Some(&value)) = (&mut this.profile, values.get(*index)) {
+                        set(&mut form.profile, value);
+                    }
+                    this.error = None;
+                    cx.notify();
+                }))
+                .into_any_element()
+        };
         parts.extend([switch(
             "by-waiting",
             "Unlock by waiting, then confirming",
@@ -1107,25 +1139,6 @@ impl<B: Backend> Screens<B> {
             cx,
         )]);
         if waits {
-            let minutes = |id: &'static str,
-                           values: &'static [u32],
-                           now: u32,
-                           set: fn(&mut Profile, u32),
-                           cx: &mut Context<Self>| {
-                let labels = values.iter().map(|v| format!("{v} min"));
-                BaseSegmented::new(id, labels)
-                    .chosen(values.iter().position(|&v| v == now).unwrap_or(0))
-                    .disabled(locked)
-                    .on_pick(cx.listener(move |this, index: &usize, _, cx| {
-                        if let (Some(form), Some(&value)) = (&mut this.profile, values.get(*index))
-                        {
-                            set(&mut form.profile, value);
-                        }
-                        this.error = None;
-                        cx.notify();
-                    }))
-                    .into_any_element()
-            };
             let explain = |id: &'static str, text: &'static str, cx: &Ui| {
                 div()
                     .debug_selector(move || id.into())
@@ -1223,11 +1236,29 @@ impl<B: Backend> Screens<B> {
         }
         parts.push(switch(
             "urgent",
-            "Emergency unlock (1 hour wait, once a week)",
+            "Emergency unlock (once a week)",
             unlock.emergency,
             |p, on| p.unlock.emergency = on,
             cx,
         ));
+        if unlock.emergency {
+            parts.push(subheading("Emergency wait").into_any_element());
+            parts.push(minutes(
+                "emergency-wait",
+                &EMERGENCY_MINUTES,
+                unlock.emergency_wait,
+                |p, v| p.unlock.emergency_wait = v,
+                cx,
+            ));
+            parts.push(subheading("Then everything opens for").into_any_element());
+            parts.push(minutes(
+                "emergency-open",
+                &EMERGENCY_MINUTES,
+                unlock.emergency_open,
+                |p, v| p.unlock.emergency_open = v,
+                cx,
+            ));
+        }
         parts
     }
 
@@ -1400,6 +1431,10 @@ impl<B: Backend> Screens<B> {
             ComplexProfileRow::new(shown.name.clone(), shown.icon.clone(), shown.about.clone())
                 .devices(desktop, phone)
                 .opened(opened);
+        if profile.unlock.emergency {
+            let unlock = &profile.unlock;
+            row = row.emergency(unlock.emergency_wait, unlock.emergency_open);
+        }
         if let Some((word, unlocked)) = shown.state {
             row = row.state(word, unlocked);
         }

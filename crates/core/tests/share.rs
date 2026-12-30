@@ -134,7 +134,8 @@ fn test_t_unit_100_time_used_on_either_counts_and_so_does_an_emergency() {
     minutes(&mut a, &mut b, 60);
     a.core.confirm(&work()).unwrap();
     exchange(&mut a, &mut b);
-    b.core.lock_now("work", 30, false).unwrap();
+    // Longer than what is left of the lock still running.
+    b.core.lock_now("work", 90, false).unwrap();
     assert_eq!(
         b.core.request(&work(), true),
         Err(Refusal::EmergencyAlreadyUsed)

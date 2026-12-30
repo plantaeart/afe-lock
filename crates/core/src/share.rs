@@ -306,7 +306,7 @@ impl Core {
         let used = now.utc.saturating_sub_unsigned(age);
         let last = self.data.emergency.entry(id.into()).or_insert(used);
         *last = (*last).max(used);
-        self.open_until_next_lock(id);
+        self.open_for_emergency(id, age);
     }
 
     /// Keeps the newer of each record, unless it would loosen a lock running here.
@@ -406,7 +406,7 @@ impl Core {
             return false;
         }
         if !locked {
-            self.forget_windows(&id);
+            self.live.windows.remove(&id);
         }
         true
     }

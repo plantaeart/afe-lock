@@ -233,7 +233,8 @@ fn test_t_unit_066_backup_holds_everything() {
 fn test_t_unit_067_import_keeps_the_newest_of_each_record() {
     let mut s = full();
     let backup = s.core.export();
-    s.minutes(5);
+    // Opened by the emergency unlock, it stays locked until its lock ends.
+    s.minutes(60);
     s.group("fun", &["game", "video"]);
     s.core.delete_profile("p").unwrap();
     s.core.import(&backup).unwrap();

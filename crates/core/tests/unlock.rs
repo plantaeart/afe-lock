@@ -147,26 +147,24 @@ fn test_t_unit_019_open_for_some_minutes_then_unlockable_again() {
 }
 
 #[test]
-fn test_t_unit_020_an_emergency_unlock_opens_until_the_next_lock() {
+fn test_t_unit_020_an_emergency_unlock_opens_for_its_time_then_locks_again() {
     let mut s = Sim::at(&monday("09:30"));
     s.group("fun", &["game"]);
     let mut profile = profile("p", &["fun"]);
-    profile.weekly = vec![
-        weekly(&[Mon], "09:00", "12:00"),
-        weekly(&[Mon], "14:00", "15:00"),
-    ];
+    profile.weekly = vec![weekly(&[Mon], "09:00", "12:00")];
     profile.unlock.emergency = true;
+    profile.unlock.emergency_open = 20;
     s.core.save_profile(profile).unwrap();
     s.core.lock_now("p", 2 * 60, false).unwrap();
     emergency(&mut s, "p");
 
     assert!(!s.blocked("game"));
     let open = s.core.status("p").unwrap().open;
-    assert_eq!(open, Some(Opened::UntilNextLock));
-    s.minutes(3 * 60);
-    assert!(!s.blocked("game"), "open between the two intervals");
-    s.minutes(30);
-    assert!(s.blocked("game"), "the next interval locks again");
+    assert_eq!(open, Some(Opened::Until(s.clock.utc + 20 * 60)));
+    s.minutes(19);
+    assert!(!s.blocked("game"));
+    s.minutes(1);
+    assert!(s.blocked("game"), "locked again");
 }
 
 #[test]
@@ -206,6 +204,31 @@ fn test_t_unit_022_emergency_waits_an_hour_once_a_week() {
     );
     s.minutes(24 * 60);
     assert_eq!(s.core.request(&p(), true), Ok(()));
+
+    // A shorter wait is the profile's own; no other length than the three.
+    let mut s = Sim::at(&monday("08:00"));
+    s.group("fun", &["game"]);
+    let mut short = profile_of(&["fun"]);
+    short.unlock.emergency_wait = 45;
+    assert_eq!(
+        s.core.save_profile(short.clone()),
+        Err(Refusal::MethodNotAllowed)
+    );
+    short.unlock.emergency_wait = 30;
+    s.core.save_profile(short).unwrap();
+    s.core.lock_now("p", 8 * 60, false).unwrap();
+    s.core.request(&p(), true).unwrap();
+    s.minutes(29);
+    assert_eq!(s.core.confirm(&p()), Err(Refusal::NotYet));
+    s.minutes(1);
+    assert_eq!(s.core.confirm(&p()), Ok(()));
+}
+
+/// Profile `p` of these groups with the emergency unlock on.
+fn profile_of(groups: &[&str]) -> Profile {
+    let mut profile = profile("p", groups);
+    profile.unlock.emergency = true;
+    profile
 }
 
 #[test]
@@ -215,6 +238,8 @@ fn test_t_unit_023_emergency_opens_used_up_time() {
     s.minutes(60);
     s.core.confirm(&p()).unwrap();
     assert!(!s.blocked("game"));
+    s.minutes(60);
+    assert!(s.blocked("game"), "used up again once the hour is over");
 }
 
 #[test]
@@ -244,9 +269,13 @@ fn test_t_unit_044_a_shared_used_group_needs_every_profile() {
     other.unlock.emergency = true;
     daily(&mut other, "fun", 1);
     s.core.save_profile(other).unwrap();
-    emergency(&mut s, "p");
+    let q = Target::Profile("q".into());
+    s.core.request(&p(), true).unwrap();
+    s.core.request(&q, true).unwrap();
+    s.minutes(60);
+    s.core.confirm(&p()).unwrap();
     assert!(s.blocked("game"));
-    emergency(&mut s, "q");
+    s.core.confirm(&q).unwrap();
     assert!(!s.blocked("game"));
 }
 

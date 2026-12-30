@@ -67,13 +67,13 @@ fn a_lock_goes_from_waiting_to_unlockable_to_open_for_a_while() {
 }
 
 #[test]
-fn a_lock_opened_until_the_next_one_says_so() {
+fn an_emergency_unlock_says_until_when_it_is_open() {
     let mut sim = morning();
     sim.minutes(60);
     sim.core.request(&work(), true).unwrap();
     sim.minutes(60);
     sim.core.confirm(&work()).unwrap();
     let status = sim.core.status("work").unwrap();
-    assert_eq!(status.locked_until, None);
-    assert_eq!(status.open, Some(Opened::UntilNextLock));
+    assert!(status.locked_until.is_some(), "still a locked profile");
+    assert_eq!(status.open, Some(Opened::Until(sim.clock.utc + 3600)));
 }

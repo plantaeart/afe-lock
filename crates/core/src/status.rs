@@ -31,8 +31,6 @@ pub struct Status {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Opened {
     Until(i64),
-    /// Only after an emergency unlock.
-    UntilNextLock,
     /// Turned off until it is locked again.
     Off,
 }
@@ -133,9 +131,6 @@ impl Core {
             Some(pause) if now.run < pause.end => Some(Opened::Until(
                 now.utc.saturating_add_unsigned(pause.end - now.run),
             )),
-            _ if locked_until.is_none() && self.opened_until_next(profile, now) => {
-                Some(Opened::UntilNextLock)
-            }
             _ => None,
         };
         let run_to_utc = |run: u64| now.utc - (now.run.saturating_sub(run)).cast_signed();
@@ -156,25 +151,6 @@ impl Core {
             open,
             next_start: self.next_start(profile, now),
         })
-    }
-
-    /// Whether an interval or a used-up time of today was unlocked until the next lock.
-    fn opened_until_next(&self, profile: &Profile, now: Moment) -> bool {
-        let windows = self.live.windows.get(&profile.id);
-        let interval = self.live.opened_windows.get(&profile.id).is_some_and(|o| {
-            o.iter().any(|start| {
-                windows
-                    .and_then(|w| w.get(start))
-                    .is_some_and(|w| w.end_utc > now.utc)
-            })
-        });
-        let today = now.local.date();
-        interval
-            || self
-                .live
-                .opened_time
-                .get(&profile.id)
-                .is_some_and(|o| o.values().any(|&date| date == today))
     }
 
     /// shortcut: a change of daylight saving before the start is not counted.

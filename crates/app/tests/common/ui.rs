@@ -214,6 +214,8 @@ pub fn a_profile(id: &str, name: &str, group: &str) -> Profile {
         name: name.into(),
         groups: [(group.to_owned(), Rule::default())].into(),
         unlock: Unlock {
+            emergency_wait: 60,
+            emergency_open: 60,
             gate: Gate {
                 methods: [Method::Wait].into(),
                 wait_minutes: 5,

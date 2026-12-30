@@ -87,7 +87,7 @@ impl Core {
         self.data = data;
         let profiles: Vec<Id> = self.data.profiles.keys().cloned().collect();
         for profile in profiles {
-            self.forget_windows(&profile);
+            self.live.windows.remove(&profile);
         }
         Ok(())
     }

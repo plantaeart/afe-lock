@@ -14,9 +14,6 @@ use afe_lock_ui::screens::{
 };
 use chrono::{DateTime, Local, TimeDelta, Timelike};
 
-/// Seconds an emergency unlock takes to come.
-const EMERGENCY_WAIT: u64 = 3600;
-
 const SHADES: [(Shade, &str); 3] = [
     (Shade::System, "system"),
     (Shade::Light, "light"),
@@ -134,7 +131,7 @@ fn profile_way(seen: &SeenProfile, keys: &BTreeSet<Method>, clock: &Clock) -> Wa
         let total = match wait {
             Wait::Waiting {
                 emergency: true, ..
-            } => EMERGENCY_WAIT,
+            } => u64::from(unlock.emergency_wait) * 60,
             _ => u64::from(unlock.gate.wait_minutes) * 60,
         };
         return waiting(wait, total);
@@ -300,7 +297,6 @@ pub fn view(state: State) -> Model {
                     part: part(left, LONGEST_OPEN),
                 })
             }
-            Some(Opened::UntilNextLock) => Some(Opening::NextLock),
             Some(Opened::Off) => Some(Opening::Off),
             None => {
                 (status.unlockable && status.locked_until.is_none()).then_some(Opening::Unlockable)

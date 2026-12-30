@@ -10,7 +10,6 @@ use crate::share::What;
 
 /// How long a key just read can still be presented.
 pub const CONFIRM_SECONDS: u64 = 5 * 60;
-const EMERGENCY_WAIT_SECONDS: u64 = 3600;
 pub(crate) const EMERGENCY_EVERY_SECONDS: i64 = 7 * 86_400;
 
 pub(crate) fn fingerprint(code: &str) -> String {
@@ -49,14 +48,16 @@ impl Core {
             let Target::Profile(id) = target else {
                 return Err(Refusal::MethodNotAllowed);
             };
-            if !self
+            let Some(unlock) = self
                 .data
                 .profiles
                 .get(id)
-                .is_some_and(|p| p.value.unlock.emergency)
-            {
+                .map(|p| &p.value.unlock)
+                .filter(|u| u.emergency)
+            else {
                 return Err(Refusal::MethodNotAllowed);
-            }
+            };
+            let wait = u64::from(unlock.emergency_wait) * 60;
             if self
                 .data
                 .emergency
@@ -65,7 +66,7 @@ impl Core {
             {
                 return Err(Refusal::EmergencyAlreadyUsed);
             }
-            EMERGENCY_WAIT_SECONDS
+            wait
         } else {
             let gate = self.gate(target)?;
             if !gate.methods.contains(&Method::Wait) {
@@ -83,7 +84,7 @@ impl Core {
     }
 
     /// Confirms a wait that is over: a profile becomes unlockable, a session stops. The
-    /// emergency unlock opens every lock until the next one.
+    /// emergency unlock opens every lock for its time.
     pub fn confirm(&mut self, target: &Target) -> Result<(), Refusal> {
         if !self.is_locked(target) {
             return Err(Refusal::NotLocked);
@@ -115,7 +116,7 @@ impl Core {
             Target::Profile(id) => {
                 if pending.emergency {
                     self.data.emergency.insert(id.clone(), self.clock.utc);
-                    self.open_until_next_lock(id);
+                    self.open_for_emergency(id, 0);
                 } else {
                     self.live.unlocked.insert(id.clone());
                 }
@@ -195,7 +196,7 @@ impl Core {
                 let left = (u64::from(minutes) * 60).saturating_sub(age);
                 if left > 0 {
                     let end = self.clock.run + left;
-                    self.live.pause.insert(id.into(), Pause { end });
+                    self.live.pause.insert(id.into(), Pause { end, all: false });
                 } else {
                     self.live.pause.remove(id);
                 }
@@ -280,29 +281,18 @@ impl Core {
         Ok(())
     }
 
-    /// The emergency unlock: every lock of the profile, used-up times included.
-    pub(crate) fn open_until_next_lock(&mut self, id: &str) {
-        let Some(profile) = self.data.profiles.get(id).map(|p| &p.value) else {
+    /// The emergency unlock, made `age` seconds ago: every lock of the profile, used-up
+    /// times included, for the profile's emergency time.
+    pub(crate) fn open_for_emergency(&mut self, id: &str, age: u64) {
+        let Some(profile) = self.data.profiles.get(id) else {
             return;
         };
-        let now = self.moment(0);
-        let intervals: Vec<_> = self.intervals(profile, now);
-        let used_up: Vec<String> = self
-            .holds(profile, now)
-            .iter()
-            .filter_map(|h| h.timed.map(|t| t.key().into_owned()))
-            .collect();
-        self.remember_windows();
-        self.live
-            .opened_windows
-            .entry(id.into())
-            .or_default()
-            .extend(intervals.into_iter().map(|(start, _)| start));
-        let opened = self.live.opened_time.entry(id.into()).or_default();
-        for timed in used_up {
-            opened.insert(timed, now.local.date());
+        let minutes = u64::from(profile.value.unlock.emergency_open);
+        let left = (minutes * 60).saturating_sub(age);
+        if left > 0 {
+            let end = self.clock.run + left;
+            self.live.off.remove(id);
+            self.live.pause.insert(id.into(), Pause { end, all: true });
         }
-        self.live.lock_now.remove(id);
-        self.live.pause.remove(id);
     }
 }

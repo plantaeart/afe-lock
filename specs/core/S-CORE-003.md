@@ -47,9 +47,9 @@ The user can leave a lock, but only through the friction chosen beforehand.
 - R14 When the user relocks an unlockable, open or off profile, or starts lock now on it, the system shall lock it again: the next unlock waits again. Relocking is always allowed.
 - R15 When data saved with unlock minutes is read, the system shall keep it, with 5 confirm minutes; minutes still running stay open and then lock.
 - R7 When a profile is unlocked by anything but the emergency unlock, the system shall keep its used-up daily times blocked.
-- R8 If a profile has emergency unlock on, the system shall let the user confirm it 1 hour after asking, at most once in any 7 days.
-- R9 When an emergency unlock is confirmed, the system shall open every lock of that profile until the next lock period (an interval until the next one, lock now ends), used-up daily times until midnight included.
-- R10 If a daily time of a group or an app is used up for several profiles, the system shall keep it blocked until each of them is emergency unlocked.
+- R8 If a profile has emergency unlock on, the system shall let the user confirm it after the profile's emergency wait of 20, 30 or 60 minutes (60 unless chosen), at most once in any 7 days.
+- R9 When an emergency unlock is confirmed, the system shall open every lock of that profile, used-up daily times included, for its emergency time of 20, 30 or 60 minutes (60 unless chosen), then lock it again.
+- R10 If a daily time of a group or an app is used up for several profiles, the system shall keep it blocked until each of them is open by its emergency unlock at the same time.
 - R11 If a profile is locked only by used-up daily times, the system shall refuse its unlock methods and offer the emergency unlock alone.
 
 ## Invariants
@@ -63,12 +63,12 @@ The user can leave a lock, but only through the friction chosen beforehand.
 - A3 (R3) Given each physical method enabled and its key registered, when that key is presented, then the profile is unlockable at once. [T-UNIT-017]
 - A4 (R4) Given a wrong key, or the right key of a method that is off, then the profile stays locked. [T-UNIT-018]
 - A5 (R5, R6) Given an unlockable profile opened for 15 minutes, then the apps are free and blocked again at 15 minutes, when it can be opened again at once; other minutes are refused. [T-UNIT-019]
-- A6 (R9) Given an interval and a lock now, when the emergency unlock is confirmed, then both stay open until the next interval. [T-UNIT-020]
+- A6 (R9) Given an interval and a lock now with 20 emergency minutes, when the emergency unlock is confirmed, then both are open for 20 minutes and locked again after. [T-UNIT-020]
 - A7 (R7) Given a used-up time and a lock now, when the profile is unlocked, then the used-up group stays blocked and the others are free. [T-UNIT-021]
-- A8 (R8) Given emergency unlock on, when 59 minutes have passed it cannot be confirmed, at 60 it can, and a second one 6 days later is refused. [T-UNIT-022]
-- A9 (R9) Given a used-up time, when the emergency unlock is confirmed, then that group is free. [T-UNIT-023]
+- A8 (R8) Given emergency unlock on, when 59 minutes have passed it cannot be confirmed, at 60 it can, and a second one 6 days later is refused; with a 30 minute wait it can at 30; other minutes are refused at save. [T-UNIT-022]
+- A9 (R9) Given a used-up time, when the emergency unlock is confirmed, then that group is free, and blocked again once the emergency time is over. [T-UNIT-023]
 - A10 (I1) Given a profile with no method and emergency unlock off, when the user tries every unlock, then all are refused until the lock ends. [T-UNIT-024]
-- A11 (R10) Given a group used up for two profiles, when one is emergency unlocked it stays blocked, and when both are it opens. [T-UNIT-044]
+- A11 (R10) Given a group used up for two profiles with emergency unlocks asked together, when one is confirmed it stays blocked, and when both are it opens. [T-UNIT-044]
 - A12 (R7, R9) Given an app whose own time is used up, when the profile is emergency unlocked it opens. [T-UNIT-087]
 - A13 (R11) Given only a used-up time, then the wait method is refused and the block offers no way out without the emergency unlock. [T-UNIT-095]
 - A14 (R2, R5, R12) Given a confirmed wait, then the apps stay blocked, and a week and a restart later the profile can still be opened without waiting. [T-UNIT-106]

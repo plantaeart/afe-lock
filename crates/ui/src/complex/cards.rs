@@ -12,11 +12,13 @@ use gpui_kit::{
 };
 
 use crate::base::{
-    BaseProgressBar, BaseProgressRing, BaseTile, BaseTooltip, app_icon, hex, hue, icon, icon_tile,
-    note, subheading, tokens,
+    BaseProgressBar, BaseProgressRing, BaseTile, BaseTooltip, app_icon, drawing, hex, hue, icon,
+    icon_tile, note, subheading, tokens,
 };
 use crate::design::{Hue, glyph};
 use crate::face::{Face, face};
+
+const SIREN: &str = include_str!("../../../../assets/icons/siren.svg");
 
 /// An app as a card shows it: its own icon, its name when pointed at.
 #[derive(Clone, Debug)]
@@ -604,6 +606,8 @@ pub struct ComplexProfileRow {
     /// Its state while it runs, and whether it is open.
     state: Option<(SharedString, bool)>,
     opened: bool,
+    /// Its emergency unlock's wait and open time, in minutes.
+    emergency: Option<(u32, u32)>,
     groups: Vec<GroupChip>,
     apps: Vec<AppFace>,
     times: Vec<AnyElement>,
@@ -627,6 +631,7 @@ impl ComplexProfileRow {
             phone: false,
             state: None,
             opened: false,
+            emergency: None,
             groups: Vec::new(),
             apps: Vec::new(),
             times: Vec::new(),
@@ -657,6 +662,11 @@ impl ComplexProfileRow {
 
     pub fn apps(mut self, apps: Vec<AppFace>) -> Self {
         self.apps = apps;
+        self
+    }
+
+    pub fn emergency(mut self, wait: u32, open: u32) -> Self {
+        self.emergency = Some((wait, open));
         self
     }
 
@@ -705,7 +715,17 @@ impl RenderOnce for ComplexProfileRow {
                             .child(title(self.name.clone()).min_w_0().truncate())
                             .child(devices(self.desktop, self.phone, &self.name, cx)),
                     )
-                    .child(note(self.about, cx).text_xs()),
+                    .child(note(self.about, cx).text_xs())
+                    .children(self.emergency.map(|(wait, open)| {
+                        let said = format!("Emergency: {wait} min wait, {open} min open");
+                        div()
+                            .debug_selector(move || format!("emergency-{wait}-{open}"))
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .child(drawing(SIREN, 14.))
+                            .child(note(said, cx).text_xs())
+                    })),
             )
             .children(
                 self.state
