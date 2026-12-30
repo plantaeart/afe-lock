@@ -1004,7 +1004,7 @@ impl RenderOnce for ComplexFocusCard {
 type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 type Pick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 
-/// The 20 icons a group or a profile can have, ten to a line, fewer when narrow.
+/// The icons a group or a profile can have, ten to a line, fewer when narrow.
 #[derive(IntoElement)]
 pub struct ComplexIconPicker {
     phone: bool,

@@ -32,5 +32,5 @@ shot_profiles() {
 		38-profiles-opened
 }
 shot_focus() { scenes 19-focus 20-focus-new 21-focus-review 22-focus-running; }
-shot_settings() { scenes 24-settings 31-settings-paired 32-settings-code 35-settings-success; }
+shot_settings() { scenes 24-settings 31-settings-paired 32-settings-code 35-settings-success 39-settings-update; }
 shot_phone() { scenes 26-block 27-permissions; }

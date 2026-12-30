@@ -124,19 +124,19 @@ fn test_t_unit_042_a_group_alone_blocks_nothing_and_its_time_counts_once() {
 }
 
 #[test]
-fn test_t_unit_081_an_icon_is_one_of_the_20() {
+fn test_t_unit_081_an_icon_is_one_of_the_40() {
     let mut s = Sim::at(&monday("08:00"));
     let mut g = group("fun", &["game"]);
-    g.icon = "rocket".into();
+    g.icon = "unicorn".into();
     assert_eq!(s.core.save_group(g.clone()), Err(Refusal::UnknownIcon));
     g.icon = "moon".into();
     assert_eq!(s.core.save_group(g), Ok(()));
     assert_eq!(s.core.group("fun").unwrap().value.icon, "moon");
 
     let mut p = profile("p", &["fun"]);
-    p.icon = "rocket".into();
+    p.icon = "unicorn".into();
     assert_eq!(s.core.save_profile(p), Err(Refusal::UnknownIcon));
-    assert_eq!(ICONS.len(), 20);
+    assert_eq!(ICONS.len(), 40);
 }
 
 #[test]

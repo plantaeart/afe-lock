@@ -807,7 +807,7 @@ const CODE: &str = concat!(
 );
 
 /// The pages worth a picture, with the height that shows all of each.
-pub const PAGES: [(&str, Scenario, f32); 36] = [
+pub const PAGES: [(&str, Scenario, f32); 37] = [
     ("01-home-locked", Scenario::Locked, 820.),
     ("02-home-waiting", Scenario::Locked, 900.),
     ("03-home-ready", Scenario::Locked, 900.),
@@ -844,6 +844,7 @@ pub const PAGES: [(&str, Scenario, f32); 36] = [
     ("36-profile-wheel", Scenario::Free, 800.),
     ("37-home-several", Scenario::Locked, 1100.),
     ("38-profiles-opened", Scenario::Locked, 900.),
+    ("39-settings-update", Scenario::Free, 760.),
 ];
 
 impl Screens<Fake> {
@@ -858,6 +859,10 @@ impl Screens<Fake> {
             p if p.starts_with("home") => Section::Home,
             _ => Section::Profiles,
         };
+        if name == "settings-update" {
+            self.backend.release("9.9.9");
+            self.run(Action::CheckUpdate, window, cx);
+        }
         self.show(section, cx);
         let work = Target::Profile("work".into());
         match name {

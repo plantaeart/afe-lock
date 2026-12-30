@@ -122,14 +122,18 @@ pub fn icon_tile(name: &str, size: f32, cx: &App) -> Div {
     }
 }
 
-/// The ready-made Focus have pictures of their own.
-fn art(name: &str) -> Option<&'static str> {
-    match name {
-        "pomodoro-work" => Some(include_str!("../../../../assets/icons/pomodoro-work.svg")),
-        "pomodoro-study" => Some(include_str!("../../../../assets/icons/pomodoro-study.svg")),
-        "wind-down" => Some(include_str!("../../../../assets/icons/wind-down.svg")),
-        _ => None,
-    }
+macro_rules! drawings {
+    ($name:ident: $($icon:literal)*) => {
+        match $name {
+            $($icon => Some(include_str!(concat!("../../../../assets/icons/", $icon, ".svg"))),)*
+            _ => None,
+        }
+    };
+}
+
+/// The drawing of an icon one picks, or of a ready-made Focus.
+pub fn art(name: &str) -> Option<&'static str> {
+    drawings!(name: "gamepad-2" "message-circle" "play" "music" "users" "shopping-bag" "newspaper" "mail" "tv" "camera" "globe" "book-open" "briefcase" "code" "dumbbell" "moon" "heart" "dices" "wallet" "headphones" "smartphone" "film" "trophy" "football" "rocket" "brain" "coffee" "pizza" "plane" "car" "bed" "sun" "leaf" "flame" "palette" "graduation-cap" "chart" "bell" "paw" "star" "pomodoro-work" "pomodoro-study" "wind-down")
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
