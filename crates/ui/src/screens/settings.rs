@@ -9,9 +9,12 @@ use gpui_kit::{
     Styled as _, Window, div, px,
 };
 
-use super::{Action, Backend, Page, Paired, Question, Screens, Then, dark_window, kind_mark};
+use super::{
+    Action, Backend, Page, Paired, Question, Screens, Then, dark_window, kind_mark, network_steps,
+};
 use crate::base::{
-    BaseButton, BaseInput, BaseQr, BaseSegmented, focus_all, hex, icon, note, tokens,
+    BaseButton, BaseIconButton, BaseInput, BaseQr, BaseSegmented, focus_all, hex, icon, note,
+    tokens,
 };
 use crate::complex::{
     ComplexCard, ComplexNeedMarks, ComplexPaletteSwatch, ComplexSection, ComplexStatus,
@@ -185,30 +188,41 @@ impl<B: Backend> Screens<B> {
         let network = (paired && self.model.phone && asked).then(|| {
             let off = self.model.local_off;
             let (selector, said, button) = if off {
-                let allow = BaseButton::new("allow-local", "Allow")
+                let allow = BaseButton::new("allow-local", "Turn on")
+                    .secondary()
                     .on_click(self.on(Action::AllowLocalNetwork, cx));
                 (
                     "slow-sharing",
-                    "Sharing is slow: allow Nearby devices, so AFE lock can use your Wi-Fi.",
+                    "Sharing is slow: paired devices cannot reach each other over your Wi-Fi.",
                     allow,
                 )
             } else {
                 let stop = BaseButton::new("stop-local", "Turn off")
+                    .danger()
                     .on_click(self.on(Action::StopLocalNetwork, cx));
                 (
                     "fast-sharing",
-                    "Sharing goes over your Wi-Fi. To turn it off, on AFE lock's page: \
-                     Permissions, Nearby devices, Don't allow.",
+                    "Paired devices share directly over your Wi-Fi.",
                     stop,
                 )
             };
+            let open = self.menu == Some(("wifi-help", 0));
+            let name = "How to turn it on and off";
+            let help = BaseIconButton::new("wifi-help", IconName::CircleQuestionMark, name)
+                .on(open)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.menu = (!open).then_some(("wifi-help", 0));
+                    cx.notify();
+                }));
+            let explained = if open {
+                network_steps(self.model.brand).into()
+            } else {
+                Vec::new()
+            };
+            let status = ComplexStatus::new("Wi-Fi sharing", !off, said, button);
             div()
                 .debug_selector(move || selector.into())
-                .flex()
-                .flex_col()
-                .gap_2()
-                .child(ComplexStatus::new(!off, said))
-                .child(div().flex().child(button.secondary()))
+                .child(status.help(help, explained))
         });
         let section = ComplexSection::new("Devices")
             .child("Paired devices share profiles, groups and locks.")

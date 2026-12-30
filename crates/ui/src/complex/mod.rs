@@ -18,7 +18,7 @@ pub use layout::{
 };
 pub use lock::{ComplexBlockScreen, ComplexFocusTimer, ComplexLockWarning, ComplexPhoneBlock};
 pub use nav::{ComplexBottomBar, ComplexSideBar, NavItem};
-pub use need::{ComplexNeed, ComplexNeedMarks, ComplexStatus, NeedState};
+pub use need::{ComplexNeed, ComplexNeedMarks, ComplexStatus, HowTo, NeedState};
 pub use setup::{
     AppView, ComplexActions, ComplexAppPicker, ComplexIntervalEditor, ComplexSteps,
     ComplexUnlockEditor, PickApp,

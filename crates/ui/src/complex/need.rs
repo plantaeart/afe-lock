@@ -2,11 +2,12 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::{
-    AnyElement, App, ClickEvent, ElementId, FontWeight, InteractiveElement as _, IntoElement,
+    AnyElement, App, ClickEvent, Div, ElementId, FontWeight, InteractiveElement as _, IntoElement,
     ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
     Styled as _, Window, div, px,
 };
 
+use super::cards::pill;
 use crate::base::{hex, icon, note, tokens};
 
 type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -63,45 +64,133 @@ impl RenderOnce for ComplexNeedMarks {
     }
 }
 
-/// Something the phone may or may not do, said in words beside its mark.
-#[derive(IntoElement)]
-pub struct ComplexStatus {
-    on: bool,
-    said: SharedString,
+/// How to do one thing: its title, what to do in order, each a verb and what it is done to,
+/// and what to know besides.
+pub struct HowTo {
+    pub title: &'static str,
+    pub steps: &'static [(&'static str, &'static str)],
+    pub note: Option<&'static str>,
 }
 
-impl ComplexStatus {
-    pub fn new(on: bool, said: impl Into<SharedString>) -> Self {
-        ComplexStatus {
-            on,
-            said: said.into(),
-        }
-    }
-}
-
-impl RenderOnce for ComplexStatus {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let c = tokens(cx).c;
-        let (colour, mark) = if self.on {
-            (c.success, IconName::Check)
-        } else {
-            (c.danger, IconName::Close)
-        };
-        let dot = div()
+/// Numbered steps under a bold title, what to tap standing out.
+fn how_to(how: HowTo, cx: &App) -> Div {
+    let c = tokens(cx).c;
+    let steps = how.steps.iter().enumerate().map(|(index, &(verb, what))| {
+        let number = div()
             .flex()
             .flex_none()
             .items_center()
             .justify_center()
             .size(px(24.))
             .rounded_full()
-            .bg(hex(colour))
-            .text_color(hex(c.background))
-            .child(icon(mark, 14.));
+            .bg(hex(c.raised))
+            .text_sm()
+            .font_weight(FontWeight::BOLD)
+            .child((index + 1).to_string());
+        let words = div()
+            .flex()
+            .flex_wrap()
+            .flex_1()
+            .min_w_0()
+            .gap_1()
+            .child(verb)
+            .child(div().font_weight(FontWeight::BOLD).child(what));
         div()
             .flex()
+            .items_center()
             .gap_3()
-            .child(dot)
-            .child(div().flex_1().min_w_0().child(note(self.said, cx)))
+            .child(number)
+            .child(words)
+    });
+    div()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(div().font_weight(FontWeight::BOLD).child(how.title))
+        .children(steps)
+        .children(how.note.map(|said| note(said, cx).text_sm()))
+}
+
+/// Something the phone may or may not do: its name, a badge saying whether it is on, help
+/// that can be opened under them, what its state means and the button that changes it.
+#[derive(IntoElement)]
+pub struct ComplexStatus {
+    title: SharedString,
+    on: bool,
+    said: SharedString,
+    action: AnyElement,
+    help: Option<AnyElement>,
+    explained: Vec<HowTo>,
+}
+
+impl ComplexStatus {
+    pub fn new(
+        title: impl Into<SharedString>,
+        on: bool,
+        said: impl Into<SharedString>,
+        action: impl IntoElement,
+    ) -> Self {
+        ComplexStatus {
+            title: title.into(),
+            on,
+            said: said.into(),
+            action: action.into_any_element(),
+            help: None,
+            explained: Vec::new(),
+        }
+    }
+
+    /// `button` opens and closes the help; `open` is what it says while open.
+    pub fn help(mut self, button: impl IntoElement, open: Vec<HowTo>) -> Self {
+        self.help = Some(button.into_any_element());
+        self.explained = open;
+        self
+    }
+}
+
+impl RenderOnce for ComplexStatus {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let c = tokens(cx).c;
+        let (colour, mark, word, selector) = if self.on {
+            (c.success, IconName::Check, "On", "badge-on")
+        } else {
+            (c.danger, IconName::Close, "Off", "badge-off")
+        };
+        let badge = pill(word.into(), hex(colour), Some(mark));
+        let title = div()
+            .debug_selector(|| "status-title".into())
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(self.title);
+        let head = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_2()
+            .child(title)
+            .child(badge.debug_selector(move || selector.into()))
+            .children(self.help);
+        // Opened by a tap: a finger cannot point without touching.
+        let help = (!self.explained.is_empty()).then(|| {
+            div()
+                .debug_selector(|| "status-help".into())
+                .flex()
+                .flex_col()
+                .gap_4()
+                .p_4()
+                .rounded(px(16.))
+                .border_1()
+                .border_color(hex(c.border))
+                .bg(hex(c.surface))
+                .children(self.explained.into_iter().map(|how| how_to(how, cx)))
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(head)
+            .children(help)
+            .child(note(self.said, cx))
+            .child(div().flex().child(self.action))
     }
 }
 

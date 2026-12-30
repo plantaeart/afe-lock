@@ -33,7 +33,7 @@ use crate::complex::{
 };
 use crate::design::{Motion, Tier, Tone, glyph, tier};
 use crate::face::{Face, face};
-pub use checklist::steps;
+pub use checklist::{network_steps, steps};
 use folding::Folding;
 pub use model::*;
 

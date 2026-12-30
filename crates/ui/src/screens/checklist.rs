@@ -7,7 +7,7 @@ use gpui_kit::{
 
 use super::{Action, Backend, Brand, Permission, Screens};
 use crate::base::{BaseButton, BaseProgressRing, hex, hue, note, tokens};
-use crate::complex::{ComplexNeed, NeedState};
+use crate::complex::{ComplexNeed, HowTo, NeedState};
 use crate::design::Hue;
 
 /// The way to allow it on this brand and Android version, and whether it is the general one.
@@ -58,6 +58,44 @@ pub fn steps(brand: Brand, permission: Permission, android: u32) -> (Vec<&'stati
         steps.push("Greyed out? In AFE lock's App info, tap ⋮, then Allow restricted settings");
     }
     (steps, brand == Brand::Other)
+}
+
+/// How to turn the local network on and off on this brand: general words where not tried.
+pub fn network_steps(brand: Brand) -> [HowTo; 2] {
+    let (asked_nothing, off, off_note): (_, &[_], _) = match brand {
+        Brand::OnePlus | Brand::Samsung => (
+            "Android asks nothing? Tap Permissions, then Nearby devices, then Allow.",
+            &[
+                ("Tap", "Turn off"),
+                ("Tap", "Permissions"),
+                ("Tap", "Nearby devices"),
+                ("Choose", "Don't allow"),
+            ],
+            None,
+        ),
+        Brand::Other => (
+            "Android asks nothing? In Settings, open Apps, AFE lock, Permissions, then allow \
+             Nearby devices.",
+            &[
+                ("Tap", "Turn off"),
+                ("Open", "Permissions"),
+                ("Refuse", "Nearby devices"),
+            ],
+            Some("Names may differ on your phone."),
+        ),
+    };
+    [
+        HowTo {
+            title: "Turn on",
+            steps: &[("Tap", "Turn on"), ("Tap", "Allow")],
+            note: Some(asked_nothing),
+        },
+        HowTo {
+            title: "Turn off",
+            steps: off,
+            note: off_note,
+        },
+    ]
 }
 
 /// Its name and why it is asked.

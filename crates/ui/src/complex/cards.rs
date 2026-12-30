@@ -109,7 +109,7 @@ fn devices(desktop: bool, phone: bool, of: &SharedString, cx: &App) -> Div {
         .children(phone.then(|| mark("phone", IconName::Smartphone)))
 }
 
-fn pill(text: SharedString, color: Hsla, mark: Option<IconName>) -> Div {
+pub(super) fn pill(text: SharedString, color: Hsla, mark: Option<IconName>) -> Div {
     div()
         .flex()
         .flex_none()

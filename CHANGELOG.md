@@ -10,7 +10,8 @@ The format is [Keep a Changelog](https://keepachangelog.com); versions follow
 - While a paired device's icons arrive, each one spins and a bar counts them, as 34/137,
   then turns green once they are all there.
 - The phone asks to use your Wi-Fi when pairing, so sharing goes straight to the computer.
-  Settings keeps saying whether it does, with a button to allow it or turn it off.
+  Settings keeps saying whether it does, with an On or Off badge, a button to turn it on or
+  off, and help saying how.
 - On the phone, Settings shows beside "What AFE lock needs" which steps are done, off or
   waiting for a restart.
 

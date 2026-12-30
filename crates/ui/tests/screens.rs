@@ -10,7 +10,7 @@ use afe_lock_ui::design::{Look, PALETTES};
 use afe_lock_ui::screens::fake::{Fake, Scenario};
 use afe_lock_ui::screens::{
     Action, AppItem, Backend as _, Brand, Model, Notice, Opening, Permission, Screens, Section,
-    Syncing,
+    Syncing, network_steps,
 };
 use gpui_kit::{
     AppContext as _, Entity, Modifiers, ScrollDelta, ScrollWheelEvent, TestAppContext,
@@ -1397,6 +1397,26 @@ fn test_t_gui_120_the_sharing_status_stays_with_a_way_to_change_it() {
     ui.go(Section::Settings);
     ui.click("pair-computer");
     ui.click("paired-1");
+    assert!(ui.shows("badge-off") && !ui.shows("badge-on"));
+    let title = ui.cx.debug_bounds("status-title").unwrap();
+    let under = ui.cx.debug_bounds("allow-local").unwrap();
+    assert!(title.bottom() <= under.top(), "{title:?} {under:?}");
+    let badge = ui.cx.debug_bounds("badge-off").unwrap();
+    assert!(badge.left() >= title.right() && badge.top() < title.bottom());
+    assert!(!ui.shows("status-help"));
+    ui.click("wifi-help");
+    let help = ui.cx.debug_bounds("status-help").unwrap();
+    assert!(help.right() <= px(360.), "{help:?}");
+    ui.click("wifi-help");
+    assert!(!ui.shows("status-help"));
+    let general = |brand| {
+        let notes = network_steps(brand).into_iter().filter_map(|how| how.note);
+        notes.collect::<String>().contains("may differ")
+    };
+    assert!(general(Brand::Other) && !general(Brand::OnePlus) && !general(Brand::Samsung));
+    let how = network_steps(Brand::OnePlus);
+    assert_eq!([how[0].title, how[1].title], ["Turn on", "Turn off"]);
+    assert_eq!(how[1].steps.last(), Some(&("Choose", "Don't allow")));
     ui.click("allow-local");
     let said = ui.cx.debug_bounds("fast-sharing").unwrap();
     assert!(said.right() <= px(360.), "{said:?}");
