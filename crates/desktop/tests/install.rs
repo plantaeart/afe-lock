@@ -7,6 +7,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
 use std::process::Command;
+use std::time::{Duration, SystemTime};
 
 use afe_lock_desktop::install_linux::{Home, install, uninstall};
 use afe_lock_desktop::new_id;
@@ -17,11 +18,19 @@ struct Sim {
 }
 
 impl Sim {
-    /// Installed from a program that only says how it was started.
-    fn installed() -> Sim {
-        // A space, as a home folder may have.
+    /// A home of its own, with nothing installed. A space, as a home folder may have.
+    fn root() -> PathBuf {
         let root = std::env::temp_dir().join(format!("afe-lock install {}", new_id()));
         fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    fn installed() -> Sim {
+        Sim::installed_in(Sim::root())
+    }
+
+    /// Installed from a program that only says how it was started.
+    fn installed_in(root: PathBuf) -> Sim {
         let program = root.join("built");
         fs::write(&program, "#!/bin/sh\necho \"$1 $LD_LIBRARY_PATH\"\n").unwrap();
         fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
@@ -64,6 +73,25 @@ fn test_t_desk_025_the_service_is_restarted_however_it_ended() {
     for line in ["Restart=always", "RestartSec=2", "StartLimitIntervalSec=0"] {
         assert!(unit.lines().any(|l| l == line), "{line}");
     }
+}
+
+#[test]
+fn test_t_desk_051_an_icon_index_made_by_another_app_does_not_hide_the_logo() {
+    let root = Sim::root();
+    let icons = root.join(".local/share/icons/hicolor");
+    fs::create_dir_all(icons.join("scalable/apps")).unwrap();
+    fs::write(icons.join("icon-theme.cache"), "another app's").unwrap();
+    let before = SystemTime::now() - Duration::from_secs(3600);
+    for path in [icons.join("icon-theme.cache"), icons.clone()] {
+        fs::File::open(path).unwrap().set_modified(before).unwrap();
+    }
+
+    let _sim = Sim::installed_in(root);
+
+    // The desktop trusts the index until its folder is newer, to the second.
+    let changed = |path: PathBuf| fs::metadata(path).unwrap().modified().unwrap();
+    let index = changed(icons.join("icon-theme.cache"));
+    assert!(changed(icons) >= index + Duration::from_secs(1));
 }
 
 #[test]

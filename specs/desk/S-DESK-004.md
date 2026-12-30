@@ -24,6 +24,7 @@ tests:
   - T-DESK-029
   - T-DESK-030
   - T-DESK-033
+  - T-DESK-051
 risk: critical
 ---
 
@@ -39,7 +40,7 @@ A blocker that only works while its window is open blocks nothing.
 - R4 The system shall run only one service per user.
 - R5 The window shall read and change what is set up and locked only through the service.
 - R6 If the service is not running, the window shall say so and offer to start it.
-- R7 When the user installs, the system shall add the service and afe-lock in the app menu; uninstalling removes both and keeps the data.
+- R7 When the user installs, the system shall add the service and afe-lock in the app menu, with its logo shown; uninstalling removes both and keeps the data.
 - R8 While the window is open, the system shall show a change the service made, such as a lock starting, within 2 seconds.
 
 ## Invariants
@@ -56,6 +57,7 @@ A blocker that only works while its window is open blocks nothing.
 - A6 (R6) Given no service, when the window is opened, then it says so and can start it. [T-DESK-029]
 - A7 (R7) Given an install then an uninstall in a temporary home, then the service and menu entry appear then vanish and the data stays. [T-DESK-030]
 - A8 (R8) Given an open window, when the service starts a scheduled lock, then the window shows it within 2 seconds. [T-DESK-033]
+- A9 (R7) Given an icon folder whose index another app made, when afe-lock is installed, then the index counts as outdated, so the desktop finds the logo. [T-DESK-051]
 
 ## Decisions
 

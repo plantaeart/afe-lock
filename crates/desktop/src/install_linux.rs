@@ -6,6 +6,7 @@ use std::fs;
 use std::io;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 /// The service's name for `systemctl`.
 pub const UNIT: &str = "afe-lock.service";
@@ -137,7 +138,10 @@ StartupWMClass=afe-lock
 "
     );
     write(&home.entry(), entry.as_bytes())?;
-    write(&home.icon(), ICON)
+    write(&home.icon(), ICON)?;
+    // Another app may have indexed this folder; the desktop reads only that index until the
+    // folder is newer than it.
+    fs::File::open(home.data.join("icons/hicolor"))?.set_modified(SystemTime::now())
 }
 
 /// Removes what [`install`] added. The data folder stays.
