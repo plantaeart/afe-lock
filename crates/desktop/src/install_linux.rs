@@ -15,6 +15,11 @@ pub const UNIT: &str = "afe-lock.service";
 
 const ICON: &[u8] = include_bytes!("../../../assets/logo/afe-lock.svg");
 
+/// The name of the top bar's icon: the logo drawn to read small.
+pub const TRAY_ICON: &str = "afe-lock-tray";
+
+const TRAY: &[u8] = include_bytes!("../../../assets/logo/afe-lock-small.svg");
+
 /// The folders of a user that an installation writes to.
 pub struct Home {
     bin: PathBuf,
@@ -81,6 +86,10 @@ impl Home {
 
     fn icon(&self) -> PathBuf {
         self.data.join("icons/hicolor/scalable/apps/afe-lock.svg")
+    }
+
+    fn tray_icon(&self) -> PathBuf {
+        self.icon().with_file_name(format!("{TRAY_ICON}.svg"))
     }
 }
 
@@ -153,6 +162,7 @@ StartupWMClass=afe-lock
     );
     write(&home.entry(), entry.as_bytes())?;
     write(&home.icon(), ICON)?;
+    write(&home.tray_icon(), TRAY)?;
     // Another app may have indexed this folder; the desktop reads only that index until the
     // folder is newer than it.
     fs::File::open(home.data.join("icons/hicolor"))?.set_modified(SystemTime::now())
@@ -164,6 +174,7 @@ pub fn uninstall(home: &Home) -> io::Result<()> {
         home.unit(),
         home.entry(),
         home.icon(),
+        home.tray_icon(),
         home.command(),
         home.program(),
     ];

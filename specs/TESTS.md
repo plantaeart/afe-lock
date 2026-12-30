@@ -342,3 +342,4 @@
 | `T-DESK-067` | `crates/desktop/tests/update.rs` | `S-UI-005` |
 | `T-DESK-068` | `crates/desktop/tests/share.rs` | `S-SYNC-001` |
 | `T-DESK-069` | `crates/desktop/tests/install.rs` | `S-UI-005` |
+| `T-DESK-070` | `crates/desktop/tests/service.rs` | `S-DESK-004` |

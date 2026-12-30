@@ -264,12 +264,28 @@ pub fn run() -> ExitCode {
         // Kept until the end: dropping the connection gives the name up.
         Ok(Some((_connection, service))) => {
             let _paired = share(&service);
+            let _icon = top_bar(&service);
             watch(service);
             ExitCode::SUCCESS
         }
         Ok(None) => already(),
         Err(error) => fail(format!("no desktop session: {error}")),
     }
+}
+
+/// The top bar's icon, held while the service runs: locking does not depend on it.
+#[cfg(target_os = "linux")]
+fn top_bar(service: &Arc<Mutex<Service<Linux>>>) -> Option<Tray> {
+    let service = service.clone();
+    let open = move || {
+        let shown = lock(&service).show_window();
+        if !shown {
+            open_window();
+        }
+    };
+    show_tray(open)
+        .inspect_err(|error| eprintln!("no top bar icon: {error}"))
+        .ok()
 }
 
 /// `afe-lock service`: runs until the user logs out.

@@ -10,6 +10,7 @@ refs:
   - crates/desktop/src/bus.rs
   - crates/app/src/program/service.rs
   - crates/desktop/src/install_linux.rs
+  - crates/desktop/src/tray.rs
 related:
   - S-DESK-002
   - S-DESK-003
@@ -25,6 +26,7 @@ tests:
   - T-DESK-030
   - T-DESK-033
   - T-DESK-051
+  - T-DESK-070
 risk: critical
 ---
 
@@ -42,6 +44,7 @@ A blocker that only works while its window is open blocks nothing.
 - R6 If the service is not running, the window shall say so and offer to start it.
 - R7 When the user installs, the system shall add the service and afe-lock in the app menu, with its logo shown; uninstalling removes both and keeps the data.
 - R8 While the window is open, the system shall show a change the service made, such as a lock starting, within 2 seconds.
+- R9 While the service runs, the system shall show the guard in the top bar, where the desktop has a place for it (GNOME: the AppIndicator extension). Pressing it, or its one menu entry, shall bring the app's window forward, or open one. It offers no way to stop the service.
 
 ## Invariants
 
@@ -58,6 +61,7 @@ A blocker that only works while its window is open blocks nothing.
 - A7 (R7) Given an install then an uninstall in a temporary home, then the service and menu entry appear then vanish and the data stays. [T-DESK-030]
 - A8 (R8) Given an open window, when the service starts a scheduled lock, then the window shows it within 2 seconds. [T-DESK-033]
 - A9 (R7) Given an icon folder whose index another app made, when afe-lock is installed, then the index counts as outdated, so the desktop finds the logo. [T-DESK-051]
+- A10 (R9) Given the app's window open, when the top bar icon is pressed, then that window comes forward and no other is asked for; with none open, one is. [T-DESK-070]
 
 ## Decisions
 
@@ -68,4 +72,4 @@ A blocker that only works while its window is open blocks nothing.
 ## Out of scope
 
 - Releases as an AppImage.
-- An icon in the top bar.
+- An icon in the top bar on Windows.

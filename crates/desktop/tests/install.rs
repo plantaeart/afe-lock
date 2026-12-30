@@ -128,6 +128,8 @@ fn test_t_desk_030_uninstalling_removes_what_was_added_and_keeps_the_data() {
         ".local/bin/afe-lock",
         ".local/lib/afe-lock/afe-lock",
         ".local/share/icons/hicolor/scalable/apps/afe-lock.svg",
+        // The top bar's.
+        ".local/share/icons/hicolor/scalable/apps/afe-lock-tray.svg",
     ];
     for path in added {
         assert!(sim.root.join(path).exists(), "{path}");
