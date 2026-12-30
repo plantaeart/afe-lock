@@ -52,7 +52,7 @@ fn supervise() -> ExitCode {
 mod system {
     use std::process::Command;
 
-    use afe_lock_desktop::install_linux::{self as install, Home, UNIT};
+    use afe_lock_desktop::install_linux::{self as install, Home, unit_name};
 
     /// What the installed program needs to find the libraries it was built with.
     const NEEDED: [&str; 2] = ["LD_LIBRARY_PATH", "VK_ADD_DRIVER_FILES"];
@@ -77,14 +77,17 @@ mod system {
         let program = std::env::current_exe().map_err(|e| e.to_string())?;
         install::install(&home, &program, &env).map_err(|e| e.to_string())?;
         systemctl(&["daemon-reload"])?;
-        systemctl(&["enable", UNIT])?;
-        systemctl(&["restart", UNIT])
+        // The try-out copy runs when asked to, not at every login.
+        if !afe_lock_desktop::is_try_out() {
+            systemctl(&["enable", &unit_name()])?;
+        }
+        systemctl(&["restart", &unit_name()])
     }
 
     pub fn remove() -> Result<(), String> {
         let home = Home::of_user().map_err(|e| e.to_string())?;
         // It may not be installed, or not running.
-        let _ = systemctl(&["disable", "--now", UNIT]);
+        let _ = systemctl(&["disable", "--now", &unit_name()]);
         install::uninstall(&home).map_err(|e| e.to_string())?;
         systemctl(&["daemon-reload"])
     }
@@ -99,7 +102,10 @@ mod system {
         let program = std::env::current_exe().map_err(|e| e.to_string())?;
         install::stop_running();
         install::install(&places, &program).map_err(|e| e.to_string())?;
-        install::register(&places)?;
+        // The try-out copy runs when asked to, not at every login.
+        if !afe_lock_desktop::is_try_out() {
+            install::register(&places)?;
+        }
         super::start_apart(&places.program(), &["supervise"]).map_err(|e| e.to_string())
     }
 
@@ -134,7 +140,10 @@ pub fn run(args: impl Iterator<Item = String>) -> ExitCode {
         ["supervise"] => supervise(),
         ["install"] => done(
             system::add(),
-            "Installed: AFE lock runs and is in the app menu.",
+            &format!(
+                "Installed: {} runs and is in the app menu.",
+                afe_lock_desktop::title()
+            ),
         ),
         ["uninstall"] => done(system::remove(), "Uninstalled. What you set up is kept."),
         _ => {

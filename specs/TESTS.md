@@ -349,3 +349,4 @@
 | `T-DESK-069` | `crates/desktop/tests/install.rs` | `S-UI-005` |
 | `T-DESK-070` | `crates/desktop/tests/service.rs` | `S-DESK-004` |
 | `T-DESK-071` | `crates/desktop/tests/desk.rs` | `S-DESK-002` |
+| `T-DESK-072` | `crates/desktop/tests/try_out.rs` | `S-DESK-004` |

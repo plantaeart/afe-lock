@@ -15,7 +15,7 @@ use std::thread::sleep;
 use std::time::Duration;
 
 use afe_lock_core::Rule;
-use common::{APP, PLUGGED as PHONE};
+use common::{APP, CODE, PLUGGED as PHONE};
 
 /// Seconds each cost is measured over.
 const MEASURED: u64 = 60;
@@ -174,7 +174,7 @@ impl Drop for AsFound {
 #[test]
 #[ignore = "needs a phone with the app installed: `just phone-check`"]
 fn test_t_and_032_a_screen_replaced_at_start_is_still_drawn() {
-    let screen = format!("{APP}/.MainActivity");
+    let screen = format!("{APP}/{CODE}.MainActivity");
     let copy = "/data/local/tmp/afe-lock-again.apk";
     let installed = PHONE.shell(&format!("pm path {APP} | grep base.apk"));
     PHONE.shell(&format!(

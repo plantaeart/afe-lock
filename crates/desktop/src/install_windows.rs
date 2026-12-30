@@ -10,6 +10,8 @@ use std::process::Command;
 use winsafe::prelude::*;
 use winsafe::{self as w, co};
 
+use crate::name::{slug, title};
+
 /// The value of the registry `Run` key that starts afe-lock at login.
 const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 
@@ -24,9 +26,9 @@ impl Places {
     /// The usual folders under these two of a user.
     pub fn under(roaming: &Path, local: &Path) -> Places {
         Places {
-            program: local.join(r"Programs\afe-lock"),
+            program: local.join("Programs").join(slug()),
             menu: roaming.join(r"Microsoft\Windows\Start Menu\Programs"),
-            data: local.join("afe-lock"),
+            data: local.join(slug()),
         }
     }
 
@@ -47,16 +49,16 @@ impl Places {
 
     /// The installed program.
     pub fn program(&self) -> PathBuf {
-        self.program.join("afe-lock.exe")
+        self.program.join(format!("{}.exe", slug()))
     }
 
     /// The program of the last version, which may still have been running.
     fn old(&self) -> PathBuf {
-        self.program.join("afe-lock.old.exe")
+        self.program.join(format!("{}.old.exe", slug()))
     }
 
     pub fn shortcut(&self) -> PathBuf {
-        self.menu.join("AFE lock.lnk")
+        self.menu.join(format!("{}.lnk", title()))
     }
 }
 
@@ -122,19 +124,28 @@ pub fn register(places: &Places) -> Result<(), String> {
     run_tool(
         "reg",
         &[
-            "add", RUN_KEY, "/v", "afe-lock", "/t", "REG_SZ", "/d", &start, "/f",
+            "add",
+            RUN_KEY,
+            "/v",
+            slug(),
+            "/t",
+            "REG_SZ",
+            "/d",
+            &start,
+            "/f",
         ],
     )
 }
 
 pub fn unregister() {
     // It may not be there.
-    let _ = run_tool("reg", &["delete", RUN_KEY, "/v", "afe-lock", "/f"]);
+    let _ = run_tool("reg", &["delete", RUN_KEY, "/v", slug(), "/f"]);
 }
 
 /// Stops every running afe-lock but this one.
 pub fn stop_running() {
     let others = format!("PID ne {}", std::process::id());
     // None running is as wanted.
-    let _ = run_tool("taskkill", &["/F", "/IM", "afe-lock.exe", "/FI", &others]);
+    let image = format!("{}.exe", slug());
+    let _ = run_tool("taskkill", &["/F", "/IM", &image, "/FI", &others]);
 }

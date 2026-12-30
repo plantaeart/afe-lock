@@ -12,6 +12,7 @@ use crate::apps::{Entry, of_kind};
 use crate::desk::{APP_WINDOW, Blocked, Desk, DeskError, Report, System};
 use crate::icons;
 use crate::known::{self, KnownApp};
+use crate::name::class;
 use crate::peers::{Device, Pairing, Shelf, Syncing};
 use crate::store::{Store, Trouble};
 
@@ -235,7 +236,7 @@ impl<S: System> Service<S> {
     pub fn show_window(&mut self) -> bool {
         let system = self.desk.system_mut();
         let open = system.windows().into_iter().flatten();
-        let Some(window) = open.into_iter().find(|w| w.class == APP_WINDOW) else {
+        let Some(window) = open.into_iter().find(|w| w.class == class(APP_WINDOW)) else {
             return false;
         };
         system.activate(window.id);

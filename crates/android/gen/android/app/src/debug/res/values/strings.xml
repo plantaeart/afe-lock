@@ -1,0 +1,4 @@
+<resources>
+    <!-- The try-out copy, installed beside the app in use. -->
+    <string name="app_name">AFE lock TEST</string>
+</resources>

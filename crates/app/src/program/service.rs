@@ -97,7 +97,7 @@ impl Render for BlockView {
 /// Options of a small window of its own, with `class` as its window class.
 fn options(class: &'static str, (width, height): (f32, f32), cx: &mut App) -> WindowOptions {
     // Windows gives no class to set: the service knows its windows by their title there.
-    let mut options = BaseTitleBar::window_options(if cfg!(windows) { class } else { "AFE lock" });
+    let mut options = BaseTitleBar::window_options(if cfg!(windows) { class } else { title() });
     options.app_id = Some(class.into());
     options.window_min_size = None;
     options.window_bounds = Some(WindowBounds::Windowed(Bounds::centered(
@@ -121,7 +121,8 @@ fn open_warning(
     cx: &mut App,
 ) -> Option<WindowHandle<Warning>> {
     let height = ComplexLockWarning::height(countdowns.len());
-    let mut options = options(WARNING_WINDOW, (ComplexLockWarning::WIDTH, height), cx);
+    let size = (ComplexLockWarning::WIDTH, height);
+    let mut options = options(afe_lock_desktop::class(WARNING_WINDOW), size, cx);
     // The card has round corners.
     options.window_background = WindowBackgroundAppearance::Transparent;
     report_failure(cx.open_window(options, |window, cx| {
@@ -144,7 +145,7 @@ fn open_window() {
 }
 
 fn open_block_screen(blocked: Blocked, twelve: bool, cx: &mut App) -> Option<WindowHandle<Root>> {
-    let options = options(BLOCK_WINDOW, (340., 520.), cx);
+    let options = options(afe_lock_desktop::class(BLOCK_WINDOW), (340., 520.), cx);
     report_failure(cx.open_window(options, |window, cx| {
         let view: AnyView = cx
             .new(|_| BlockView::new(blocked, twelve, open_window))

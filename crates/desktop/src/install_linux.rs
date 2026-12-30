@@ -10,13 +10,20 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::SystemTime;
 
+use crate::desk::APP_WINDOW;
+use crate::name::{class, slug, title};
+
 /// The service's name for `systemctl`.
-pub const UNIT: &str = "afe-lock.service";
+pub fn unit_name() -> String {
+    format!("{}.service", slug())
+}
 
 const ICON: &[u8] = include_bytes!("../../../assets/logo/afe-lock.svg");
 
 /// The name of the top bar's icon: the logo drawn to read small.
-pub const TRAY_ICON: &str = "afe-lock-tray";
+pub fn tray_icon_name() -> String {
+    format!("{}-tray", slug())
+}
 
 const TRAY: &[u8] = include_bytes!("../../../assets/logo/afe-lock-small.svg");
 
@@ -33,7 +40,7 @@ impl Home {
     pub fn under(home: &Path) -> Home {
         Home {
             bin: home.join(".local/bin"),
-            lib: home.join(".local/lib/afe-lock"),
+            lib: home.join(".local/lib").join(slug()),
             config: home.join(".config"),
             data: home.join(".local/share"),
         }
@@ -65,7 +72,7 @@ impl Home {
 
     /// Where afe-lock keeps what is set up and locked.
     pub fn data_folder(&self) -> PathBuf {
-        self.data.join("afe-lock")
+        self.data.join(slug())
     }
 
     fn program(&self) -> PathBuf {
@@ -73,23 +80,28 @@ impl Home {
     }
 
     fn command(&self) -> PathBuf {
-        self.bin.join("afe-lock")
+        self.bin.join(slug())
     }
 
     fn unit(&self) -> PathBuf {
-        self.config.join("systemd/user").join(UNIT)
+        self.config.join("systemd/user").join(unit_name())
     }
 
     fn entry(&self) -> PathBuf {
-        self.data.join("applications/afe-lock.desktop")
+        self.data
+            .join("applications")
+            .join(format!("{}.desktop", slug()))
     }
 
     fn icon(&self) -> PathBuf {
-        self.data.join("icons/hicolor/scalable/apps/afe-lock.svg")
+        self.data
+            .join("icons/hicolor/scalable/apps")
+            .join(format!("{}.svg", slug()))
     }
 
     fn tray_icon(&self) -> PathBuf {
-        self.icon().with_file_name(format!("{TRAY_ICON}.svg"))
+        self.icon()
+            .with_file_name(format!("{}.svg", tray_icon_name()))
     }
 }
 
@@ -130,9 +142,10 @@ pub fn install(home: &Home, program: &Path, env: &[(&str, String)]) -> io::Resul
     executable(&command)?;
 
     let command = command.display();
+    let (title, slug, class) = (title(), slug(), class(APP_WINDOW));
     let unit = format!(
         "[Unit]
-Description=AFE lock blocks apps
+Description={title} blocks apps
 PartOf=graphical-session.target
 After=graphical-session.target
 StartLimitIntervalSec=0
@@ -151,13 +164,13 @@ WantedBy=graphical-session.target
     let entry = format!(
         "[Desktop Entry]
 Type=Application
-Name=AFE lock
+Name={title}
 Comment=Block distracting apps
 Exec=\"{command}\"
-Icon=afe-lock
+Icon={slug}
 Terminal=false
 Categories=Utility;
-StartupWMClass=afe-lock
+StartupWMClass={class}
 "
     );
     write(&home.entry(), entry.as_bytes())?;

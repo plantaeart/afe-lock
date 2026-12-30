@@ -12,7 +12,10 @@ use afe_lock_android::*;
 use afe_lock_core::*;
 use afe_lock_desktop::*;
 
-pub const APP: &str = "io.github.plantaeart.afelock";
+/// The debug build the tests install, beside the app in use.
+pub const APP: &str = "io.github.plantaeart.afelock.test";
+/// Where its classes are, in a debug build as in a release.
+pub const CODE: &str = "io.github.plantaeart.afelock";
 
 /// Which device adb speaks to.
 pub struct Device(pub &'static [&'static str]);
@@ -216,7 +219,7 @@ impl Device {
             if !services.is_empty() {
                 services.push(':');
             }
-            services.push_str(&format!("{APP}/{APP}.BlockService"));
+            services.push_str(&format!("{APP}/{CODE}.BlockService"));
         }
         if services.is_empty() {
             self.shell("settings delete secure enabled_accessibility_services");

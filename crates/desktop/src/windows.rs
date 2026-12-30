@@ -319,7 +319,8 @@ impl System for Windows {
                 return true;
             }
             // Its own warning and block screens go by their title.
-            let class = if pid == own && [WARNING_WINDOW, BLOCK_WINDOW].contains(&title.as_str()) {
+            let own_screen = [WARNING_WINDOW, BLOCK_WINDOW].map(crate::name::class);
+            let class = if pid == own && own_screen.contains(&title.as_str()) {
                 title
             } else {
                 program(&scopes, pid).to_owned()
