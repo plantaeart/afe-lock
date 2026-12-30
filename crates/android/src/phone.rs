@@ -4,6 +4,8 @@
 use std::collections::BTreeSet;
 use std::mem;
 
+#[cfg(debug_assertions)]
+use afe_lock_core::{App, Group, Profile, Rule, Unlock};
 use afe_lock_core::{Config, Method, Platform, Target, Tick};
 use afe_lock_desktop::{
     Blocked, Countdown, Entry, Process, Request, Response, Scope, Service, System, Window, config,
@@ -195,6 +197,51 @@ pub fn take_key(
         Ok(Response::State(_)) => None,
         Err(refusal) => Some(refusal),
     }
+}
+
+/// Debug builds only: locks `app` for an hour in a profile of its own, or with none ends
+/// that lock.
+#[cfg(debug_assertions)]
+pub fn dev(service: &mut Service<Phone>, app: Option<String>) -> Result<(), String> {
+    service.dev_unlock("dev");
+    let Some(id) = app else { return Ok(()) };
+    let group = Group {
+        id: "dev".into(),
+        name: "Dev".into(),
+        apps: [App {
+            platform: Platform::Phone,
+            id,
+        }]
+        .into(),
+        ..Group::default()
+    };
+    let rule = Rule {
+        warning_minutes: 0,
+        ..Rule::default()
+    };
+    let profile = Profile {
+        id: "dev".into(),
+        name: "Dev".into(),
+        groups: [("dev".into(), rule)].into(),
+        // So its block screen has the Unlock button.
+        unlock: Unlock {
+            emergency: true,
+            ..Unlock::default()
+        },
+        ..Profile::default()
+    };
+    let lock = Request::LockNow {
+        profile: "dev".into(),
+        minutes: 60,
+    };
+    for request in [
+        Request::SaveGroup(group),
+        Request::SaveProfile(profile),
+        lock,
+    ] {
+        service.handle(request)?;
+    }
+    Ok(())
 }
 
 /// One look: once a second, and each time another screen comes to the front.

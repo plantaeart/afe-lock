@@ -119,7 +119,7 @@ class LockPlugin(private val first: Activity) : Plugin(first) {
   /** Back to the home page the blocked app was opened from. */
   @Command
   fun leave(invoke: Invoke) {
-    activity.moveTaskToBack(true)
+    if (!Watch.uncover()) activity.moveTaskToBack(true)
     invoke.resolve()
   }
 

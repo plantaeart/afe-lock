@@ -45,6 +45,7 @@ nix develop --command just phone-shots   # every screen on made-up data, dark an
 | Group and profile | made by touch with the keyboard, still there after closing the app | | |
 | Back in an editor with changes | asks before dropping them | | |
 | Lock now, then open Calculator | left within 2 seconds for the block screen, which gives the free time and the message | | |
+| Open a locked app twice by its icon, leaving the block screen each time | the block screen shows and stays both times; "Back to work" and Back go home | | |
 | Lock with a warning while Calculator is in front | countdown above it, touches go through, then it is left | | |
 | Daily time of 1 minute | counts only while the app is in front and the screen is on | | |
 | Phone, home screen, Settings, keyboard and afe-lock in the locked group | none is ever left | | |

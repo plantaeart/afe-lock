@@ -154,6 +154,11 @@ enum Call {
     Settled,
     /// The user has left the app's screens.
     Away,
+    /// Debug builds only: locks an app for a try, or with none ends that lock.
+    #[cfg(debug_assertions)]
+    Dev {
+        app: Option<String>,
+    },
     /// The user has closed the countdown.
     Dismiss,
     /// The permissions not given and those the phone cannot read, by name, with its maker
@@ -258,6 +263,16 @@ fn answer(call: Call) -> Value {
             let (settled, said) = &SETTLED;
             *locked(settled) = true;
             said.notify_all();
+            Value::Null
+        }
+        #[cfg(debug_assertions)]
+        Call::Dev { app } => {
+            use crate::phone::dev;
+            if let Some(service) = locked(&SERVICE).as_mut()
+                && let Err(refusal) = dev(service, app)
+            {
+                log::warn!("test lock: {refusal}");
+            }
             Value::Null
         }
         Call::Away => {

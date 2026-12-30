@@ -246,6 +246,12 @@ impl<S: System> Service<S> {
         self.desk.core()
     }
 
+    /// Debug builds only: ends the lock-now of a profile.
+    #[cfg(debug_assertions)]
+    pub fn dev_unlock(&mut self, profile: &str) {
+        self.core_mut().dev_unlock(profile);
+    }
+
     pub(crate) fn core_mut(&mut self) -> &mut Core {
         self.desk.core_mut()
     }

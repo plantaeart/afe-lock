@@ -66,7 +66,9 @@ object Watch {
 
   /** The screens have been left: a block screen is not shown again, unless it is on its way. */
   fun away() {
-    if (leaving == null) Core.call(JSONObject().put("op", "away").toString())
+    if (leaving != null) return
+    covering = false
+    Core.call(JSONObject().put("op", "away").toString())
   }
 
   /** A window changed; with the screen off, nothing is looked at. */
@@ -128,26 +130,29 @@ object Watch {
     if (!orders.isNull("leave")) leave(orders.getString("leave"))
   }
 
+  /** Whether a block screen lies over a locked app, which would show again under it. */
+  private var covering = false
+
   private fun leave(name: String) {
-    val service = service ?: return
-    if (leaving == name) return
+    if (service == null || leaving == name) return
     leaving = name
+    covering = true
     Log.i("afe-lock", "leaving $name")
-    // Back returns to the home page the app was opened from; Home would jump to the main one.
-    service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
-    handler.postDelayed({
-      see()
-      val home = front == name
-      if (home) service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
-      // Home takes a moment and would cover a block screen started at once.
-      handler.postDelayed({
-        // The block screen is one of the app's own.
-        app.startActivity(
-          Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
-        leaving = null
-      }, if (home) 700 else 0)
-    }, 600)
+    // The block screen, one of the app's own, goes over it at once. No Back is pressed first:
+    // Android holds one sent while an app is still starting and gives it to the next screen,
+    // the block screen, which then closed itself.
+    app.startActivity(
+      Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    )
+    // The look repeats until the screen is up.
+    handler.postDelayed({ leaving = null }, 1000)
+  }
+
+  /** The user is done with a block screen over an app: Home. False if none is over one. */
+  fun uncover(): Boolean {
+    if (!covering) return false
+    covering = false
+    return service?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) == true
   }
 
   private fun kept(context: Context) =

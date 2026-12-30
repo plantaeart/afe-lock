@@ -7,7 +7,7 @@ use gpui_kit::{
     Styled as _, Window, div,
 };
 
-use super::{Backend, Page, Question, Screens, Section, Then, focus, groups, profiles};
+use super::{Action, Backend, Page, Question, Screens, Section, Then, focus, groups, profiles};
 use crate::base::{BaseButton, icon_tile};
 use crate::complex::{
     ComplexActions, ComplexCard, ComplexPageHeader, ComplexSection, ComplexSteps,
@@ -152,7 +152,11 @@ impl<B: Backend> Screens<B> {
     /// The back gesture of a phone: one thing back, as the way back on screen does;
     /// `false` when there is nothing left but to leave the app.
     pub fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.checklist_shown() {
+        // A block screen hides everything: back leaves it, as its button does, not a page
+        // under it.
+        if self.model.blocked.is_some() {
+            self.run(Action::CloseBlock { leave: true }, window, cx);
+        } else if self.checklist_shown() {
             self.close_checklist(cx);
         } else if self.menu.take().is_some()
             || self.question.take().is_some()

@@ -86,19 +86,28 @@ class MainActivity : TauriActivity() {
       view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
       WindowInsetsCompat.CONSUMED
     }
-    picture(intent)
+    asked(intent)
   }
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
-    picture(intent)
+    asked(intent)
   }
 
-  /** A debug build shows a made-up screen asked for by name, to be pictured. */
-  private fun picture(intent: Intent) {
+  /**
+   * A debug build does what `adb` asks of it: `picture` shows a made-up screen by name, `dev`
+   * locks the app of that package, or with `unlock` ends that lock.
+   */
+  private fun asked(intent: Intent) {
     if (!BuildConfig.DEBUG) return
-    val name = intent.getStringExtra("picture") ?: return
-    Core.call(JSONObject().put("op", "picture").put("name", name).toString())
+    // shortcut: a "dev" sent on a cold start is dropped, the service is not there yet; send it again.
+    intent.getStringExtra("picture")?.let {
+      Core.call(JSONObject().put("op", "picture").put("name", it).toString())
+    }
+    intent.getStringExtra("dev")?.let {
+      val app = if (it == "unlock") JSONObject.NULL else it
+      Core.call(JSONObject().put("op", "dev").put("app", app).toString())
+    }
   }
 
   override fun onStop() {
