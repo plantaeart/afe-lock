@@ -4,7 +4,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{Input as LibraryInput, InputState};
 use gpui_kit::{
     App, AppContext as _, Bounds, ElementId, Entity, Global, InteractiveElement as _, IntoElement,
-    ParentElement as _, Pixels, RenderOnce, Role, ScrollHandle, SharedString, Size,
+    MouseButton, ParentElement as _, Pixels, RenderOnce, Role, ScrollHandle, SharedString, Size,
     StatefulInteractiveElement as _, Styled as _, Window, anchored, canvas, deferred, div, px,
 };
 
@@ -154,11 +154,20 @@ impl RenderOnce for BaseInput {
             .absolute()
             .size_full()
         });
+        let state = self.state.clone();
         let field = div()
             .debug_selector(move || selector.to_string())
             .relative()
             .flex()
             .items_center()
+            // A press on its edge or padding is a press on it too. It also asks for the
+            // keyboard again: a phone shows it by itself only when a field gets the cursor.
+            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                if !disabled {
+                    state.update(cx, |state, cx| state.focus(window, cx));
+                    window.request_virtual_keyboard();
+                }
+            })
             .w(px(if self.narrow { 90. } else { 220. }))
             .h(px(control_height(tokens.touch)))
             .rounded(px(10.))
@@ -175,6 +184,10 @@ impl RenderOnce for BaseInput {
             .child(
                 LibraryInput::new(&self.state)
                     .appearance(false)
+                    // The whole box takes a hold or a double tap, not only the line of text.
+                    .size_full()
+                    .py_0()
+                    .line_height(px(if tokens.touch { 28. } else { 20. }))
                     .aria_label(self.name)
                     .disabled(disabled),
             )
