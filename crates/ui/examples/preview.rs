@@ -41,7 +41,7 @@ impl Render for Preview {
             .size_full()
             .bg(hex(c.background))
             .text_color(hex(c.text))
-            .child(BaseTitleBar)
+            .child(BaseTitleBar::new())
             .child(
                 div()
                     .flex()

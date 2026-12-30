@@ -23,7 +23,7 @@ pub use icon::{
 pub use lazy::{BaseLazyGrid, Columns};
 pub use motion::{BaseFold, BaseLift, appear};
 pub use overlay::{BaseDialog, BaseToast, BaseTooltip};
-pub use progress::{BaseProgressBar, BaseProgressRing};
+pub use progress::{BaseBusyBar, BaseProgressBar, BaseProgressRing};
 pub use qr::BaseQr;
 pub use theme::{
     Paint, Paints, Tokens, apply, heading, hex, hue, icon, icon_tile, note, subheading, tokens,

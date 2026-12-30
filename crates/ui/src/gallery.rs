@@ -25,7 +25,7 @@ use crate::complex::{
 };
 use crate::design::{Look, Mode, PALETTES, Tone, is_dark, palette};
 use crate::face::{Face, face};
-use afe_lock_core::ICONS;
+use afe_lock_core::{ICONS, Update};
 
 const NAV: [NavItem; 5] = [
     NavItem {
@@ -430,7 +430,17 @@ impl Gallery {
                 _ => BaseProgressRing::new(id, 0.35, "8:45"),
             }
             .into_any_element(),
-            Kind::TitleBar => div().w(px(520.)).child(BaseTitleBar).into_any_element(),
+            Kind::TitleBar => div()
+                .w(px(520.))
+                .child(
+                    BaseTitleBar::new().action(
+                        BaseButton::new("title-update", "Update")
+                            .primary()
+                            .small()
+                            .icon(IconName::Download),
+                    ),
+                )
+                .into_any_element(),
             Kind::SideBar => {
                 if live {
                     let pick = cx.listener(|this, index: &usize, _, cx| {
@@ -756,7 +766,23 @@ impl Gallery {
                         .action(BaseButton::new(id, "Start").go().icon(IconName::Play)),
                 )
                 .into_any_element(),
-            Kind::Version => ComplexVersion::new("1.2.3").into_any_element(),
+            Kind::Version => {
+                let (update, label) = match state {
+                    State::Loading => (Update::Busy("1.3.0".into()), None),
+                    State::On => (Update::Out("1.3.0".into()), Some("Update to 1.3.0")),
+                    State::Error => (
+                        Update::Failed("Could not check: no network".into()),
+                        Some("Try again"),
+                    ),
+                    _ => (Update::Latest, Some("Check for updates")),
+                };
+                let card = ComplexVersion::new("1.2.3").update(Some(update));
+                let card = match label {
+                    Some(label) => card.action(BaseButton::new(("version", state as usize), label)),
+                    None => card,
+                };
+                div().w(px(320.)).child(card).into_any_element()
+            }
             Kind::SyncBar => {
                 let got = if state == State::On { 101 } else { 43 };
                 ComplexSyncBar::new("Pixel", got, 101)
@@ -871,7 +897,7 @@ impl Render for Gallery {
             .bg(hex(c.background))
             .text_color(hex(c.text))
             .text_size(px(15.))
-            .child(BaseTitleBar)
+            .child(BaseTitleBar::new())
             .child(
                 div()
                     .id("gallery")

@@ -3,10 +3,13 @@
 use std::process::ExitCode;
 
 use afe_lock_desktop::{Link, reduced_motion};
-use afe_lock_ui::base::{self, BaseTitleBar};
-use afe_lock_ui::screens::Screens;
-use gpui_kit::assets::AllAssets;
-use gpui_kit::{AppContext as _, Bounds, WindowBounds, px, size};
+use afe_lock_ui::base::{self, BaseButton, BaseTitleBar};
+use afe_lock_ui::screens::{Backend, Screens, Update};
+use gpui_kit::assets::{AllAssets, IconName};
+use gpui_kit::{
+    AppContext as _, Bounds, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
+    Window, WindowBounds, div, px, size,
+};
 
 use super::{start_apart, update};
 use crate::backend::Remote;
@@ -79,7 +82,7 @@ pub fn run() -> ExitCode {
                 let remote = Remote::new(client, start_service);
                 let backend = update::Updating::new(remote);
                 let screens = cx.new(|cx| Screens::new(backend, window, cx));
-                let title = cx.new(|_| Titled(screens.into()));
+                let title = cx.new(|cx| Titled::new(screens, cx));
                 base::root(title, window, cx)
             });
             if let Err(error) = opened {
@@ -92,20 +95,38 @@ pub fn run() -> ExitCode {
 }
 
 /// The screens under a header of their own: GNOME draws none.
-struct Titled(gpui_kit::AnyView);
+struct Titled<B: Backend>(Entity<Screens<B>>);
 
-impl gpui_kit::Render for Titled {
-    fn render(
-        &mut self,
-        _: &mut gpui_kit::Window,
-        _: &mut gpui_kit::Context<Self>,
-    ) -> impl gpui_kit::IntoElement {
-        use gpui_kit::{ParentElement as _, Styled as _, div};
+impl<B: Backend> Titled<B> {
+    fn new(screens: Entity<Screens<B>>, cx: &mut Context<Self>) -> Titled<B> {
+        // The header follows what the screens know of a newer release.
+        cx.observe(&screens, |_, _, cx| cx.notify()).detach();
+        Titled(screens)
+    }
+}
+
+impl<B: Backend> Render for Titled<B> {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let update = self.0.read(cx).model().update.as_ref();
+        // It says what it would do, and leads to the card that does it.
+        let offer = update.and_then(Update::action).map(|label| {
+            let screens = self.0.clone();
+            BaseButton::new("title-update", label)
+                .primary()
+                .small()
+                .icon(IconName::Download)
+                .on_click(move |_, _, cx| screens.update(cx, |screens, cx| screens.show_update(cx)))
+        });
+        let bar = BaseTitleBar::new();
+        let bar = match offer {
+            Some(offer) => bar.action(offer),
+            None => bar,
+        };
         div()
             .flex()
             .flex_col()
             .size_full()
-            .child(BaseTitleBar)
+            .child(bar)
             .child(div().flex_1().min_h_0().child(self.0.clone()))
     }
 }

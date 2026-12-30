@@ -167,6 +167,11 @@ pub struct Screens<B: Backend> {
     need: Option<(Permission, bool)>,
     /// The second by second asking; none while a phone's screens are out of sight.
     ticking: Option<Task<()>>,
+    /// The asking for a newer release, held while the screens are.
+    #[allow(dead_code)]
+    checking: Task<()>,
+    /// Settings is to open at its end, where the version card is.
+    to_end: bool,
     /// The kind of device whose apps and items are shown; all when none.
     kind: Option<Platform>,
     /// The paired device being renamed.
@@ -222,6 +227,7 @@ impl<B: Backend> Screens<B> {
         })
         .detach();
         let ticking = Some(Self::every_second(window, cx));
+        let checking = Self::every_6_hours(cx);
         let mut screens = Screens {
             backend,
             model,
@@ -251,9 +257,41 @@ impl<B: Backend> Screens<B> {
             profile_folds: (Folding::default(), Folding::default()),
             expanded: None,
             synced: None,
+            checking,
+            to_end: false,
         };
         screens.watch_synced(cx);
+        screens.check_update();
         screens
+    }
+
+    /// Asks whether a newer release is out (S-UI-005 R14).
+    fn check_update(&mut self) {
+        // Why it could not be asked shows on the version card.
+        let _ = self.backend.run(Action::CheckUpdate);
+        self.model.update = self.backend.model().update;
+    }
+
+    /// Asks again while the app stays open.
+    fn every_6_hours(cx: &mut Context<Self>) -> Task<()> {
+        cx.spawn(async move |this, cx| {
+            loop {
+                let pause = Duration::from_secs(6 * 3600);
+                cx.background_executor().timer(pause).await;
+                let asked = this.update(cx, |this, cx| {
+                    this.check_update();
+                    cx.notify();
+                });
+                if asked.is_err() {
+                    break;
+                }
+            }
+        })
+    }
+
+    /// To Settings, at the version card: what a header offers about a newer release.
+    pub fn show_update(&mut self, cx: &mut Context<Self>) {
+        self.go(Section::Settings, cx);
     }
 
     /// The bar that says every icon arrived stays a moment, then leaves.
@@ -382,12 +420,9 @@ impl<B: Backend> Screens<B> {
         self.error = None;
         self.renaming = None;
         self.wheel = None;
-        // Looked for when Settings is opened, and at no other time (S-UI-005 R14).
-        if section == Section::Settings {
-            // Nothing is said when it cannot be looked for.
-            let _ = self.backend.run(Action::CheckUpdate);
-            self.model.update = self.backend.model().update;
-        }
+        // A newer release is what Settings was opened for, or at least news there.
+        let update = self.model.update.as_ref();
+        self.to_end = section == Section::Settings && update.and_then(Update::version).is_some();
         cx.notify();
     }
 
@@ -409,7 +444,12 @@ impl<B: Backend> Screens<B> {
 
     /// Asks the backend; a refusal stays on screen next to what was asked.
     fn run(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let restarts = matches!(action, Action::Restart);
         let done = self.backend.run(action);
+        if restarts && done.is_ok() {
+            // The new one has been started: this one makes way.
+            cx.quit();
+        }
         match &done {
             Ok(said) => {
                 self.error = None;
@@ -794,6 +834,9 @@ impl<B: Backend> Render for Screens<B> {
             .iter()
             .position(|&s| s == self.section)
             .unwrap_or(0);
+        // Settings is marked while a newer release is not in use.
+        let newer = self.model.update.as_ref().and_then(Update::version);
+        let marked = newer.and_then(|_| Section::ALL.iter().position(|&s| s == Section::Settings));
         let pick = cx.listener(|this, index: &usize, _, cx| {
             if let Some(&section) = Section::ALL.get(*index) {
                 this.go(section, cx);
@@ -802,12 +845,16 @@ impl<B: Backend> Render for Screens<B> {
         let (side, bottom) = if layout == Tier::Mobile {
             // A phone's editor has the whole height: it is left by its own buttons.
             let editing = self.model.phone && self.editor().is_some();
-            let bar = (!editing)
-                .then(|| ComplexBottomBar::new("nav-bottom", &NAV, current).on_pick(pick));
+            let bar = (!editing).then(|| {
+                ComplexBottomBar::new("nav-bottom", &NAV, current)
+                    .badge(marked)
+                    .on_pick(pick)
+            });
             (None, bar)
         } else {
             let bar = ComplexSideBar::new("nav-side", &NAV, current)
                 .icons_only(layout == Tier::Tablet)
+                .badge(marked)
                 .on_pick(pick);
             (Some(bar), None)
         };
@@ -896,6 +943,9 @@ impl<B: Backend> Render for Screens<B> {
         let room = if floating { 150. } else { 24. } + synced;
         if self.scroll.0 != shown {
             self.scroll = (shown, ScrollHandle::new());
+        }
+        if std::mem::take(&mut self.to_end) {
+            self.scroll.1.scroll_to_bottom();
         }
         // The box of buttons, its margin and a little air.
         let covered = if floating { 85. } else { 8. };

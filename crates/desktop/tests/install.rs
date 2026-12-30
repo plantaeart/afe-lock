@@ -68,9 +68,29 @@ fn test_t_desk_024_the_service_starts_with_the_desktop_session() {
 }
 
 #[test]
+fn test_t_desk_069_the_app_restarts_as_the_installed_one() {
+    let sim = Sim::installed();
+    let command = sim.home.restart();
+    let program = sim.root.join(".local/bin/afe-lock");
+    assert_eq!(command.get_program(), program.as_os_str());
+    let dropped: Vec<_> = command
+        .get_envs()
+        .filter(|(_, value)| value.is_none())
+        .map(|(name, _)| name.to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(dropped, ["LD_LIBRARY_PATH", "VK_ADD_DRIVER_FILES"]);
+}
+
+#[test]
 fn test_t_desk_025_the_service_is_restarted_however_it_ended() {
     let unit = Sim::installed().read(UNIT);
-    for line in ["Restart=always", "RestartSec=2", "StartLimitIntervalSec=0"] {
+    for line in [
+        "Restart=always",
+        "RestartSec=2",
+        "StartLimitIntervalSec=0",
+        // A window it opened lives through a restart, an update's included.
+        "KillMode=process",
+    ] {
         assert!(unit.lines().any(|l| l == line), "{line}");
     }
 }

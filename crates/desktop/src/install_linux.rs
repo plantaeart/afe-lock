@@ -5,7 +5,9 @@ use std::env;
 use std::fs;
 use std::io;
 use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::SystemTime;
 
 /// The service's name for `systemctl`.
@@ -43,6 +45,17 @@ impl Home {
             folders.data = data.into();
         }
         Ok(folders)
+    }
+
+    /// Starts the installed program again, as after an update.
+    pub fn restart(&self) -> Command {
+        let mut command = Command::new(self.command());
+        // A build from this project's own shell runs with its libraries; a release must not.
+        command
+            .env_remove("LD_LIBRARY_PATH")
+            .env_remove("VK_ADD_DRIVER_FILES")
+            .process_group(0);
+        command
     }
 
     /// Where afe-lock keeps what is set up and locked.
@@ -119,6 +132,7 @@ StartLimitIntervalSec=0
 ExecStart=\"{command}\" service
 Restart=always
 RestartSec=2
+KillMode=process
 
 [Install]
 WantedBy=graphical-session.target

@@ -78,7 +78,7 @@ impl Render for BlockView {
             .flex_col()
             .size_full()
             .bg(hex(tokens(cx).c.background))
-            .child(BaseTitleBar)
+            .child(BaseTitleBar::new())
             .child(
                 div()
                     .flex()

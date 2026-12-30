@@ -1,17 +1,29 @@
 use gpui_kit::component::TitleBar;
 use gpui_kit::{
-    App, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Styled as _,
-    TitlebarOptions, Window, WindowDecorations, WindowOptions, div, px, size,
+    AnyElement, App, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _,
+    RenderOnce, Styled as _, TitlebarOptions, Window, WindowDecorations, WindowOptions, div, px,
+    size,
 };
 
 use crate::face::{Face, face};
 
 /// The header of a desktop window: the logo in the middle, and buttons to minimise, maximise
 /// and close. Dragging it moves the window; a double click maximises it.
-#[derive(IntoElement)]
-pub struct BaseTitleBar;
+#[derive(IntoElement, Default)]
+pub struct BaseTitleBar {
+    action: Option<AnyElement>,
+}
 
 impl BaseTitleBar {
+    pub fn new() -> Self {
+        BaseTitleBar::default()
+    }
+
+    /// Something to press, left of the window's buttons.
+    pub fn action(mut self, action: impl IntoElement) -> Self {
+        self.action = Some(action.into_any_element());
+        self
+    }
     /// What a window needs so that this header is the only one.
     pub fn window_options(title: &'static str) -> WindowOptions {
         WindowOptions {
@@ -44,10 +56,21 @@ impl RenderOnce for BaseTitleBar {
                     .debug_selector(|| "title-logo".into())
                     .child(face(Face::Roar, 24.)),
             );
-        div()
-            .relative()
-            .flex_shrink_0()
-            .child(TitleBar::new())
-            .child(logo)
+        // A press on it is not the start of a drag of the window.
+        let action = self.action.map(|action| {
+            div()
+                .flex()
+                .items_center()
+                .h_full()
+                .pr_2()
+                .occlude()
+                .on_mouse_down(MouseButton::Left, |_, window, cx| {
+                    window.prevent_default();
+                    cx.stop_propagation();
+                })
+                .child(action)
+        });
+        let bar = TitleBar::new().child(div().flex_1()).children(action);
+        div().relative().flex_shrink_0().child(bar).child(logo)
     }
 }

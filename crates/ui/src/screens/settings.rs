@@ -268,27 +268,41 @@ impl<B: Backend> Screens<B> {
         }
     }
 
-    /// The newer release, when there is one.
-    fn update_section(&self, cx: &mut Context<Self>) -> Option<ComplexSection> {
-        let mut get = |label: &str| {
-            let button = BaseButton::new("update", label.to_owned())
-                .icon(IconName::Download)
-                .on_click(self.on(Action::Update, cx));
-            div().flex().child(button)
+    /// The version, what is known about a newer one and the one thing to do about it.
+    fn version_card(&self, cx: &mut Context<Self>) -> ComplexVersion {
+        let update = self.model.update.clone();
+        let check = |label: &'static str, cx: &mut Context<Self>| {
+            BaseButton::new("update-check", label)
+                .secondary()
+                .icon(IconName::RefreshCw)
+                .on_click(self.on(Action::CheckUpdate, cx))
         };
-        let phone = self.model.phone;
-        let label = if phone { "Open Obtainium" } else { "Update" };
-        let section = ComplexSection::new("Update");
-        Some(match self.model.update.as_ref()? {
-            Update::Out(version) => section
-                .child(format!("AFE lock v{version} is out."))
-                .child(get(label)),
-            Update::Busy => section.child("Downloading and installing it..."),
-            Update::Done => section.child("Updated. Close AFE lock and open it again."),
-            Update::Failed(why) => section
-                .child(format!("It could not be updated: {why}"))
-                .child(get("Try again")),
-        })
+        let action = match &update {
+            None | Some(Update::Latest) => Some(check("Check for updates", cx)),
+            Some(Update::Checking) => Some(check("Check for updates", cx).loading()),
+            Some(Update::Failed(_)) => Some(check("Try again", cx)),
+            Some(Update::Out(version)) => {
+                let label = if self.model.phone {
+                    "Open Obtainium".to_owned()
+                } else {
+                    format!("Update to {version}")
+                };
+                let button = BaseButton::new("update", label)
+                    .primary()
+                    .icon(IconName::Download);
+                Some(button.on_click(self.on(Action::Update, cx)))
+            }
+            Some(Update::Busy(_)) => None,
+            Some(Update::Done(_)) => {
+                let button = BaseButton::new("update-restart", "Restart AFE lock").primary();
+                Some(button.on_click(self.on(Action::Restart, cx)))
+            }
+        };
+        let card = ComplexVersion::new(env!("CARGO_PKG_VERSION")).update(update);
+        match action {
+            Some(action) => card.action(action),
+            None => card,
+        }
     }
 
     pub(super) fn settings(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Page {
@@ -380,13 +394,11 @@ impl<B: Backend> Screens<B> {
                 let twelve = *index == 1;
                 this.run(Action::SetHours { twelve }, window, cx);
             }));
-        let version = ComplexVersion::new(env!("CARGO_PKG_VERSION"));
-        let update = self.update_section(cx);
+        let version = self.version_card(cx);
         let body = div()
             .flex()
             .flex_col()
             .gap_6()
-            .children(update)
             .children(permissions)
             .child(devices)
             .children(objects)
