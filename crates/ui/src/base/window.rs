@@ -1,25 +1,17 @@
 use gpui_kit::component::TitleBar;
 use gpui_kit::{
-    App, IntoElement, ParentElement as _, RenderOnce, SharedString, Styled as _, TitlebarOptions,
-    Window, WindowDecorations, WindowOptions, div, px, size,
+    App, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Styled as _,
+    TitlebarOptions, Window, WindowDecorations, WindowOptions, div, px, size,
 };
 
 use crate::face::{Face, face};
 
-/// The header of a desktop window: the mark, the name, and buttons to minimise, maximise and
-/// close. Dragging it moves the window; a double click maximises it.
+/// The header of a desktop window: the logo in the middle, and buttons to minimise, maximise
+/// and close. Dragging it moves the window; a double click maximises it.
 #[derive(IntoElement)]
-pub struct BaseTitleBar {
-    title: SharedString,
-}
+pub struct BaseTitleBar;
 
 impl BaseTitleBar {
-    pub fn new(title: impl Into<SharedString>) -> Self {
-        BaseTitleBar {
-            title: title.into(),
-        }
-    }
-
     /// What a window needs so that this header is the only one.
     pub fn window_options(title: &'static str) -> WindowOptions {
         WindowOptions {
@@ -37,14 +29,25 @@ impl BaseTitleBar {
 
 impl RenderOnce for BaseTitleBar {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        TitleBar::new().child(
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .text_sm()
-                .child(face(Face::Roar, 20.))
-                .child(self.title),
-        )
+        // Over the whole bar: inside it, the window buttons would push the logo off centre.
+        // It takes no clicks, so the bar below still drags the window.
+        let logo = div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .flex()
+            .justify_center()
+            .items_center()
+            .child(
+                div()
+                    .debug_selector(|| "title-logo".into())
+                    .child(face(Face::Roar, 24.)),
+            );
+        div()
+            .relative()
+            .flex_shrink_0()
+            .child(TitleBar::new())
+            .child(logo)
     }
 }

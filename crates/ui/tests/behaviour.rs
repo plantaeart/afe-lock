@@ -11,7 +11,7 @@ use afe_lock_ui::design::Look;
 use afe_lock_ui::face::Face;
 use gpui_kit::{
     AppContext as _, Context, FocusHandle, InteractiveElement as _, IntoElement, KeyUpEvent,
-    Keystroke, ParentElement as _, PlatformInput, Render, TestAppContext, Window,
+    Keystroke, ParentElement as _, PlatformInput, Render, Styled as _, TestAppContext, Window,
     WindowDecorations, div,
 };
 
@@ -135,6 +135,29 @@ fn test_t_gui_010_the_window_draws_its_own_header() {
     // Without this GNOME shows a window with no way to close, shrink or move it.
     assert_eq!(options.window_decorations, Some(WindowDecorations::Client));
     assert!(options.titlebar.is_some_and(|t| t.appears_transparent));
+}
+
+struct Header;
+
+impl Render for Header {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().w(gpui_kit::px(800.)).child(BaseTitleBar)
+    }
+}
+
+#[test]
+fn test_t_gui_123_the_header_has_the_logo_in_the_middle() {
+    let mut cx = TestAppContext::single();
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        base::apply(Look::default(), false, false, cx);
+    });
+    let window = cx.add_window(|_, _| Header);
+    let mut cx = gpui_kit::VisualTestContext::from_window(window.into(), &cx);
+    cx.run_until_parked();
+
+    let logo = cx.debug_bounds("title-logo").unwrap();
+    assert_eq!(logo.center().x, gpui_kit::px(400.));
 }
 
 #[test]
