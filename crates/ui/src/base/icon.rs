@@ -19,15 +19,19 @@ pub fn icon_pixels(shown: f32, scale: f32) -> u32 {
     (shown * scale).round().max(1.) as u32
 }
 
+/// A square SVG rasterised `pixels` wide.
+pub fn drawing_picture(bytes: &[u8], pixels: u32, svg: &SvgRenderer) -> Option<Arc<RenderImage>> {
+    let drawing = svg.parse_svg(bytes).ok()?;
+    let side = DevicePixels(i32::try_from(pixels).ok()?);
+    svg.render_parsed(&drawing, SvgSize::Size(size(side, side)))
+        .ok()
+}
+
 /// The picture of an icon file, at most `pixels` wide, ready to draw; `None` if unreadable.
 pub fn icon_picture(file: &Path, pixels: u32, svg: &SvgRenderer) -> Option<Arc<RenderImage>> {
     let bytes = std::fs::read(file).ok()?;
     if file.extension().is_some_and(|e| e == "svg") {
-        let drawing = svg.parse_svg(&bytes).ok()?;
-        let side = DevicePixels(i32::try_from(pixels).ok()?);
-        return svg
-            .render_parsed(&drawing, SvgSize::Size(size(side, side)))
-            .ok();
+        return drawing_picture(&bytes, pixels, svg);
     }
     let mut picture = image::load_from_memory(&bytes).ok()?.into_rgba8();
     let (width, height) = picture.dimensions();
@@ -75,6 +79,45 @@ impl Asset for Icon {
     ) -> impl Future<Output = Self::Output> + Send + 'static {
         let svg = cx.svg_renderer();
         async move { icon_picture(&file, pixels, &svg) }
+    }
+}
+
+/// The cache of the program's own drawings, one per drawing and size.
+struct Drawing;
+
+impl Asset for Drawing {
+    type Source = (&'static str, u32);
+    type Output = Option<Arc<RenderImage>>;
+
+    fn load(
+        (drawn, pixels): Self::Source,
+        cx: &mut App,
+    ) -> impl Future<Output = Self::Output> + Send + 'static {
+        let svg = cx.svg_renderer();
+        async move { drawing_picture(drawn.as_bytes(), pixels, &svg) }
+    }
+}
+
+/// One of the program's own SVG drawings, sharp at the size shown.
+#[derive(IntoElement)]
+pub struct BaseDrawing {
+    svg: &'static str,
+    size: f32,
+}
+
+pub fn drawing(svg: &'static str, size: f32) -> BaseDrawing {
+    BaseDrawing { svg, size }
+}
+
+impl RenderOnce for BaseDrawing {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let side = px(self.size);
+        let pixels = icon_pixels(self.size, window.scale_factor());
+        match window.use_asset::<Drawing>(&(self.svg, pixels), cx) {
+            Some(Some(picture)) => img(picture).flex_none().size(side).into_any_element(),
+            // Not drawn yet: its place is kept.
+            _ => div().flex_none().size(side).into_any_element(),
+        }
     }
 }
 

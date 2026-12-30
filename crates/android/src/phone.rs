@@ -139,8 +139,8 @@ impl System for Phone {
     }
 
     fn off_message(&self) -> String {
-        "turn on afe-lock's accessibility permission first \
-         (Settings, Accessibility, Installed apps, afe-lock)"
+        "turn on AFE lock's accessibility permission first \
+         (Settings, Accessibility, Installed apps, AFE lock)"
             .into()
     }
 }

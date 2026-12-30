@@ -224,7 +224,7 @@ fn test_t_desk_044_an_old_used_or_foreign_code_pairs_nothing() {
     assert_eq!(laptop.devices(), ["Phone"]);
 
     let refused = other.service.handle(Request::Join("hello".into()));
-    assert_eq!(refused.unwrap_err(), "This is not a code from afe-lock");
+    assert_eq!(refused.unwrap_err(), "This is not a code from AFE lock");
 }
 
 #[test]
@@ -384,6 +384,68 @@ fn test_t_desk_057_a_file_that_is_too_big_or_no_picture_is_not_taken() {
         }
         assert_eq!(laptop.state().others[0].icon, None);
     }
+}
+
+/// The bytes of icon data in one message.
+fn carried(message: &Message) -> (usize, usize) {
+    let sent = serde_json::to_value(message).unwrap();
+    let icons = sent["icons"].as_array().unwrap();
+    let data = icons.iter().map(|i| i["data"].as_str().unwrap().len());
+    (icons.len(), data.sum())
+}
+
+#[test]
+fn test_t_desk_058_large_icons_go_a_few_at_a_time_and_all_arrive() {
+    const CAP: usize = 256 << 10;
+    for sizes in [vec![100_000; 8], vec![256 << 10]] {
+        let (mut laptop, mut phone) = (Device::new("laptop-key"), Device::new("phone-key"));
+        let entries = sizes.iter().enumerate().map(|(n, &size)| {
+            let mut file = vec![n as u8; size];
+            file[..8].copy_from_slice(b"\x89PNG\r\n\x1a\n");
+            let path = phone.folder.join(format!("{n}.png"));
+            fs::write(&path, file).unwrap();
+            let mut app = entry(&format!("app{n}"));
+            app.icon = Some(path);
+            app
+        });
+        let entries: Vec<_> = entries.collect();
+        phone.service.system_mut().entries = entries;
+        phone.pass(61);
+        let code = laptop.code();
+        phone.ok(Request::Join(code));
+        call(&mut phone, &mut laptop);
+        for _ in 0..sizes.len() + 2 {
+            let message = phone.service.message("laptop-key");
+            let (icons, bytes) = carried(&message);
+            let largest = sizes[0].div_ceil(3) * 4;
+            assert!(bytes < CAP + largest, "{icons} icons, {bytes} bytes");
+            let reply = laptop.service.answer("phone-key", message);
+            phone.service.heard("laptop-key", reply);
+        }
+        let others = laptop.state().others;
+        assert_eq!(others.len(), sizes.len());
+        assert!(others.iter().all(|app| app.icon.is_some()));
+    }
+}
+
+#[test]
+fn test_t_desk_059_a_called_devices_new_address_replaces_the_old_one() {
+    let (mut laptop, mut phone) = paired();
+    let new = json!({"id": "laptop-key", "addrs": ["new-port"]});
+    laptop.service.set_address(new.clone());
+    call(&mut phone, &mut laptop);
+    assert_eq!(phone.service.calls()[0].addr, new);
+    assert!(
+        laptop.service.calls().is_empty(),
+        "only who calls keeps one"
+    );
+
+    laptop.service.set_address(json!({"id": "another-key"}));
+    call(&mut phone, &mut laptop);
+    assert_eq!(phone.service.calls()[0].addr, new);
+
+    phone.reopen();
+    assert_eq!(phone.service.calls()[0].addr, new);
 }
 
 #[test]

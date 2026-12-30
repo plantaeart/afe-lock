@@ -102,7 +102,8 @@ fn test_t_gui_002_every_component_and_state_is_listed() {
             "GroupRow",
             "ProfileRow",
             "RuleRow",
-            "FocusCard"
+            "FocusCard",
+            "Version"
         ]
     );
     for kind in Kind::ALL {

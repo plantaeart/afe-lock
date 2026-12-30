@@ -893,7 +893,7 @@ impl Screens<Fake> {
                     self.edit_focus(session, false, 4, window, cx);
                 }
             }
-            "home-lock" => self.ask_lock("work".into(), window, cx),
+            "home-lock" => self.ask_lock("work".into(), cx),
             "guide-type" | "guide-name" | "guide-groups" | "guide-blocking" | "guide-unlock"
             | "guide-summary" => {
                 let step = match &name[6..] {

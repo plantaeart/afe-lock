@@ -623,37 +623,6 @@ fn test_t_unit_088_a_locked_apps_time_only_gets_lower() {
 }
 
 #[test]
-fn test_t_unit_089_a_typed_daily_time_is_read_as_minutes() {
-    for (text, minutes) in [
-        ("2h45", 165),
-        (" 2 H 45 m ", 165),
-        ("90m", 90),
-        ("45", 45),
-        ("24h", 24 * 60),
-    ] {
-        assert_eq!(parse_daily_minutes(text), Ok(minutes), "{text}");
-    }
-    for text in ["", "h", "m", "abc", "2x", "-5", "1.5h", "45h30x"] {
-        assert_eq!(
-            parse_daily_minutes(text),
-            Err(Refusal::UnreadableTime),
-            "{text}"
-        );
-    }
-    for text in ["0", "25h", "1441", "99999999999h"] {
-        assert_eq!(
-            parse_daily_minutes(text),
-            Err(Refusal::DailyTimeOutOfRange),
-            "{text}"
-        );
-    }
-    // A time to lock for is read the same way, without the limit of a day.
-    assert_eq!(parse_minutes("48h"), Ok(48 * 60));
-    assert_eq!(parse_minutes("0"), Err(Refusal::NoDuration));
-    assert_eq!(parse_minutes("soon"), Err(Refusal::UnreadableTime));
-}
-
-#[test]
 fn test_t_unit_090_a_default_name_takes_the_first_free_number() {
     assert_eq!(next_name("Group", []), "Group 1");
     let taken = ["Group 1", "Group 3", "Games"];

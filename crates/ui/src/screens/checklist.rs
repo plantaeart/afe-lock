@@ -15,39 +15,39 @@ pub fn steps(brand: Brand, permission: Permission, android: u32) -> (Vec<&'stati
     let mut steps = match (brand, permission) {
         (Brand::OnePlus, Permission::Accessibility) => vec![
             "Open Accessibility & convenience, then Accessibility",
-            "Tap Downloaded apps, then afe-lock",
+            "Tap Downloaded apps, then AFE lock",
             "Turn it on",
         ],
         (Brand::Samsung, Permission::Accessibility) => vec![
             "Open Accessibility, then Installed apps",
-            "Tap afe-lock and turn it on",
+            "Tap AFE lock and turn it on",
         ],
         (Brand::Other, Permission::Accessibility) => vec![
             "Open Accessibility",
-            "Tap afe-lock, under the installed or downloaded apps",
+            "Tap AFE lock, under the installed or downloaded apps",
             "Turn it on",
         ],
         (Brand::OnePlus, Permission::Battery) => vec![
             "Open Apps, then App management",
-            "Tap afe-lock, then Battery usage",
+            "Tap AFE lock, then Battery usage",
             "Turn on Allow background activity",
         ],
         (Brand::Samsung, Permission::Battery) => vec![
-            "Open Apps, then afe-lock",
+            "Open Apps, then AFE lock",
             "Tap Battery",
             "Choose Unrestricted",
         ],
         (Brand::Other, Permission::Battery) => vec!["Tap Open settings", "Choose Allow"],
         (Brand::OnePlus, Permission::Startup) => vec![
             "Open Apps, then App management",
-            "Tap afe-lock, then Battery usage",
+            "Tap AFE lock, then Battery usage",
             "Turn on Allow auto launch",
             "Restart your phone",
         ],
         (Brand::Samsung, Permission::Startup) => vec![
             "Open Battery, then Background usage limits",
             "Tap Never sleeping apps",
-            "Add afe-lock",
+            "Add AFE lock",
             "Restart your phone",
         ],
         // No other brand is asked for it.
@@ -55,7 +55,7 @@ pub fn steps(brand: Brand, permission: Permission, android: u32) -> (Vec<&'stati
     };
     // Since Android 13, an app installed by hand is first refused this.
     if permission == Permission::Accessibility && android >= 33 {
-        steps.push("Greyed out? In afe-lock's App info, tap ⋮, then Allow restricted settings");
+        steps.push("Greyed out? In AFE lock's App info, tap ⋮, then Allow restricted settings");
     }
     (steps, brand == Brand::Other)
 }
@@ -65,14 +65,14 @@ fn words(brand: Brand, permission: Permission) -> (&'static str, &'static str) {
     match permission {
         Permission::Accessibility => (
             "See the app in front",
-            "The accessibility permission tells afe-lock which app is open, so it can leave a \
+            "The accessibility permission tells AFE lock which app is open, so it can leave a \
              locked one.",
         ),
-        Permission::Battery => ("No battery limit", "So your phone does not stop afe-lock."),
+        Permission::Battery => ("No battery limit", "So your phone does not stop AFE lock."),
         Permission::Startup => (
             "Starts by itself",
             if brand == Brand::Samsung {
-                "So locks come back after a restart. Keep afe-lock among Never sleeping apps."
+                "So locks come back after a restart. Keep AFE lock among Never sleeping apps."
             } else {
                 "So locks come back after a restart. Keep Allow auto launch on."
             },
@@ -85,11 +85,11 @@ fn restart_note(state: NeedState) -> Option<(&'static str, &'static str)> {
     match state {
         NeedState::ToCheck => Some((
             "restart-to-check",
-            "Restart your phone once: afe-lock then sees whether it comes back by itself.",
+            "Restart your phone once: AFE lock then sees whether it comes back by itself.",
         )),
         NeedState::Off => Some((
             "restarted-without",
-            "Your phone did not let afe-lock start. Turn the setting on, then restart again.",
+            "Your phone did not let AFE lock start. Turn the setting on, then restart again.",
         )),
         NeedState::On => None,
     }
@@ -229,7 +229,7 @@ impl<B: Backend> Screens<B> {
             div()
                 .flex()
                 .flex_col()
-                .child(crate::base::heading("Get afe-lock ready"))
+                .child(crate::base::heading("Get AFE lock ready"))
                 .child(note(state, cx)),
         );
         let rows = self.need_rows(cx);

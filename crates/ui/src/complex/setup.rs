@@ -99,9 +99,16 @@ impl RenderOnce for ComplexSteps {
                 _ => hex(c.raised),
             };
             // The compact bar says the current step above it, so no part is tinted.
+            let bar = div().h(px(4.)).w_full().rounded_full().bg(fill);
+            // A thumb's height around the thin bar of a phone.
+            let bar = if self.compact {
+                div().flex().items_center().w_full().h(px(48.)).child(bar)
+            } else {
+                bar
+            };
             let tile = BaseTile::new((self.id, index), name, current && !self.compact)
                 .disabled(!reached && !self.compact)
-                .child(div().h(px(4.)).w_full().rounded_full().bg(fill))
+                .child(bar)
                 .children((!self.compact).then(|| {
                     div()
                         .w_full()

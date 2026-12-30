@@ -93,6 +93,16 @@ impl Ui {
         }
     }
 
+    /// Rolls a wheel by whole words with the arrow keys, after a click on it.
+    fn turn(&mut self, wheel: &'static str, words: i32) {
+        self.click(wheel);
+        let key = if words < 0 { "up" } else { "down" };
+        for _ in 0..words.abs() {
+            self.cx.simulate_keystrokes(key);
+        }
+        self.cx.run_until_parked();
+    }
+
     fn typed(&mut self, text: &str) {
         self.cx.simulate_input(text);
         self.cx.run_until_parked();
@@ -133,9 +143,9 @@ impl Ui {
 fn test_t_gui_015_lock_asks_how_long_and_confirms_over_a_day() {
     let mut ui = Ui::open(Section::Home);
     ui.click("lock-now-0");
-    // "Other", typed.
+    // "Other": the hours wheel from 1 to 25.
     ui.click("lock-for-3");
-    ui.typed("25h");
+    ui.turn("lock-hours", 24);
     ui.click("lock-1");
     assert!(ui.model().locks.is_empty(), "not before the confirmation");
     ui.click("question-0");
@@ -212,11 +222,12 @@ fn test_t_gui_038_advanced_gives_one_app_its_own_time() {
     assert_eq!(rule.app_minutes.values().collect::<Vec<_>>(), [&30]);
     assert_eq!(rule.daily_minutes, Some(30), "the group's time stays");
 
-    // A time of one's own, typed.
+    // A time of one's own, on the wheels: from 30 minutes to 2 hours 45.
     ui.review(2);
     ui.click("step-3");
     ui.click("app-time-1-0-5");
-    ui.typed("2h45");
+    ui.turn("app-time-1-0-hours", 2);
+    ui.turn("app-time-1-0-minutes", 15);
     ui.click("save");
     let rule = video(&mut ui);
     assert_eq!(rule.app_minutes.values().collect::<Vec<_>>(), [&165]);
@@ -501,12 +512,11 @@ fn test_t_gui_065_the_field_typed_in_stays_above_the_keyboard() {
     ui.go(Section::Profiles);
     ui.review(2);
     ui.click("step-3");
-    ui.click("rule-daily-0-5");
-    ui.click("Daily time");
+    ui.click("Block message");
     // The keyboard comes: Android leaves the app what is above it.
     ui.cx.simulate_resize(size(px(360.), px(420.)));
     ui.cx.run_until_parked();
-    let field = ui.cx.debug_bounds("Daily time").unwrap();
+    let field = ui.cx.debug_bounds("Block message").unwrap();
     let buttons = ui.cx.debug_bounds("action-box").unwrap();
     assert!(
         field.top() >= px(0.) && field.bottom() <= buttons.top(),
@@ -1021,7 +1031,8 @@ fn test_t_gui_094_the_unlock_step_explains_itself_and_takes_a_time_of_ones_own()
     assert!(ui.shows("wait-note") && ui.shows("confirm-note"));
     assert!(!ui.shows("unlock-minutes-0"), "picked at the unlock now");
     ui.click("confirm-2");
-    ui.typed("20");
+    // From 5 minutes to 20.
+    ui.turn("confirm-minutes", 15);
     ui.click("save");
     let gate = ui.model().profiles[0].unlock.gate.clone();
     assert_eq!(gate.confirm_minutes, 20);
@@ -1196,4 +1207,58 @@ fn test_t_gui_105_a_card_folds_away_where_it_was() {
     std::thread::sleep(std::time::Duration::from_millis(400));
     ui.wait(1);
     assert!(!ui.shows("leaving-row-work"));
+}
+
+#[test]
+fn test_t_gui_107_the_pages_button_is_left_of_the_guard() {
+    for (phone, section, new) in [
+        (false, Section::Groups, "new-group"),
+        (true, Section::Groups, "new-group"),
+        (true, Section::Profiles, "new-profile"),
+        (true, Section::Focus, "new-focus"),
+    ] {
+        let mut ui = if phone {
+            Ui::phone()
+        } else {
+            Ui::open(section)
+        };
+        ui.go(section);
+        let button = ui.cx.debug_bounds(new).unwrap();
+        let guard = ui.cx.debug_bounds("header-guard").unwrap();
+        let title = ui.cx.debug_bounds("page-title").unwrap();
+        assert!(button.right() <= guard.left(), "{section:?} {phone}");
+        assert!(guard.top() < title.bottom(), "the guard stays at the top");
+        // A phone's button is its "+" alone.
+        assert_eq!(button.size.width <= px(44.), phone, "{section:?}");
+    }
+}
+
+#[test]
+fn test_t_gui_108_a_phones_step_bar_is_easy_to_hit() {
+    let mut ui = Ui::phone();
+    ui.go(Section::Profiles);
+    ui.review(0);
+    let step = ui.cx.debug_bounds("step-3").unwrap();
+    assert!(step.size.height >= px(56.), "{step:?}");
+}
+
+#[test]
+fn test_t_gui_109_a_profiles_actions_are_icons_on_one_line() {
+    let mut ui = Ui::phone();
+    ui.go(Section::Profiles);
+    ui.click("open-profile-0");
+    let ids = ["edit-profile-0", "card-lock-0", "delete-profile-0"];
+    let buttons = ids.map(|id| ui.cx.debug_bounds(id).unwrap());
+    for button in buttons {
+        assert_eq!(button.top(), buttons[0].top(), "one line");
+        assert_eq!(button.size.width, button.size.height, "an icon alone");
+    }
+}
+
+#[test]
+fn test_t_gui_110_a_phone_exports_without_a_dialog_of_its_own() {
+    let mut ui = Ui::phone();
+    ui.go(Section::Settings);
+    ui.click("export");
+    assert!(ui.shows("toast"), "what came of it is said");
 }

@@ -13,7 +13,7 @@ use crate::face::{Face, face};
 type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 /// Page title with a line that says what the page is for, after the way back; its action
-/// goes to the right.
+/// and then the guard go to the right.
 #[derive(IntoElement)]
 pub struct ComplexPageHeader {
     title: SharedString,
@@ -56,7 +56,7 @@ impl RenderOnce for ComplexPageHeader {
             .gap_4()
             .w_full()
             .child(
-                // Takes what the guard leaves, so only the page's button wraps on a phone.
+                // Takes what the button and the guard leave.
                 div()
                     .flex()
                     .items_center()
@@ -85,13 +85,58 @@ impl RenderOnce for ComplexPageHeader {
                             .children((!self.about.is_empty()).then(|| note(self.about, cx))),
                     ),
             )
-            // The guard is on every page, before the page's own button.
+            // The guard is at the top right of every page, after the page's own button: the
+            // two wrap together and keep to the right.
             .child(
                 div()
-                    .debug_selector(|| "header-guard".into())
-                    .child(face(Face::Happy, 44.)),
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .ml_auto()
+                    .children(self.action)
+                    .child(
+                        div()
+                            .debug_selector(|| "header-guard".into())
+                            .child(face(Face::Happy, 44.)),
+                    ),
             )
-            .children(self.action)
+    }
+}
+
+/// The app's mark, name and version number.
+#[derive(IntoElement)]
+pub struct ComplexVersion {
+    number: SharedString,
+}
+
+impl ComplexVersion {
+    pub fn new(number: impl Into<SharedString>) -> Self {
+        ComplexVersion {
+            number: number.into(),
+        }
+    }
+}
+
+impl RenderOnce for ComplexVersion {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let c = tokens(cx).c;
+        div()
+            .debug_selector(|| "version".into())
+            .flex()
+            .items_center()
+            .justify_center()
+            .gap_2()
+            .child(face(Face::Roar, 32.))
+            .child(div().font_weight(FontWeight::SEMIBOLD).child("AFE lock"))
+            .child(
+                div()
+                    .px_2()
+                    .rounded_full()
+                    .bg(hex(c.accent_soft))
+                    .text_sm()
+                    .text_color(hex(c.text))
+                    .child(format!("v{}", self.number)),
+            )
     }
 }
 

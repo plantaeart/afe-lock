@@ -21,7 +21,7 @@ use crate::complex::{
     ComplexIconPicker, ComplexIdleRow, ComplexIntervalEditor, ComplexLockWarning,
     ComplexPageHeader, ComplexPaletteSwatch, ComplexProfileRow, ComplexRow, ComplexRuleRow,
     ComplexRunningCard, ComplexSection, ComplexSideBar, ComplexSteps, ComplexTimeLine,
-    ComplexUnlockEditor, GroupChip, NavItem, PickApp,
+    ComplexUnlockEditor, ComplexVersion, GroupChip, NavItem, PickApp,
 };
 use crate::design::{Look, Mode, PALETTES, Tone, is_dark, palette};
 use crate::face::{Face, face};
@@ -426,7 +426,7 @@ impl Gallery {
             .into_any_element(),
             Kind::TitleBar => div()
                 .w(px(520.))
-                .child(BaseTitleBar::new("afe-lock"))
+                .child(BaseTitleBar::new("AFE lock"))
                 .into_any_element(),
             Kind::SideBar => {
                 if live {
@@ -753,6 +753,7 @@ impl Gallery {
                         .action(BaseButton::new(id, "Start").go().icon(IconName::Play)),
                 )
                 .into_any_element(),
+            Kind::Version => ComplexVersion::new("1.2.3").into_any_element(),
         }
     }
 
@@ -860,7 +861,7 @@ impl Render for Gallery {
             .bg(hex(c.background))
             .text_color(hex(c.text))
             .text_size(px(15.))
-            .child(BaseTitleBar::new("afe-lock gallery"))
+            .child(BaseTitleBar::new("AFE lock gallery"))
             .child(
                 div()
                     .id("gallery")

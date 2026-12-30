@@ -13,5 +13,5 @@ fn main() -> std::process::ExitCode {
 
 #[cfg(not(any(target_os = "linux", windows)))]
 fn main() {
-    eprintln!("afe-lock only blocks on Linux and Windows");
+    eprintln!("AFE lock only blocks on Linux and Windows");
 }

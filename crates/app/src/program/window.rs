@@ -68,7 +68,7 @@ pub fn run() -> ExitCode {
                 }
             })
             .detach();
-            let mut options = BaseTitleBar::window_options("afe-lock");
+            let mut options = BaseTitleBar::window_options("AFE lock");
             options.app_id = Some("afe-lock".into());
             options.window_bounds = Some(WindowBounds::Windowed(Bounds::centered(
                 None,
@@ -104,7 +104,7 @@ impl gpui_kit::Render for Titled {
             .flex()
             .flex_col()
             .size_full()
-            .child(BaseTitleBar::new("afe-lock"))
+            .child(BaseTitleBar::new("AFE lock"))
             .child(div().flex_1().min_h_0().child(self.0.clone()))
     }
 }

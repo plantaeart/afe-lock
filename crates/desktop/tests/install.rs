@@ -101,7 +101,7 @@ fn test_t_desk_030_uninstalling_removes_what_was_added_and_keeps_the_data() {
     fs::create_dir_all(data.parent().unwrap()).unwrap();
     fs::write(&data, "kept").unwrap();
     let entry = sim.read(ENTRY);
-    assert!(entry.contains("Name=afe-lock"));
+    assert!(entry.contains("Name=AFE lock"));
     let added = [
         UNIT,
         ENTRY,

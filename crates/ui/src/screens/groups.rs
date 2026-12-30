@@ -135,6 +135,7 @@ impl<B: Backend> Screens<B> {
         }
         let new = BaseButton::new("new-group", "New group")
             .primary()
+            .icon_only(self.model.phone)
             .icon(IconName::Plus)
             .on_click(cx.listener(|this, _, window, cx| this.new_group(false, window, cx)));
         let header = Self::header("Groups", "Sort your distracting apps once, then lock them.");

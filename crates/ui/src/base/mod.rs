@@ -17,7 +17,7 @@ mod window;
 
 pub use button::{BaseButton, BaseIconButton, BaseMenu, button_looks};
 pub use field::{BaseDropdown, BaseInput, TextState, focus_all, reveal_in, text_state};
-pub use icon::{BaseAppIcon, app_icon, icon_picture, icon_pixels};
+pub use icon::{BaseAppIcon, app_icon, drawing, drawing_picture, icon_picture, icon_pixels};
 pub use lazy::{BaseLazyGrid, Columns};
 pub use motion::{BaseFold, BaseLift, appear};
 pub use overlay::{BaseDialog, BaseToast, BaseTooltip};
@@ -28,7 +28,7 @@ pub use theme::{
 };
 pub use tile::BaseTile;
 pub use toggle::{BaseCheckbox, BaseSegmented, BaseSwitch};
-pub use wheel::BaseWheel;
+pub use wheel::{BaseDuration, BaseWheel};
 pub use window::BaseTitleBar;
 
 use gpui_kit::{AnyView, App, AppContext as _, Context, Entity, Window};

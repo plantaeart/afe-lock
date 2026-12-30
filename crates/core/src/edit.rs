@@ -73,50 +73,6 @@ pub(crate) fn stricter(old: &Profile, new: &Profile) -> bool {
         && new.unlock == old.unlock
 }
 
-/// A typed daily time: as [`parse_minutes`], within a day.
-pub fn parse_daily_minutes(text: &str) -> Result<u32, Refusal> {
-    match parse_minutes(text) {
-        Ok(minutes) if DAILY_MINUTES.contains(&minutes) => Ok(minutes),
-        Err(Refusal::UnreadableTime) => Err(Refusal::UnreadableTime),
-        _ => Err(Refusal::DailyTimeOutOfRange),
-    }
-}
-
-/// A typed time, such as `2h45`, `90m` or `45` (minutes).
-pub fn parse_minutes(text: &str) -> Result<u32, Refusal> {
-    fn number(digits: &str) -> Result<u64, Refusal> {
-        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
-            return Err(Refusal::UnreadableTime);
-        }
-        // Too long for a number is too long for a day.
-        Ok(digits.parse().unwrap_or(u64::MAX))
-    }
-    let text: String = text
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .map(|c| c.to_ascii_lowercase())
-        .collect();
-    let (hours, rest) = match text.split_once('h') {
-        Some((hours, rest)) => (Some(number(hours)?), rest),
-        None => (None, text.as_str()),
-    };
-    let minutes = if rest.is_empty() && hours.is_some() {
-        0
-    } else {
-        number(rest.strip_suffix('m').unwrap_or(rest))?
-    };
-    let total = hours
-        .unwrap_or(0)
-        .saturating_mul(60)
-        .saturating_add(minutes);
-    match u32::try_from(total) {
-        Ok(0) => Err(Refusal::NoDuration),
-        Ok(minutes) => Ok(minutes),
-        // Far longer than any lock: the longest there is.
-        Err(_) => Ok(u32::MAX),
-    }
-}
-
 /// "Group 1", "Profile 2"...: `kind` with the first number not in use.
 pub fn next_name<'a>(kind: &str, taken: impl IntoIterator<Item = &'a str>) -> String {
     let taken: BTreeSet<&str> = taken.into_iter().collect();

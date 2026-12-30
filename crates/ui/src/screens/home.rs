@@ -1,6 +1,6 @@
 //! What is locked now, today's time and a lock in one press (S-UI-003).
 
-use afe_lock_core::{Choice, Id, Method, OPEN_MINUTES, Profile, Target, parse_minutes};
+use afe_lock_core::{Choice, Id, Method, OPEN_MINUTES, Profile, Target};
 use gpui_kit::assets::IconName;
 use gpui_kit::{
     AnyElement, App, ClickEvent, Context, ElementId, FontWeight, InteractiveElement as _,
@@ -8,12 +8,11 @@ use gpui_kit::{
 };
 
 use super::folding::{Item, Shown};
-use super::model::said;
 use super::{
     Action, Backend, Daily, Lock, Opening, Page, Permission, Question, Screens, Section, Then,
     Unlocked, Way, groups, profiles,
 };
-use crate::base::{BaseButton, BaseDialog, BaseFold, BaseInput, BaseSegmented, focus_all, note};
+use crate::base::{BaseButton, BaseDialog, BaseDuration, BaseFold, BaseSegmented, note};
 use crate::complex::{
     AppFace, ComplexCard, ComplexEmptyState, ComplexIdleRow, ComplexRingPanel, ComplexRunningCard,
     ComplexSection, ComplexTimeLine,
@@ -29,8 +28,9 @@ const USUAL: usize = 1;
 pub(super) struct LockAsk {
     profile: Id,
     name: String,
-    /// `DURATIONS.len()` is "Other", typed.
+    /// `DURATIONS.len()` is "Other", set on the wheels.
     duration: usize,
+    other: BaseDuration,
 }
 
 fn clock(seconds: u64) -> String {
@@ -183,7 +183,7 @@ impl<B: Backend> Screens<B> {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child("Blocking is off"),
             )
-            .child(note("afe-lock cannot see which app is open.", cx))
+            .child(note("AFE lock cannot see which app is open.", cx))
             .child(div().flex().child(fix));
         ComplexCard::new("blocking").child(said)
     }
@@ -472,8 +472,8 @@ impl<B: Backend> Screens<B> {
     /// Lock, or what undoes the way it was left open.
     fn idle_button(&self, index: usize, profile: &str, cx: &mut Context<Self>) -> BaseButton {
         let id = profile.to_owned();
-        let ask = cx.listener(move |this: &mut Self, _: &ClickEvent, window, cx| {
-            this.ask_lock(id.clone(), window, cx);
+        let ask = cx.listener(move |this: &mut Self, _: &ClickEvent, _, cx| {
+            this.ask_lock(id.clone(), cx);
         });
         match self.opened_as(profile) {
             Some((open, Opening::NextLock)) => BaseButton::new(("relock", open), "Lock now")
@@ -773,16 +773,19 @@ impl<B: Backend> Screens<B> {
     }
 
     /// Asks how long to lock this profile for.
-    pub(super) fn ask_lock(&mut self, profile: Id, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn ask_lock(&mut self, profile: Id, cx: &mut Context<Self>) {
         let Some(found) = self.model.profiles.iter().find(|p| p.id == profile) else {
             return;
         };
+        let name = found.name.clone();
+        // A week at most.
+        let other = Self::duration("lock", 7 * 24, DURATIONS[USUAL].1, cx);
         self.lock = Some(LockAsk {
-            name: found.name.clone(),
+            name,
             profile,
             duration: USUAL,
+            other,
         });
-        Self::set(&self.fields.time, "", window, cx);
         self.error = None;
         cx.notify();
     }
@@ -792,18 +795,14 @@ impl<B: Backend> Screens<B> {
         let labels = DURATIONS.iter().map(|d| d.0).chain(["Other"]);
         let durations = BaseSegmented::new("lock-for", labels)
             .chosen(ask.duration)
-            .on_pick(cx.listener(|this, picked: &usize, window, cx| {
+            .on_pick(cx.listener(|this, picked: &usize, _, cx| {
                 if let Some(ask) = &mut this.lock {
                     ask.duration = *picked;
-                }
-                if *picked == DURATIONS.len() {
-                    focus_all(&this.fields.time, window, cx);
                 }
                 this.error = None;
                 cx.notify();
             }));
-        let typed = (ask.duration == DURATIONS.len())
-            .then(|| BaseInput::new(&self.fields.time, "Time to lock for"));
+        let other = (ask.duration == DURATIONS.len()).then(|| ask.other.element());
         let mut dialog = BaseDialog::new(
             "lock",
             format!("Lock {}?", ask.name),
@@ -817,7 +816,7 @@ impl<B: Backend> Screens<B> {
         }))
         .on_confirm(cx.listener(|this, _, window, cx| this.lock_now(window, cx)));
         dialog.extend([durations.into_any_element()]);
-        dialog.extend(typed.map(IntoElement::into_any_element));
+        dialog.extend(other.map(IntoElement::into_any_element));
         if let Some(error) = &self.error {
             dialog = dialog.error(error.clone());
         }
@@ -830,17 +829,14 @@ impl<B: Backend> Screens<B> {
             return;
         };
         let minutes = match DURATIONS.get(ask.duration) {
-            Some(&(_, minutes)) => Ok(minutes),
-            None => parse_minutes(&Self::typed(&self.fields.time, cx)),
+            Some(&(_, minutes)) => minutes,
+            None => ask.other.minutes(cx),
         };
-        let minutes = match minutes {
-            Ok(minutes) => minutes,
-            Err(refusal) => {
-                self.error = Some(said(refusal).into());
-                cx.notify();
-                return;
-            }
-        };
+        if minutes == 0 {
+            self.error = Some("Choose how long".into());
+            cx.notify();
+            return;
+        }
         let action = Action::LockNow {
             profile: ask.profile.clone(),
             minutes,

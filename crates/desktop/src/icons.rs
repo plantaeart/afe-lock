@@ -12,8 +12,9 @@ use sha2::{Digest as _, Sha256};
 
 /// Larger files are neither sent nor taken: an icon is far smaller.
 const LARGEST: u64 = 256 << 10;
-/// What one message carries of them, at most.
-pub(crate) const PER_MESSAGE: usize = 1 << 20;
+/// Icons are added to a message until they reach this: a slow relay must carry the reply
+/// before the call is given up.
+pub(crate) const PER_MESSAGE: usize = 256 << 10;
 
 /// One icon on its way.
 #[derive(Clone, Debug, Serialize, Deserialize)]

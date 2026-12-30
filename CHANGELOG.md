@@ -5,6 +5,28 @@ The format is [Keep a Changelog](https://keepachangelog.com); versions follow
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-30
+
+### Added
+
+- A backup now keeps this device's colours and clock.
+
+### Changed
+
+- The app is shown as "AFE lock", with its mark and version number in Settings.
+- Lock times, daily times and the time to confirm within are rolled on hour and minute
+  wheels instead of typed.
+- The guard stands at the top right, after the page's button; on a phone that button is a "+".
+- A profile's Edit, Lock and Delete are icons on one line.
+- The phone's step bar is easier to hit.
+
+### Fixed
+
+- Export and Import did nothing on the phone.
+- The laptop's app icons never reached a paired phone on a slow connection, and the phone
+  kept an old address for the computer.
+- The guard was jagged.
+
 ## [0.2.0] - 2026-12-30
 
 ### Added

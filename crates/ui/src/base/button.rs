@@ -111,6 +111,7 @@ pub struct BaseButton {
     preview: Option<State>,
     disabled: bool,
     wide: bool,
+    icon_only: bool,
     /// What is left of a wait it shows: a part of it, and that part in seconds.
     countdown: Option<(f32, u64)>,
     on_click: Option<Click>,
@@ -126,6 +127,7 @@ impl BaseButton {
             preview: None,
             disabled: false,
             wide: false,
+            icon_only: false,
             countdown: None,
             on_click: None,
         }
@@ -190,6 +192,12 @@ impl BaseButton {
         self
     }
 
+    /// Shows its icon alone, square; its words are read out and shown on hover.
+    pub fn icon_only(mut self, icon_only: bool) -> Self {
+        self.icon_only = icon_only;
+        self
+    }
+
     /// Fills up as a wait runs out, and does nothing until then: `part` of the wait, `left`
     /// seconds, is still to come.
     pub fn countdown(mut self, part: f32, left: u64) -> Self {
@@ -232,11 +240,14 @@ impl RenderOnce for BaseButton {
             .justify_center()
             .gap_2()
             .h(px(control_height(tokens(cx).touch)))
-            .px_4()
             .rounded(px(10.))
             .font_weight(FontWeight::MEDIUM)
             .whitespace_nowrap();
-        let element = if self.wide { element.w_full() } else { element };
+        let element = match (self.icon_only, self.wide) {
+            (true, _) => element.w(px(control_height(tokens(cx).touch))),
+            (false, true) => element.px_4().w_full(),
+            (false, false) => element.px_4(),
+        };
         let fill = filled.map(|filled| {
             let id = self.id.clone();
             div()
@@ -257,7 +268,13 @@ impl RenderOnce for BaseButton {
         )
         .children(fill)
         .children(shown_icon.map(|name| icon(name, 16.)))
-        .child(self.label);
+        .children((!self.icon_only).then(|| self.label.clone()));
+        let element = if self.icon_only && answers {
+            let name = self.label;
+            element.tooltip(move |_, cx| BaseTooltip::view(name.clone(), cx))
+        } else {
+            element
+        };
         let handler = self.on_click.filter(|_| answers);
         // A click on a button never reaches the card under it.
         let element = element.on_click(move |event, window, cx| {

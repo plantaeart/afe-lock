@@ -13,7 +13,7 @@ use super::{Action, Backend, Page, Paired, Question, Screens, Then, dark_window,
 use crate::base::{
     BaseButton, BaseInput, BaseQr, BaseSegmented, focus_all, hex, icon, note, tokens,
 };
-use crate::complex::{ComplexCard, ComplexPaletteSwatch, ComplexSection};
+use crate::complex::{ComplexCard, ComplexPaletteSwatch, ComplexSection, ComplexVersion};
 use crate::design::{Mode, PALETTES, is_dark, palette};
 
 const MODES: [Mode; 3] = [Mode::System, Mode::Light, Mode::Dark];
@@ -21,22 +21,39 @@ const MODES: [Mode; 3] = [Mode::System, Mode::Light, Mode::Dark];
 impl<B: Backend> Screens<B> {
     /// Asks where to write the backup, then writes it.
     fn export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // A phone asks for the file itself.
+        if self.model.phone {
+            self.run(Action::Export(PathBuf::new()), window, cx);
+            return;
+        }
         let home = std::env::var_os("HOME").map_or_else(std::env::temp_dir, PathBuf::from);
         let chosen = cx.prompt_for_new_path(&home, Some("afe-lock-backup.json"));
         cx.spawn_in(window, async move |this, cx| {
-            // Closed without a choice: nothing to do.
-            if let Ok(Ok(Some(path))) = chosen.await {
-                this.update_in(cx, |this, window, cx| {
-                    this.run(Action::Export(path), window, cx)
-                })
-                .ok();
-            }
+            let chosen = chosen.await;
+            this.update_in(cx, |this, window, cx| match chosen {
+                Ok(Ok(Some(path))) => {
+                    this.run(Action::Export(path), window, cx);
+                }
+                // Closed without a choice: nothing to do.
+                Ok(Ok(None)) | Err(_) => {}
+                Ok(Err(error)) => this.no_dialog(&error.to_string(), cx),
+            })
+            .ok();
         })
         .detach();
     }
 
+    fn no_dialog(&mut self, why: &str, cx: &mut Context<Self>) {
+        self.error = Some(format!("The file dialog could not be opened: {why}").into());
+        cx.notify();
+    }
+
     /// Asks for a backup, then reads it.
     fn import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.model.phone {
+            self.run(Action::Import(PathBuf::new()), window, cx);
+            return;
+        }
         let chosen = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,
@@ -44,14 +61,17 @@ impl<B: Backend> Screens<B> {
             prompt: None,
         });
         cx.spawn_in(window, async move |this, cx| {
-            if let Ok(Ok(Some(paths))) = chosen.await
-                && let Some(path) = paths.into_iter().next()
-            {
-                this.update_in(cx, |this, window, cx| {
-                    this.run(Action::Import(path), window, cx)
-                })
-                .ok();
-            }
+            let chosen = chosen.await;
+            this.update_in(cx, |this, window, cx| match chosen {
+                Ok(Ok(Some(paths))) => {
+                    if let Some(path) = paths.into_iter().next() {
+                        this.run(Action::Import(path), window, cx);
+                    }
+                }
+                Ok(Ok(None)) | Err(_) => {}
+                Ok(Err(error)) => this.no_dialog(&error.to_string(), cx),
+            })
+            .ok();
         })
         .detach();
     }
@@ -63,7 +83,7 @@ impl<B: Backend> Screens<B> {
             .into_iter()
             .filter(|part| !part.is_empty())
             .cloned()
-            .chain((!device.version.is_empty()).then(|| format!("afe-lock {}", device.version)))
+            .chain((!device.version.is_empty()).then(|| format!("AFE lock {}", device.version)))
             .collect::<Vec<_>>()
             .join(" · ");
         let mark = div()
@@ -233,7 +253,7 @@ impl<B: Backend> Screens<B> {
             .on_click(cx.listener(|this, _, window, cx| this.import(window, cx)));
         let error = self.error_line(cx);
         let permissions = self.model.phone.then(|| {
-            let open = BaseButton::new("what-is-needed", "What afe-lock needs")
+            let open = BaseButton::new("what-is-needed", "What AFE lock needs")
                 .secondary()
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.checklist = true;
@@ -286,9 +306,7 @@ impl<B: Backend> Screens<B> {
                 let twelve = *index == 1;
                 this.run(Action::SetHours { twelve }, window, cx);
             }));
-        let version = div()
-            .debug_selector(|| "version".into())
-            .child(note(concat!("afe-lock ", env!("CARGO_PKG_VERSION")), cx));
+        let version = ComplexVersion::new(env!("CARGO_PKG_VERSION"));
         let body = div()
             .flex()
             .flex_col()

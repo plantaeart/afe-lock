@@ -30,6 +30,8 @@ tests:
   - T-DESK-049
   - T-DESK-056
   - T-DESK-057
+  - T-DESK-058
+  - T-DESK-059
   - T-GUI-083
   - T-GUI-084
   - T-AND-031
@@ -53,6 +55,8 @@ A profile made once blocks on every device of the user, and a lock holds on all 
 - R9 When a Focus is set up with a paired device, the system shall let the user choose this device, the others or both, with both chosen first.
 - R10 The system shall give each paired device the icon of each app once, keep only pictures of at most 256 KiB that are what they claim to be, and delete them with the device.
 - R11 In the first exchange after pairing, the system shall only add: apps and groups of both are kept, and nothing is removed.
+- R12 The system shall send icons a few at a time, in messages small enough to arrive over a slow connection, until all have arrived.
+- R13 When a called device answers with a new address of its own, the system shall call it there from then on, and never take an address that names another device.
 
 ## Invariants
 
@@ -79,6 +83,8 @@ A profile made once blocks on every device of the user, and a lock holds on all 
 - A16 (R11) Given two halves of a group, each device having forgotten the other's apps, when first exchanged, then both have the whole group and stay so. [T-UNIT-112]
 - A17 (R11) Given a record removed on one, when first exchanged, then the other keeps it; a later removal is passed on. [T-UNIT-113]
 - A18 (R10) Given a paired phone's apps, then each icon arrives once and goes when the phone is removed; a file too big or no picture is not taken. [T-DESK-056, T-DESK-057]
+- A19 (R12) Given several large icons, or one of 256 KiB, when the devices exchange, then each message carries at most 256 KiB of icon data plus one icon, and all arrive. [T-DESK-058]
+- A20 (R13) Given a paired computer with a new address, after an exchange the phone calls the new one, also once restarted; an address naming another device is not taken. [T-DESK-059]
 
 ## Decisions
 

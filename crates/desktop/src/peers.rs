@@ -140,6 +140,9 @@ pub struct Message {
     want: Vec<String>,
     #[serde(default)]
     icons: Vec<Icon>,
+    /// Where the answering device is reached now.
+    #[serde(default)]
+    addr: Option<Value>,
     /// The digest of what was last taken from the other.
     held: String,
     /// The digest of what this side has now.
@@ -245,7 +248,7 @@ impl<S: System> Service<S> {
         let code: Code = code
             .strip_prefix(PREFIX)
             .and_then(|code| serde_json::from_str(code).ok())
-            .ok_or("This is not a code from afe-lock")?;
+            .ok_or("This is not a code from AFE lock")?;
         if code.id == self.shelf.id {
             return Err("This is this device's own code".into());
         }
@@ -434,9 +437,11 @@ impl<S: System> Service<S> {
         let icons = asked
             .iter()
             .filter_map(|digest| icons::pack(digest, files.get(digest)?))
+            // The one that crosses the cap goes too, or a large one never would.
             .take_while(|icon| {
+                let room = size < icons::PER_MESSAGE;
                 size += icon.size();
-                size <= icons::PER_MESSAGE
+                room
             })
             .collect();
         Message {
@@ -463,6 +468,7 @@ impl<S: System> Service<S> {
             version: env!("CARGO_PKG_VERSION").into(),
             want: Vec::new(),
             icons: Vec::new(),
+            addr: None,
             held: String::new(),
             digest: String::new(),
             content: None,
@@ -504,7 +510,10 @@ impl<S: System> Service<S> {
             .theirs
             .insert(from.into(), message.held.clone());
         self.take(from, message);
-        self.message(from)
+        Message {
+            addr: self.pairing.address.clone(),
+            ..self.message(from)
+        }
     }
 
     /// Takes in the answer of a device that was called.
@@ -542,7 +551,22 @@ impl<S: System> Service<S> {
             return;
         }
         self.pairing.theirs.insert(from.into(), reply.held.clone());
+        self.follow(from, reply.addr.as_ref());
         self.take(from, reply);
+    }
+
+    /// Calls a device where it says it now is, if the address is its own.
+    fn follow(&mut self, id: &str, addr: Option<&Value>) {
+        let Some(addr) = addr.filter(|a| a.get("id").and_then(Value::as_str) == Some(id)) else {
+            return;
+        };
+        let peer = self.shelf.peers.iter_mut().find(|p| p.device.id == id);
+        if let Some(old) = peer.and_then(|p| p.addr.as_mut())
+            && old != addr
+        {
+            old.clone_from(addr);
+            self.keep_shelf();
+        }
     }
 
     fn add_peer(&mut self, id: &str, message: &Message, addr: Option<Value>) {

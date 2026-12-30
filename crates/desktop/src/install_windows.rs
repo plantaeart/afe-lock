@@ -56,7 +56,7 @@ impl Places {
     }
 
     pub fn shortcut(&self) -> PathBuf {
-        self.menu.join("afe-lock.lnk")
+        self.menu.join("AFE lock.lnk")
     }
 }
 

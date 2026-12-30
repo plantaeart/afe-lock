@@ -133,7 +133,7 @@ pub fn run(args: impl Iterator<Item = String>) -> ExitCode {
         ["supervise"] => supervise(),
         ["install"] => done(
             system::add(),
-            "Installed: afe-lock runs and is in the app menu.",
+            "Installed: AFE lock runs and is in the app menu.",
         ),
         ["uninstall"] => done(system::remove(), "Uninstalled. What you set up is kept."),
         _ => {

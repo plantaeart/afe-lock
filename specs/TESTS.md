@@ -85,7 +85,6 @@
 | `T-UNIT-086` | `crates/core/tests/locks.rs` | `S-CORE-002` |
 | `T-UNIT-087` | `crates/core/tests/unlock.rs` | `S-CORE-003` |
 | `T-UNIT-088` | `crates/core/tests/locks.rs` | `S-CORE-004` |
-| `T-UNIT-089` | `crates/core/tests/locks.rs` | `S-UI-004` |
 | `T-UNIT-090` | `crates/core/tests/locks.rs` | `S-UI-004` |
 | `T-UNIT-091` | `crates/core/tests/focus_backup.rs` | `S-CORE-005` |
 | `T-UNIT-092` | `crates/core/tests/locks.rs` | `S-CORE-002` |
@@ -215,6 +214,11 @@
 | `T-GUI-103` | `crates/ui/tests/design.rs` | `S-UI-002` |
 | `T-GUI-104` | `crates/ui/tests/screens.rs` | `S-UI-004` |
 | `T-GUI-105` | `crates/ui/tests/screens.rs` | `S-UI-002` |
+| `T-GUI-107` | `crates/ui/tests/screens.rs` | `S-UI-002` |
+| `T-GUI-108` | `crates/ui/tests/screens.rs` | `S-UI-004` |
+| `T-GUI-109` | `crates/ui/tests/screens.rs` | `S-UI-004` |
+| `T-GUI-110` | `crates/ui/tests/screens.rs` | `S-UI-005` |
+| `T-GUI-111` | `crates/ui/tests/behaviour.rs` | `S-UI-002` |
 | `T-AND-001` | (planned) | `S-AND-001` |
 | `T-AND-002` | (planned) | `S-AND-001` |
 | `T-AND-003` | (planned) | `S-AND-001` |
@@ -303,3 +307,6 @@
 | `T-DESK-055` | `crates/desktop/tests/share.rs` | `S-SYNC-001` |
 | `T-DESK-056` | `crates/desktop/tests/share.rs` | `S-SYNC-002` |
 | `T-DESK-057` | `crates/desktop/tests/share.rs` | `S-SYNC-002` |
+| `T-DESK-058` | `crates/desktop/tests/share.rs` | `S-SYNC-002` |
+| `T-DESK-059` | `crates/desktop/tests/share.rs` | `S-SYNC-002` |
+| `T-DESK-060` | `crates/desktop/tests/service.rs` | `S-CORE-006` |

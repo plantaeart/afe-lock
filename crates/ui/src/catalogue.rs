@@ -69,12 +69,13 @@ pub enum Kind {
     ProfileRow,
     RuleRow,
     FocusCard,
+    Version,
 }
 
 use State::{Disabled, Empty, Error, Focus, Hover, Loading, On, Pressed, Rest};
 
 impl Kind {
-    pub const ALL: [Kind; 37] = [
+    pub const ALL: [Kind; 38] = [
         Kind::Button,
         Kind::IconButton,
         Kind::Switch,
@@ -112,6 +113,7 @@ impl Kind {
         Kind::ProfileRow,
         Kind::RuleRow,
         Kind::FocusCard,
+        Kind::Version,
     ];
 
     pub fn name(self) -> &'static str {
@@ -153,6 +155,7 @@ impl Kind {
             Kind::ProfileRow => "ProfileRow",
             Kind::RuleRow => "RuleRow",
             Kind::FocusCard => "FocusCard",
+            Kind::Version => "Version",
         }
     }
 
@@ -207,7 +210,8 @@ impl Kind {
             | Kind::GroupRow
             | Kind::ProfileRow
             | Kind::RuleRow
-            | Kind::FocusCard => &[Rest],
+            | Kind::FocusCard
+            | Kind::Version => &[Rest],
         }
     }
 }

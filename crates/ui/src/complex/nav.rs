@@ -122,7 +122,7 @@ impl RenderOnce for ComplexSideBar {
         let brand = if narrow {
             brand.justify_center()
         } else {
-            brand.child("afe-lock")
+            brand.child("AFE lock")
         };
         let items = self.items.iter().enumerate().map(|(index, &item)| {
             let current = index == self.current;

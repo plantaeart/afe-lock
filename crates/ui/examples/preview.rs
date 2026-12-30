@@ -41,7 +41,7 @@ impl Render for Preview {
             .size_full()
             .bg(hex(c.background))
             .text_color(hex(c.text))
-            .child(BaseTitleBar::new("afe-lock"))
+            .child(BaseTitleBar::new("AFE lock"))
             .child(
                 div()
                     .flex()
@@ -70,7 +70,7 @@ fn main() {
                 }
             })
             .detach();
-            let mut options = BaseTitleBar::window_options("afe-lock");
+            let mut options = BaseTitleBar::window_options("AFE lock");
             options.app_id = Some("afe-lock-preview".into());
             options.window_bounds = Some(WindowBounds::Windowed(Bounds::centered(
                 None,

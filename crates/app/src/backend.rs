@@ -45,7 +45,7 @@ impl<L: Link> Remote<L> {
         let answer: Answer = self
             .link
             .call(&request)
-            .unwrap_or_else(|| Err("afe-lock's service does not answer".into()));
+            .unwrap_or_else(|| Err("AFE lock's service does not answer".into()));
         match answer {
             Ok(Response::Done(text)) => Ok(text),
             Ok(Response::State(_)) => Ok(None),

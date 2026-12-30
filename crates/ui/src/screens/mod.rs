@@ -23,8 +23,8 @@ use gpui_kit::{
 };
 
 use crate::base::{
-    self, BaseButton, BaseDialog, BaseLift, BaseMenu, BaseSegmented, BaseTile, BaseToast,
-    TextState, app_icon, appear, hex, icon_tile, tokens,
+    self, BaseButton, BaseDialog, BaseDuration, BaseLift, BaseMenu, BaseSegmented, BaseTile,
+    BaseToast, TextState, app_icon, appear, hex, icon_tile, tokens,
 };
 use crate::complex::{
     AppFace, ComplexActions, ComplexBottomBar, ComplexCard, ComplexEmptyState, ComplexPageHeader,
@@ -132,7 +132,6 @@ struct Fields {
     search: Entity<TextState>,
     message: Entity<TextState>,
     /// A time to lock for.
-    time: Entity<TextState>,
     times: [(Entity<TextState>, Entity<TextState>); INTERVALS],
     /// The new name of a paired device.
     rename: Entity<TextState>,
@@ -189,14 +188,13 @@ impl<B: Backend> Screens<B> {
             name: field("Name"),
             search: field("Search apps"),
             message: field("Shown on the block screen"),
-            time: field("2h45"),
             times: std::array::from_fn(|_| (field("09:00"), field("17:00"))),
             rename: field("Device name"),
         };
         // What is typed filters and checks: redraw with it.
         cx.observe(&fields.search, |_, _, cx| cx.notify()).detach();
         // Typing something else answers whatever was wrong with what was there.
-        let checked = [&fields.name, &fields.time]
+        let checked = [&fields.name]
             .into_iter()
             .chain(fields.times.iter().flat_map(|(from, to)| [from, to]));
         for field in checked {
@@ -277,6 +275,19 @@ impl<B: Backend> Screens<B> {
             }
         })
         .detach();
+    }
+
+    /// Wheels to choose a length of time on; turning them redraws the screens.
+    fn duration(id: &str, most_hours: u32, minutes: u32, cx: &mut Context<Self>) -> BaseDuration {
+        let duration = BaseDuration::new(id, most_hours, minutes, cx);
+        for wheel in duration.wheels() {
+            cx.observe(wheel, |this: &mut Self, _, cx| {
+                this.error = None;
+                cx.notify();
+            })
+            .detach();
+        }
+        duration
     }
 
     pub fn backend_mut(&mut self) -> &mut B {
@@ -674,7 +685,7 @@ impl<B: Backend> Screens<B> {
             .text_size(px(15.))
             .child(
                 ComplexEmptyState::new(
-                    "afe-lock is not running",
+                    "AFE lock is not running",
                     "Nothing can be locked or changed until its service runs.",
                 )
                 .action(start),

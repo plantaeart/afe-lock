@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use afe_lock_core::*;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::desk::{Blocked, Desk, DeskError, Report, System};
 use crate::icons;
@@ -14,6 +15,9 @@ use crate::store::{Store, Trouble};
 
 /// What the service answers once a profile is saved.
 pub const PROFILE_SAVED: &str = "Profile saved";
+
+/// The settings of a device that go into a backup: its colours and clock.
+const BACKED_UP: [&str; 3] = ["palette", "mode", "hours"];
 
 /// What a window asks. New items come with their id.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -305,7 +309,7 @@ impl<S: System> Service<S> {
         };
         let done = match request {
             Request::State => return Ok(Response::State(Box::new(self.state()))),
-            Request::Export => return Ok(Response::Done(Some(self.desk.core().export()))),
+            Request::Export => return Ok(Response::Done(Some(self.export()))),
             Request::LockNow { profile, minutes } => {
                 // The window has asked about a long lock already.
                 self.desk.lock_now(&profile, minutes, true).map_err(desk)?;
@@ -395,6 +399,7 @@ impl<S: System> Service<S> {
             }
             Request::Import(backup) => {
                 self.desk.core_mut().import(&backup).map_err(core)?;
+                self.restore_settings(&backup);
                 said("Backup imported")
             }
             Request::RegisterKey { method, code } => {
@@ -447,6 +452,31 @@ impl<S: System> Service<S> {
             Some(_) => said("Done, but it could not be saved yet"),
             None => done,
         }))
+    }
+
+    /// The backup of the core, with this device's colours and clock beside it.
+    fn export(&self) -> String {
+        let mut backup = self.desk.core().export();
+        let settings: BTreeMap<&str, &String> = BACKED_UP
+            .iter()
+            .filter_map(|&name| Some((name, self.store.settings.get(name)?)))
+            .collect();
+        // Added as a last field of the object; maps of strings cannot fail to serialize.
+        if let (Some('}'), Ok(settings)) = (backup.pop(), serde_json::to_string(&settings)) {
+            backup.push_str(&format!(",\"settings\":{settings}}}"));
+        }
+        backup
+    }
+
+    fn restore_settings(&mut self, backup: &str) {
+        let Ok(backup) = serde_json::from_str::<Value>(backup) else {
+            return;
+        };
+        for name in BACKED_UP {
+            if let Some(value) = backup["settings"][name].as_str() {
+                self.store.settings.insert(name.into(), value.into());
+            }
+        }
     }
 
     fn others(&self) -> Vec<OtherApp> {

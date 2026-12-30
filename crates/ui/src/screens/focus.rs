@@ -560,6 +560,7 @@ impl<B: Backend> Screens<B> {
         }
         let new = BaseButton::new("new-focus", "New Focus")
             .primary()
+            .icon_only(self.model.phone)
             .icon(IconName::Plus)
             .on_click(cx.listener(|this, _, window, cx| this.new_focus(window, cx)));
         if self.model.saved.is_empty() {

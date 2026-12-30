@@ -14,6 +14,14 @@ val tauriProperties = Properties().apply {
     }
 }
 
+// The release key is the publisher's own and never in the repository.
+val keyFile = file("${System.getProperty("user.home")}/.config/afe-lock/keystore.properties")
+val releaseKey = Properties().apply {
+    if (keyFile.exists()) {
+        keyFile.inputStream().use { load(it) }
+    }
+}
+
 // The one version of the project, in the workspace's Cargo.toml.
 val appVersion = Regex("(?m)^version = \"(\\d+)\\.(\\d+)\\.(\\d+)\"")
     .find(rootProject.file("../../../../Cargo.toml").readText())!!
@@ -30,6 +38,16 @@ android {
         versionCode = major.toInt() * 1_000_000 + minor.toInt() * 1_000 + patch.toInt()
         versionName = "$major.$minor.$patch"
     }
+    signingConfigs {
+        if (keyFile.exists()) {
+            create("release") {
+                storeFile = keyFile.resolveSibling(releaseKey.getProperty("storeFile"))
+                storePassword = releaseKey.getProperty("password")
+                keyAlias = releaseKey.getProperty("alias")
+                keyPassword = releaseKey.getProperty("password")
+            }
+        }
+    }
     buildTypes {
         getByName("debug") {
             manifestPlaceholders["usesCleartextTraffic"] = "true"
@@ -44,9 +62,8 @@ android {
             }
         }
         getByName("release") {
-            // shortcut: signed with this computer's debug key, so that it updates the
-            // installed app in place; a release key before the app is published.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without the publisher's key, a release is signed with this computer's debug key.
+            signingConfig = signingConfigs.getByName(if (keyFile.exists()) "release" else "debug")
             // Kept whole: the core calls the Kotlin by name, and the speed is in the Rust.
             optimization {
                enable = false

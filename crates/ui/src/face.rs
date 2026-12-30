@@ -1,8 +1,8 @@
 //! The guard, the app's mascot: its faces tell the state (S-UI-002 D4).
 
-use std::sync::{Arc, LazyLock};
+use std::sync::LazyLock;
 
-use gpui_kit::{Image, ImageFormat, IntoElement, Styled as _, img, px};
+use gpui_kit::IntoElement;
 
 macro_rules! faces {
     ($($face:ident => $path:literal,)*) => {
@@ -61,16 +61,11 @@ const TILE: &str = r##"<rect width="128" height="128" rx="28" fill="#1a1714"/>"#
 
 /// The guard standing on the page itself, without the tile.
 pub fn face(face: Face, size: f32) -> impl IntoElement {
-    static IMAGES: LazyLock<Vec<Arc<Image>>> = LazyLock::new(|| {
+    static BARE: LazyLock<Vec<String>> = LazyLock::new(|| {
         Face::SVG
             .iter()
-            .map(|svg| {
-                let bare = String::from_utf8_lossy(svg).replacen(TILE, "", 1);
-                Arc::new(Image::from_bytes(ImageFormat::Svg, bare.into_bytes()))
-            })
+            .map(|svg| String::from_utf8_lossy(svg).replacen(TILE, "", 1))
             .collect()
     });
-    img(Arc::clone(&IMAGES[face as usize]))
-        .flex_none()
-        .size(px(size))
+    crate::base::drawing(&BARE[face as usize], size)
 }

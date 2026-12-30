@@ -78,7 +78,7 @@ impl Render for BlockView {
             .flex_col()
             .size_full()
             .bg(hex(tokens(cx).c.background))
-            .child(BaseTitleBar::new("afe-lock"))
+            .child(BaseTitleBar::new("AFE lock"))
             .child(
                 div()
                     .flex()
@@ -93,7 +93,7 @@ impl Render for BlockView {
 /// Options of a small window of its own, with `class` as its window class.
 fn options(class: &'static str, (width, height): (f32, f32), cx: &mut App) -> WindowOptions {
     // Windows gives no class to set: the service knows its windows by their title there.
-    let mut options = BaseTitleBar::window_options(if cfg!(windows) { class } else { "afe-lock" });
+    let mut options = BaseTitleBar::window_options(if cfg!(windows) { class } else { "AFE lock" });
     options.app_id = Some(class.into());
     options.window_min_size = None;
     options.window_bounds = Some(WindowBounds::Windowed(Bounds::centered(
@@ -244,7 +244,7 @@ fn fail(message: String) -> ExitCode {
 
 /// Another service answers already: this one is not needed.
 fn already() -> ExitCode {
-    println!("afe-lock is already running");
+    println!("AFE lock is already running");
     ExitCode::from(ALREADY_RUNNING)
 }
 

@@ -48,6 +48,6 @@ fn test_t_desk_040_a_start_menu_shortcut_offers_its_program() {
         .iter()
         .map(|e| (e.id.as_str(), e.name.as_str()))
         .collect();
-    assert_eq!(offered, [("afe-lock.exe", "afe-lock")]);
+    assert_eq!(offered, [("afe-lock.exe", "AFE lock")]);
     let _ = fs::remove_dir_all(root);
 }

@@ -110,7 +110,7 @@ pub fn install(home: &Home, program: &Path, env: &[(&str, String)]) -> io::Resul
     let command = command.display();
     let unit = format!(
         "[Unit]
-Description=afe-lock blocks apps
+Description=AFE lock blocks apps
 PartOf=graphical-session.target
 After=graphical-session.target
 StartLimitIntervalSec=0
@@ -128,7 +128,7 @@ WantedBy=graphical-session.target
     let entry = format!(
         "[Desktop Entry]
 Type=Application
-Name=afe-lock
+Name=AFE lock
 Comment=Block distracting apps
 Exec=\"{command}\"
 Icon=afe-lock

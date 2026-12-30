@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use afe_lock_core::{
     App, Confirm, EVERY_DAY, ICONS, Id, Method, OnOpen, Platform, Profile, Rule, Weekly, next_name,
-    parse_daily_minutes, rule_stricter,
+    rule_stricter,
 };
 use chrono::{NaiveTime, Timelike as _, Weekday};
 use gpui_kit::assets::IconName;
@@ -16,14 +16,12 @@ use gpui_kit::{
 use super::editor::Stepper;
 use super::folding::Shown;
 use super::home::lock_word;
-use super::model::said;
 use super::{
     Action, AppItem, Backend, INTERVALS, Page, Question, Screens, Then, hour_words, parse_hour,
 };
 use crate::base::{
-    BaseButton, BaseDialog, BaseFold, BaseInput, BaseSegmented, BaseSwitch, BaseTile, BaseWheel,
-    TextState, app_icon, appear, focus_all, hex, icon, icon_tile, note, subheading, text_state,
-    tokens,
+    BaseButton, BaseDialog, BaseDuration, BaseFold, BaseInput, BaseSegmented, BaseSwitch, BaseTile,
+    BaseWheel, TextState, app_icon, appear, hex, icon, icon_tile, note, subheading, tokens,
 };
 use crate::complex::{
     ComplexEmptyState, ComplexIconPicker, ComplexIntervalEditor, ComplexProfileRow, ComplexRuleRow,
@@ -87,10 +85,10 @@ pub(super) struct ProfileForm {
     days: Vec<[bool; 7]>,
     /// Groups whose "Advanced" switch is on.
     advanced: BTreeSet<Id>,
-    /// Daily times of one's own, as typed: of a group, or of one of its apps.
-    typed: BTreeMap<Timing, Entity<TextState>>,
+    /// Daily times of one's own: of a group, or of one of its apps.
+    own: BTreeMap<Timing, BaseDuration>,
     /// The time to confirm within, when it is one of the user's own.
-    confirm: Option<Entity<TextState>>,
+    confirm: Option<BaseDuration>,
 }
 
 /// The hour being rolled on a phone.
@@ -285,20 +283,6 @@ impl<B: Backend> Screens<B> {
         self.edit_profile(profile, true, 0, window, cx);
     }
 
-    /// A field for a daily time, holding `minutes`.
-    fn time_field(
-        minutes: Option<u32>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Entity<TextState> {
-        let field = text_state(window, cx, "2h45", "");
-        if let Some(minutes) = minutes {
-            Self::set(&field, &time_words(minutes), window, cx);
-        }
-        Self::watch(&field, cx);
-        field
-    }
-
     pub(super) fn edit_profile(
         &mut self,
         profile: Profile,
@@ -316,10 +300,10 @@ impl<B: Backend> Screens<B> {
             Self::set(to, &hour_words(weekly.to, twelve), window, cx);
         }
         let own = profile.unlock.gate.confirm_minutes;
-        let confirm = (own != 5).then(|| Self::time_field(Some(own), window, cx));
+        let confirm = (own != 5).then(|| Self::duration("confirm", 23, own, cx));
         self.error = None;
         let mut advanced = BTreeSet::new();
-        let mut typed = BTreeMap::new();
+        let mut own = BTreeMap::new();
         for (id, rule) in &profile.groups {
             if !rule.app_minutes.is_empty() {
                 advanced.insert(id.clone());
@@ -331,8 +315,8 @@ impl<B: Backend> Screens<B> {
                 .map(|(app, &minutes)| (Some(app.clone()), minutes));
             for (app, minutes) in group.into_iter().chain(apps) {
                 if DAILY.iter().all(|d| d.1 != Some(minutes)) {
-                    let field = Self::time_field(Some(minutes), window, cx);
-                    typed.insert((id.clone(), app), field);
+                    let wheels = Self::duration("own-time", 23, minutes, cx);
+                    own.insert((id.clone(), app), wheels);
                 }
             }
         }
@@ -348,7 +332,7 @@ impl<B: Backend> Screens<B> {
             profile,
             at: Stepper::new(new, step, STEPS.len()),
             advanced,
-            typed,
+            own,
             confirm,
         });
         cx.notify();
@@ -366,9 +350,12 @@ impl<B: Backend> Screens<B> {
         }
         let message = Self::typed(&self.fields.message, cx);
         profile.message = (!message.is_empty()).then_some(message);
-        if let Some(field) = &form.confirm {
-            profile.unlock.gate.confirm_minutes =
-                parse_daily_minutes(&Self::typed(field, cx)).map_err(said)?;
+        if let Some(wheels) = &form.confirm {
+            let minutes = wheels.minutes(cx);
+            if minutes == 0 {
+                return Err("Choose the time to confirm within".into());
+            }
+            profile.unlock.gate.confirm_minutes = minutes;
         }
         profile.weekly = Vec::new();
         profile.daily_days = Vec::new();
@@ -382,10 +369,9 @@ impl<B: Backend> Screens<B> {
             if profile.daily_days.is_empty() {
                 return Err("Choose at least one day".into());
             }
-            for ((group, app), field) in &form.typed {
+            for ((group, app), wheels) in &form.own {
                 if let Some(rule) = profile.groups.get_mut(group) {
-                    let minutes = parse_daily_minutes(&Self::typed(field, cx)).map_err(said)?;
-                    set_time(rule, app, Some(minutes));
+                    set_time(rule, app, Some(wheels.minutes(cx)));
                 }
             }
             if !profile.groups.values().all(Rule::is_timed) {
@@ -689,7 +675,7 @@ impl<B: Backend> Screens<B> {
                             time_each(&mut form.profile);
                         }
                     } else {
-                        form.typed.retain(|timing, _| timing.0 != id);
+                        form.own.retain(|timing, _| timing.0 != id);
                         form.advanced.remove(&id);
                     }
                 }
@@ -724,8 +710,8 @@ impl<B: Backend> Screens<B> {
             None => rule.daily_minutes,
             Some(app) => rule.app_minutes.get(app).copied(),
         };
-        let field = form.typed.get(&timing);
-        let chosen = match field {
+        let own = form.own.get(&timing);
+        let chosen = match own {
             Some(_) => DAILY.len(),
             None => DAILY.iter().position(|d| d.1 == now).unwrap_or(0),
         };
@@ -740,23 +726,25 @@ impl<B: Backend> Screens<B> {
             })
             .collect();
         let labels = DAILY.iter().map(|d| d.0).chain(["Other"]);
-        let typed = field.map(|field| BaseInput::new(field, "Daily time").narrow());
-        let choices = BaseSegmented::new(id, labels)
+        let wheels = own.map(BaseDuration::element);
+        let choices = BaseSegmented::new(id.clone(), labels)
             .chosen(chosen)
             .barred(barred)
-            .on_pick(cx.listener(move |this, picked: &usize, window, cx| {
+            .on_pick(cx.listener(move |this, picked: &usize, _, cx| {
+                let wheels = DAILY
+                    .get(*picked)
+                    .is_none()
+                    .then(|| Self::duration(&id, 23, now.unwrap_or(DAILY_DEFAULT), cx));
                 let Some(form) = &mut this.profile else {
                     return;
                 };
                 if let Some(&(_, minutes)) = DAILY.get(*picked) {
-                    form.typed.remove(&timing);
+                    form.own.remove(&timing);
                     if let Some(rule) = form.profile.groups.get_mut(&timing.0) {
                         set_time(rule, &timing.1, minutes);
                     }
-                } else if !form.typed.contains_key(&timing) {
-                    let field = Self::time_field(now, window, cx);
-                    focus_all(&field, window, cx);
-                    form.typed.insert(timing.clone(), field);
+                } else if let Some(wheels) = wheels {
+                    form.own.entry(timing.clone()).or_insert(wheels);
                 }
                 this.error = None;
                 cx.notify();
@@ -767,7 +755,7 @@ impl<B: Backend> Screens<B> {
             .items_center()
             .gap_2()
             .child(choices)
-            .children(typed)
+            .children(wheels)
     }
 
     /// Each chosen group with its choices.
@@ -1162,13 +1150,11 @@ impl<B: Backend> Screens<B> {
             let confirm = BaseSegmented::new("confirm", labels)
                 .chosen(chosen)
                 .disabled(locked)
-                .on_pick(cx.listener(|this, index: &usize, window, cx| {
+                .on_pick(cx.listener(|this, index: &usize, _, cx| {
                     let custom = (*index == 2).then(|| {
                         let now = this.profile.as_ref();
                         let minutes = now.map_or(5, |f| f.profile.unlock.gate.confirm_minutes);
-                        let field = Self::time_field(Some(minutes), window, cx);
-                        focus_all(&field, window, cx);
-                        field
+                        Self::duration("confirm", 23, minutes, cx)
                     });
                     if let Some(form) = &mut this.profile {
                         form.confirm = custom;
@@ -1193,8 +1179,8 @@ impl<B: Backend> Screens<B> {
                 cx,
             ));
             parts.push(confirm.into_any_element());
-            if let Some(field) = &form.confirm {
-                parts.push(BaseInput::new(field, "Time to confirm within").into_any_element());
+            if let Some(wheels) = &form.confirm {
+                parts.push(wheels.element().into_any_element());
             }
         }
         if self.model.phone {
@@ -1416,6 +1402,7 @@ impl<B: Backend> Screens<B> {
         if opened {
             let edited = profile.clone();
             let edit = BaseButton::new(("edit-profile", index), "Edit")
+                .icon_only(true)
                 .edit()
                 .icon(IconName::Pencil)
                 .on_click(cx.listener(move |this, _, window, cx| {
@@ -1424,14 +1411,16 @@ impl<B: Backend> Screens<B> {
             let id = profile.id.clone();
             let go = (!self.runs(&profile.id)).then(|| {
                 BaseButton::new(("card-lock", index), "Lock")
+                    .icon_only(true)
                     .go()
                     .icon(IconName::Lock)
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.ask_lock(id.clone(), window, cx);
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.ask_lock(id.clone(), cx);
                     }))
             });
             let (id, name) = (profile.id.clone(), profile.name.clone());
             let delete = BaseButton::new(("delete-profile", index), "Delete")
+                .icon_only(true)
                 .danger()
                 .icon(IconName::Trash)
                 .disabled(locked)
@@ -1558,6 +1547,7 @@ impl<B: Backend> Screens<B> {
         let header = Self::header("Profiles", "What to lock, when, and how to get out.");
         let new = BaseButton::new("new-profile", "New profile")
             .primary()
+            .icon_only(self.model.phone)
             .icon(IconName::Plus)
             .on_click(cx.listener(|this, _, window, cx| this.new_profile(window, cx)));
         if self.model.profiles.is_empty() {

@@ -21,7 +21,7 @@ fn main() {
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 app_id: Some("afe-lock-gallery".into()),
-                ..BaseTitleBar::window_options("afe-lock gallery")
+                ..BaseTitleBar::window_options("AFE lock gallery")
             };
             let opened = cx.open_window(options, |window, cx| {
                 afe_lock_ui::gallery::open(Look::default(), Kind::ALL.to_vec(), window, cx)

@@ -218,3 +218,48 @@ fn a_setting_is_kept() {
     again.service = Service::open(&folder, desktop(), at(1));
     assert_eq!(again.state().settings["palette"], "ocean");
 }
+
+#[test]
+fn test_t_desk_060_a_backup_brings_back_the_colours_and_the_clock() {
+    let set = |name: &str, value: &str| Request::Set {
+        name: name.into(),
+        value: value.into(),
+    };
+    let chosen = [("hours", "12"), ("mode", "dark"), ("palette", "ocean")];
+    let mut sim = Sim::new();
+    sim.set_up();
+    for (name, value) in chosen.into_iter().chain([("view", "list")]) {
+        sim.ok(set(name, value));
+    }
+    let backup = sim.ok(Request::Export).unwrap();
+
+    let mut other = Sim::new();
+    other.ok(Request::Import(backup.clone()));
+    let folder = other.folder.clone();
+    other.service = Service::open(&folder, desktop(), at(1));
+    let restored = other.state().settings;
+    let restored: Vec<(&str, &str)> = restored
+        .iter()
+        .map(|(n, v)| (n.as_str(), v.as_str()))
+        .collect();
+    assert_eq!(restored, chosen);
+
+    let mut locked = Sim::new();
+    locked.set_up();
+    locked.lock();
+    assert!(
+        locked
+            .service
+            .handle(Request::Import(backup.clone()))
+            .is_err()
+    );
+    assert!(locked.state().settings.is_empty());
+
+    // Made before settings were part of it.
+    let mut old: serde_json::Value = serde_json::from_str(&backup).unwrap();
+    old.as_object_mut().unwrap().remove("settings");
+    let mut fresh = Sim::new();
+    fresh.ok(Request::Import(old.to_string()));
+    assert_eq!(fresh.state().groups[0].name, "Fun");
+    assert!(fresh.state().settings.is_empty());
+}
