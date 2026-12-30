@@ -87,17 +87,20 @@ impl<B: Backend> Backend for Updating<B> {
         self.backend.new_id(kind)
     }
 
+    #[cfg(target_os = "linux")]
     fn run(&mut self, action: Action) -> Result<Option<String>, String> {
         match action {
-            #[cfg(target_os = "linux")]
             Action::CheckUpdate => linux::check(&self.found),
-            #[cfg(target_os = "linux")]
             Action::Update => linux::install(&self.found),
-            #[cfg(target_os = "linux")]
             Action::Restart => linux::restart()?,
             other => return self.backend.run(other),
         }
         Ok(None)
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn run(&mut self, action: Action) -> Result<Option<String>, String> {
+        self.backend.run(action)
     }
 
     fn tick(&mut self) {

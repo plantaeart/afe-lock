@@ -35,7 +35,7 @@ Tried on one phone so far (OnePlus 13, Android 17). Only 64-bit ARM phones, whic
 
 ### Linux computer
 
-Needs GNOME on Wayland, the [Window Calls](https://extensions.gnome.org/extension/4724/window-calls/) extension (install and enable it first), and a distribution from 2024 or later (glibc 2.39).
+Needs GNOME on Wayland, the [Window Calls](https://extensions.gnome.org/extension/4724/window-calls/) extension (install and enable it first), and a distribution from 2024 or later (glibc 2.39). With the [AppIndicator](https://extensions.gnome.org/extension/615/appindicator-support/) extension, AFE lock also shows an icon in the top bar.
 
 Download `afe-lock-…-linux-x86_64.tar.gz` from the releases page, then:
 
@@ -52,13 +52,13 @@ Written, but never run on a Windows computer, so there is no download yet.
 
 ## Updates
 
-Settings says when a newer version is out. On Linux, press "Update". On the phone, Obtainium installs it.
+The end of Settings shows your version and a "Check for updates" button. When a newer version is out, Settings gets a dot, and the computer's window an "Update" button in its header. On Linux it installs in one press, then "Restart AFE lock"; on the phone, Obtainium installs it.
 
 ## Good to know
 
 - **Every lock ends at its end time**, and the phone dialer, launcher and system settings are never blocked.
 - **It is a speed bump, not a prison.** Uninstalling AFE lock, or turning its accessibility service off on the phone, ends the blocking.
-- **Privacy:** your data stays on your devices. The app uses the network for two things only: opening Settings asks GitHub for the newest version, and paired devices talk to each other, encrypted end to end, finding each other through the public servers of [iroh](https://www.iroh.computer).
+- **Privacy:** your data stays on your devices. The app uses the network for two things only: the app asks GitHub for the newest version when it opens, every 6 hours while open and when you press "Check for updates", and paired devices talk to each other, encrypted end to end, finding each other through the public servers of [iroh](https://www.iroh.computer).
 
 ## Build it yourself
 

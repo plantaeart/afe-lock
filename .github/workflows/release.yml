@@ -1,6 +1,8 @@
 name: Release
 
 on:
+  # The same builds by hand, for a branch to try.
+  workflow_dispatch:
   push:
     tags: ["v*"]
   # A change to how releases are made is tried: the same builds, not signed, nothing
