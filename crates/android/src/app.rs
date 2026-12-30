@@ -4,9 +4,9 @@
 use std::borrow::Cow;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use afe_lock_app::backend::Remote;
 use afe_lock_app::view::{free_words, twelve};
@@ -77,6 +77,8 @@ struct OnScreen {
 
 /// The made-up screen asked for by name; empty or `live` for the real ones.
 static PICTURE: Mutex<String> = Mutex::new(String::new());
+/// Set by `Call::Settled`.
+static SETTLED: (Mutex<bool>, Condvar) = (Mutex::new(false), Condvar::new());
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -129,6 +131,8 @@ enum Call {
         seen: Seen,
         clock: Clock,
     },
+    /// The first screen has nothing more waiting for it: the app can be set up.
+    Settled,
     /// The user has left the app's screens.
     Away,
     /// The user has closed the countdown.
@@ -228,6 +232,12 @@ fn answer(call: Call) -> Value {
             if let Some(service) = locked(&SERVICE).as_mut() {
                 service.dismiss_warning();
             }
+            Value::Null
+        }
+        Call::Settled => {
+            let (settled, said) = &SETTLED;
+            *locked(settled) = true;
+            said.notify_all();
             Value::Null
         }
         Call::Away => {
@@ -539,6 +549,11 @@ fn back(screens: Entity<Screens<Pocket>>, window: AnyWindowHandle, app: tauri::A
 
 #[tauri::mobile_entry_point]
 pub fn run() {
+    // This runs on a thread of its own, started with the first screen. Set up at once, the
+    // app could land on a screen Android is replacing: it would be blank, or crash.
+    let (settled, said) = &SETTLED;
+    let longest = Duration::from_secs(2);
+    drop(said.wait_timeout_while(locked(settled), longest, |settled| !*settled));
     android_logger::init_once(
         android_logger::Config::default()
             // Above this, the network library writes several lines a second.
