@@ -508,6 +508,25 @@ fn test_t_gui_061_a_phone_shows_the_block_screen_and_no_fold_choice() {
 }
 
 #[test]
+fn test_t_gui_131_back_on_a_block_screen_leaves_it_not_the_page_under_it() {
+    let notice = Notice {
+        name: "Chat".into(),
+        free: "free at 17:00".into(),
+        message: None,
+        unlockable: false,
+    };
+    let fake = Fake::new(Scenario::Free, Look::default()).phone(&[]);
+    let mut ui = Ui::with(fake.blocked(notice));
+    let handled = ui.cx.update(|window, cx| {
+        ui.screens
+            .update(cx, |screens, cx| screens.back(window, cx))
+    });
+    ui.cx.run_until_parked();
+    assert!(handled, "the screens say what to do with it");
+    assert!(ui.model().blocked.is_none(), "the block screen is left");
+}
+
+#[test]
 fn test_t_gui_070_a_phones_block_screen_shows_when_it_is_free_over_the_way_back() {
     let block = |free: &str| {
         let notice = Notice {

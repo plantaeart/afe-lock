@@ -368,6 +368,13 @@ impl Core {
         Ok(())
     }
 
+    /// Debug builds only: ends the lock-now of a profile, so that a try can start over.
+    #[cfg(debug_assertions)]
+    pub fn dev_unlock(&mut self, profile: &str) {
+        self.live.lock_now.remove(profile);
+        self.settle();
+    }
+
     pub fn lock_now(
         &mut self,
         profile: &str,
