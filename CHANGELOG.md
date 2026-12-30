@@ -5,6 +5,10 @@ The format is [Keep a Changelog](https://keepachangelog.com); versions follow
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-30
+
+The first release to download.
+
 ### Added
 
 - While a paired device's icons arrive, each one spins and a bar counts them, as 34/137,
