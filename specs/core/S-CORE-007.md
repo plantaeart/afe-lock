@@ -24,6 +24,7 @@ tests:
   - T-UNIT-077
   - T-UNIT-078
   - T-UNIT-079
+  - T-UNIT-118
 risk: high
 ---
 
@@ -39,6 +40,7 @@ The user chooses, group by group, how hard a lock is on an app that is already o
 - R4 When closing an app after a warning, the system shall ask it to close and force it 10 seconds later.
 - R5 While an app of a group set to fold is blocked, the system shall fold it away without closing it, each time it comes back.
 - R6 When a blocked app is opened during a lock, the system shall close or fold it at once, without warning.
+- R9 When an open app joins a lock that is already running (added to one of its groups), the system shall close or fold it at once, without warning.
 - R7 If several groups, profiles or sessions hold an open app, the system shall close rather than fold, with the shortest of their warnings.
 - R8 If a warning is over 10 minutes, the system shall refuse to save the profile.
 
@@ -57,6 +59,7 @@ The user chooses, group by group, how hard a lock is on an app that is already o
 - A7 (R6) Given a running lock, when an app is opened, then it is closed or folded at once with no warning. [T-UNIT-076]
 - A8 (R7) Given an app in two locked profiles, one folding with 5 minutes and one closing with 1, then it is closed after 1 minute. [T-UNIT-077]
 - A9 (R8) Given a warning of 11 minutes, when the profile is saved, then it is refused. [T-UNIT-078]
+- A10 (R9) Given a lock running for a while and another app left open, when the app is added to its group, then it is closed at once with no warning. [T-UNIT-118]
 
 ## Decisions
 

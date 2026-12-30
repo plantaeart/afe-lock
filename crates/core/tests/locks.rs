@@ -400,6 +400,20 @@ fn rule(on_open: OnOpen, warning_minutes: u32) -> Rule {
 }
 
 #[test]
+fn test_t_unit_118_an_open_app_added_to_a_running_lock_is_closed_at_once() {
+    let mut s = one_profile(&monday("08:00"));
+    handling(&mut s, OnOpen::Close, 5);
+    s.open("chat");
+    s.core.lock_now("p", 30, false).unwrap();
+    s.pass(1);
+    s.minutes(2);
+    s.core.save_group(group("fun", &["game", "chat"])).unwrap();
+    let orders = s.pass(1);
+    let chat = orders.iter().find(|o| o.app == "chat").map(|o| &o.action);
+    assert_eq!(chat, Some(&Action::AskClose));
+}
+
+#[test]
 fn test_t_unit_013_a_fold_group_is_folded_never_closed() {
     let mut s = one_profile(&monday("08:00"));
     handling(&mut s, OnOpen::Fold, 1);
