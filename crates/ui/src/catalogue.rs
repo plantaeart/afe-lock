@@ -215,7 +215,7 @@ impl Kind {
             | Kind::RuleRow
             | Kind::FocusCard
             | Kind::Version => &[Rest],
-            Kind::SyncBar => &[Rest, Loading],
+            Kind::SyncBar => &[Rest, Loading, On],
         }
     }
 }

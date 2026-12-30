@@ -160,7 +160,8 @@ impl RenderOnce for ComplexSideBar {
             .gap_1()
             .p_3()
             .w(px(if narrow { 76. } else { 212. }))
-            .rounded(px(16.))
+            // Against the window's edge on the left: square there.
+            .rounded_r(px(16.))
             .bg(hex(c.surface))
             .child(brand)
             .children(items)

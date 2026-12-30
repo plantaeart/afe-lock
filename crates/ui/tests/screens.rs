@@ -9,7 +9,8 @@ use afe_lock_ui::base;
 use afe_lock_ui::design::{Look, PALETTES};
 use afe_lock_ui::screens::fake::{Fake, Scenario};
 use afe_lock_ui::screens::{
-    Action, AppItem, Backend as _, Model, Notice, Opening, Screens, Section, Syncing,
+    Action, AppItem, Backend as _, Brand, Model, Notice, Opening, Permission, Screens, Section,
+    Syncing,
 };
 use gpui_kit::{
     AppContext as _, Entity, Modifiers, ScrollDelta, ScrollWheelEvent, TestAppContext,
@@ -1331,6 +1332,61 @@ fn test_t_gui_115_a_phone_without_its_network_offers_to_allow_it() {
     assert!(said.right() <= px(360.), "{said:?}");
     ui.click("allow-local");
     assert!(!ui.shows("allow-local"));
+}
+
+#[test]
+fn test_t_gui_117_a_long_device_name_never_hides_the_count() {
+    let sync = Syncing {
+        device: "A phone with a very long name indeed, the second one".into(),
+        got: 34,
+        total: 137,
+        waiting: false,
+    };
+    let fake = Fake::new(Scenario::Free, Look::default());
+    let mut ui = Ui::with(fake.phone(&[]).syncing(sync));
+    ui.cx.simulate_resize(size(px(360.), px(4000.)));
+    ui.cx.run_until_parked();
+    let bar = ui.cx.debug_bounds("syncing").unwrap();
+    let count = ui.cx.debug_bounds("sync-count").unwrap();
+    assert!(count.size.width > px(20.), "{count:?}");
+    assert!(count.right() <= bar.right(), "{count:?} {bar:?}");
+}
+
+#[test]
+fn test_t_gui_118_settings_marks_each_need_beside_its_button() {
+    let fake = Fake::new(Scenario::Free, Look::default())
+        .phone(&[Permission::Battery])
+        .brand(Brand::OnePlus, &[Permission::Startup]);
+    let mut ui = Ui::with(fake);
+    ui.cx.simulate_resize(size(px(360.), px(4000.)));
+    // The list opens by itself at first use.
+    ui.click("later");
+    ui.go(Section::Settings);
+    let button = ui.cx.debug_bounds("what-is-needed").unwrap();
+    for mark in ["mark-0-on", "mark-1-off", "mark-2-check"] {
+        let mark = ui.cx.debug_bounds(mark).unwrap();
+        assert!(mark.left() >= button.right(), "{mark:?} {button:?}");
+        assert!(mark.right() <= px(360.), "{mark:?}");
+    }
+}
+
+#[test]
+fn test_t_gui_119_a_finished_download_is_shown_green_then_leaves() {
+    let sync = Syncing {
+        device: "Laptop".into(),
+        got: 2,
+        total: 2,
+        waiting: false,
+    };
+    let fake = Fake::new(Scenario::Free, Look::default());
+    let mut ui = Ui::with(fake.syncing(sync));
+    assert!(ui.shows("synced") && !ui.shows("syncing"));
+    ui.wait(3);
+    assert!(ui.shows("synced"), "long enough to be read");
+    ui.wait(1);
+    assert!(!ui.shows("synced"));
+    ui.wait(2);
+    assert!(!ui.shows("synced"), "not shown again");
 }
 
 #[test]

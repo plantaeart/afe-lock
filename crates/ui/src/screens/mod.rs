@@ -23,8 +23,8 @@ use gpui_kit::{
 };
 
 use crate::base::{
-    self, BaseButton, BaseDialog, BaseDuration, BaseLift, BaseMenu, BaseSegmented, BaseTile,
-    BaseToast, TextState, app_icon, appear, hex, icon_tile, tokens,
+    self, BaseButton, BaseDialog, BaseDuration, BaseFold, BaseLift, BaseMenu, BaseSegmented,
+    BaseTile, BaseToast, TextState, app_icon, appear, hex, icon_tile, tokens,
 };
 use crate::complex::{
     AppFace, ComplexActions, ComplexBottomBar, ComplexCard, ComplexEmptyState, ComplexPageHeader,
@@ -153,6 +153,8 @@ pub struct Screens<B: Backend> {
     error: Option<SharedString>,
     toast: Option<SharedString>,
     toast_turns: u8,
+    /// Whether the bar of a finished download is leaving, and the wait before it does.
+    synced: Option<(bool, Task<()>)>,
     /// How many cards fit side by side.
     columns: u16,
     /// The scrolling of the page shown, and its number.
@@ -220,7 +222,7 @@ impl<B: Backend> Screens<B> {
         })
         .detach();
         let ticking = Some(Self::every_second(window, cx));
-        Screens {
+        let mut screens = Screens {
             backend,
             model,
             section: Section::default(),
@@ -248,6 +250,30 @@ impl<B: Backend> Screens<B> {
             idle_folds: Folding::default(),
             profile_folds: (Folding::default(), Folding::default()),
             expanded: None,
+            synced: None,
+        };
+        screens.watch_synced(cx);
+        screens
+    }
+
+    /// The bar that says every icon arrived stays a moment, then leaves.
+    fn watch_synced(&mut self, cx: &mut Context<Self>) {
+        let sync = self.model.sync.as_ref();
+        if !sync.is_some_and(|s| !s.waiting && s.got >= s.total) {
+            self.synced = None;
+        } else if self.synced.is_none() {
+            let held = cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(Duration::from_secs(4)).await;
+                // A window that is gone has no bar to hide.
+                this.update(cx, |this, cx| {
+                    if let Some((leaving, _)) = &mut this.synced {
+                        *leaving = true;
+                        cx.notify();
+                    }
+                })
+                .ok();
+            });
+            self.synced = Some((false, held));
         }
     }
 
@@ -326,6 +352,7 @@ impl<B: Backend> Screens<B> {
         if look != self.model.look {
             base::apply(self.model.look, self.model.phone, dark_window(window), cx);
         }
+        self.watch_synced(cx);
         cx.notify();
     }
 
@@ -812,7 +839,8 @@ impl<B: Backend> Render for Screens<B> {
             cx,
         );
         let barred = bottom.is_some();
-        let syncing = self.model.sync.is_some();
+        let leaving = self.synced.as_ref().is_some_and(|(leaving, _)| *leaving);
+        let syncing = self.model.sync.is_some() && !leaving;
         let toast = self.toast.clone().map(|text| {
             let id = ElementId::Name(text.clone());
             let toast = appear(id, Motion::Popup, BaseToast::new(Tone::Open, text), cx);
@@ -858,7 +886,7 @@ impl<B: Backend> Render for Screens<B> {
             .as_ref()
             .map(|s| ComplexSyncBar::new(s.device.clone(), s.got, s.total).waiting(s.waiting));
         // The bar of icons on their way takes its own room.
-        let synced = if sync.is_some() { 64. } else { 0. };
+        let synced = if syncing { 64. } else { 0. };
         let room = if floating { 150. } else { 24. } + synced;
         if self.scroll.0 != shown {
             self.scroll = (shown, ScrollHandle::new());
@@ -911,14 +939,13 @@ impl<B: Backend> Render for Screens<B> {
                     .children(sync.map(|bar| {
                         // Above a computer's box of buttons.
                         let above = if floating { 85. } else { 8. };
+                        let centred = div().flex().justify_center().child(bar);
                         div()
                             .absolute()
                             .left(px(16.))
                             .right(px(16.))
                             .bottom(px(above))
-                            .flex()
-                            .justify_center()
-                            .child(bar)
+                            .child(BaseFold::new("sync-fold", centred).leaving(leaving))
                     })),
             )
             .children(docked)

@@ -13,7 +13,9 @@ use super::{Action, Backend, Page, Paired, Question, Screens, Then, dark_window,
 use crate::base::{
     BaseButton, BaseInput, BaseQr, BaseSegmented, focus_all, hex, icon, note, tokens,
 };
-use crate::complex::{ComplexCard, ComplexPaletteSwatch, ComplexSection, ComplexVersion};
+use crate::complex::{
+    ComplexCard, ComplexNeedMarks, ComplexPaletteSwatch, ComplexSection, ComplexVersion,
+};
 use crate::design::{Mode, PALETTES, is_dark, palette};
 
 const MODES: [Mode; 3] = [Mode::System, Mode::Light, Mode::Dark];
@@ -275,7 +277,9 @@ impl<B: Backend> Screens<B> {
                     this.checklist = true;
                     cx.notify();
                 }));
-            ComplexSection::new("This phone").child(div().flex().child(open))
+            let marks = ComplexNeedMarks(self.need_states());
+            let row = div().flex().flex_wrap().items_center().gap_3();
+            ComplexSection::new("This phone").child(row.child(open).child(marks))
         });
         let objects = self.model.phone.then(|| {
             let rows = [

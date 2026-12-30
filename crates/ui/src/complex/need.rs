@@ -19,6 +19,50 @@ pub enum NeedState {
     On,
 }
 
+/// The states of all a phone needs, at a glance: each has a shape of its own, not only a
+/// colour.
+#[derive(IntoElement)]
+pub struct ComplexNeedMarks(pub Vec<NeedState>);
+
+impl RenderOnce for ComplexNeedMarks {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let c = tokens(cx).c;
+        let marks = self.0.iter().enumerate().map(|(index, state)| {
+            let (colour, mark, said) = match state {
+                NeedState::Off => (c.danger, IconName::Close, "off"),
+                NeedState::ToCheck => (c.warning, IconName::RotateCw, "check"),
+                NeedState::On => (c.success, IconName::Check, "on"),
+            };
+            div()
+                .debug_selector(move || format!("mark-{index}-{said}"))
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(px(24.))
+                .rounded_full()
+                .bg(hex(colour))
+                .text_color(hex(c.background))
+                .child(icon(mark, 14.))
+        });
+        let said = self.0.iter().enumerate().map(|(index, state)| {
+            let state = match state {
+                NeedState::Off => "off",
+                NeedState::ToCheck => "not checked yet",
+                NeedState::On => "on",
+            };
+            format!("{} {state}", index + 1)
+        });
+        div()
+            .id("need-marks")
+            .role(Role::Group)
+            .aria_label(said.collect::<Vec<_>>().join(", "))
+            .flex()
+            .gap_2()
+            .children(marks)
+    }
+}
+
 /// Its state as a mark and a colour, its name, and, when open, what to do about it.
 #[derive(IntoElement)]
 pub struct ComplexNeed {

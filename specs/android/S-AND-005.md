@@ -18,6 +18,7 @@ tests:
   - T-AND-026
   - T-AND-028
   - T-AND-029
+  - T-GUI-118
 risk: critical
 ---
 
@@ -37,6 +38,7 @@ A user sees at a glance whether locks will hold, and fixes what is missing witho
 - R10 While nothing is off, the system shall not open the list by itself.
 - R6 While a required item is off, the system shall say on Home that blocking is off and open this screen from there; the screen stays reachable from Settings.
 - R7 The system shall ask for the camera or NFC only when a barcode or a tag is registered or used.
+- R11 Beside the button in Settings that opens the list, the system shall mark each item on, off or to check, each with a shape of its own as well as its colour.
 
 ## Acceptance
 
@@ -48,6 +50,7 @@ A user sees at a glance whether locks will hold, and fixes what is missing witho
 - A8 (R9) Given an app allowed all it needs, when the phone is told to restrict it in the background, then the battery item is read as off, and on again once allowed. [T-AND-029]
 - A7 (R10) Given only an item to check, then the list is not opened by itself and Settings shows it. [T-AND-028]
 - A6 (R7) Given no barcode or tag, then neither the camera nor NFC is listed or asked for. [T-AND-026]
+- A9 (R11) Given one item on, one off and one to check, then Settings shows the three marks beside the button, inside a phone's width. [T-GUI-118]
 
 ## Decisions
 

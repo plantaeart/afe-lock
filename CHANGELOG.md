@@ -7,12 +7,16 @@ The format is [Keep a Changelog](https://keepachangelog.com); versions follow
 
 ### Added
 
-- While a paired device's icons arrive, each one spins and a bar says how many are there.
+- While a paired device's icons arrive, each one spins and a bar counts them, as 34/137,
+  then turns green once they are all there.
 - The phone asks to use your Wi-Fi when pairing, so sharing goes straight to the computer.
+- On the phone, Settings shows beside "What AFE lock needs" which steps are done, off or
+  waiting for a restart.
 
 ### Changed
 
-- Icons of a paired device are fetched one batch after the other, without pauses.
+- Icons of a paired device are fetched in small batches, one after the other without pauses.
+- The left menu of the computer's window is square on the window's side.
 
 ### Fixed
 

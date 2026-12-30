@@ -396,7 +396,7 @@ fn carried(message: &Message) -> (usize, usize) {
 
 #[test]
 fn test_t_desk_058_large_icons_go_a_few_at_a_time_and_all_arrive() {
-    const CAP: usize = 256 << 10;
+    const CAP: usize = 64 << 10;
     for sizes in [vec![100_000; 8], vec![256 << 10]] {
         let (mut laptop, mut phone) = (Device::new("laptop-key"), Device::new("phone-key"));
         let entries = sizes.iter().enumerate().map(|(n, &size)| {
@@ -564,7 +564,7 @@ fn fetching() -> (Device, Device) {
     let (mut laptop, mut phone) = (Device::new("laptop-key"), Device::new("phone-key"));
     let entries: Vec<_> = (0..8u8)
         .map(|n| {
-            let mut file = vec![n; 100_000];
+            let mut file = vec![n; 30_000];
             file[..8].copy_from_slice(b"\x89PNG\r\n\x1a\n");
             let path = laptop.folder.join(format!("{n}.png"));
             fs::write(&path, file).unwrap();
@@ -610,7 +610,19 @@ fn test_t_desk_062_icons_to_come_are_fetched_without_waiting_and_counted() {
         call(&mut phone, &mut laptop);
     }
     assert!(!phone.service.hurry());
-    assert_eq!((at(&mut phone), coming(&mut phone)), (None, 0));
+    assert_eq!(coming(&mut phone), 0);
+}
+
+#[test]
+fn test_t_desk_065_the_last_icon_is_said_to_have_arrived() {
+    let (mut laptop, mut phone) = fetching();
+    let at = |phone: &mut Device| phone.state().sync.map(|s| (s.got, s.total, s.waiting));
+    for _ in 0..4 {
+        call(&mut phone, &mut laptop);
+    }
+    assert_eq!(at(&mut phone), Some((8, 8, false)));
+    phone.pass(7);
+    assert_eq!(at(&mut phone), None);
 }
 
 #[test]

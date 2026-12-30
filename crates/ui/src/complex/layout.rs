@@ -103,7 +103,8 @@ impl RenderOnce for ComplexPageHeader {
     }
 }
 
-/// How many icons of a paired device have arrived, or that it is waited for.
+/// How many icons of a paired device have arrived, that they all have, or that it is
+/// waited for.
 #[derive(IntoElement)]
 pub struct ComplexSyncBar {
     device: SharedString,
@@ -132,16 +133,27 @@ impl ComplexSyncBar {
 impl RenderOnce for ComplexSyncBar {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let c = tokens(cx).c;
-        let said = if self.waiting {
-            format!("Waiting for {}", self.device)
+        let done = !self.waiting && self.got >= self.total;
+        let (selector, said) = if self.waiting {
+            ("waiting", format!("Waiting for {}", self.device))
+        } else if done {
+            ("synced", format!("All icons from {}", self.device))
         } else {
-            format!(
-                "Getting icons from {} · {} of {}",
-                self.device, self.got, self.total
-            )
+            ("syncing", format!("Getting icons from {}", self.device))
         };
+        let count = format!("{}/{}", self.got, self.total);
         let part = self.got as f32 / self.total.max(1) as f32;
-        let selector = if self.waiting { "waiting" } else { "syncing" };
+        let (edge, fill) = if done {
+            (c.success, c.success)
+        } else {
+            (c.border, c.accent)
+        };
+        let mark = if done {
+            let tick = div().flex_none().text_color(hex(c.success));
+            Some(tick.child(icon(IconName::Check, 14.)).into_any_element())
+        } else {
+            (!self.waiting).then(|| spinner(14., cx).into_any_element())
+        };
         div()
             .debug_selector(move || selector.into())
             .flex()
@@ -153,7 +165,7 @@ impl RenderOnce for ComplexSyncBar {
             .py_2()
             .rounded(px(16.))
             .border_1()
-            .border_color(hex(c.border))
+            .border_color(hex(edge))
             .bg(hex(c.surface))
             .child(
                 div()
@@ -161,10 +173,22 @@ impl RenderOnce for ComplexSyncBar {
                     .items_center()
                     .gap_2()
                     .text_sm()
-                    .children((!self.waiting).then(|| spinner(14., cx)))
-                    .child(div().min_w_0().truncate().child(said)),
+                    .children(mark)
+                    .child(div().flex_1().min_w_0().truncate().child(said))
+                    // The name is what gets cut, never the count.
+                    .child(
+                        div()
+                            .debug_selector(|| "sync-count".into())
+                            .flex_none()
+                            .child(count),
+                    ),
             )
-            .child(BaseProgressBar::new("sync-part", part, hex(c.accent)))
+            // A bar of its own once done: it is full at once, not still on its way there.
+            .child(BaseProgressBar::new(
+                if done { "sync-done" } else { "sync-part" },
+                part,
+                hex(fill),
+            ))
     }
 }
 

@@ -26,6 +26,8 @@ const NAME: usize = 40;
 
 /// Without a message for this long, a peer has gone quiet.
 const QUIET: u64 = 30;
+/// How long a finished download is still told of, for the screens to see it.
+const DONE: u64 = 7;
 
 /// The icons of a paired device on their way to this one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -114,6 +116,8 @@ pub(crate) struct Pairing {
     coming: BTreeSet<String>,
     /// When each peer was last heard (mono).
     heard: BTreeMap<String, u64>,
+    /// The peer whose last missing icon just came, and when (mono).
+    done: Option<(String, u64)>,
     /// The digest of each icon file of this device, as of when it was read.
     digests: BTreeMap<PathBuf, (SystemTime, Option<String>)>,
     pub trouble: Option<String>,
@@ -427,22 +431,32 @@ impl<S: System> Service<S> {
     }
 
     /// How far the icons of a paired device are, while some are on their way or it has
-    /// gone quiet before they all came.
+    /// gone quiet before they all came, and for a moment once the last one has come.
     pub(crate) fn syncing(&self) -> Option<Syncing> {
-        self.peers().zip(self.devices()).find_map(|(peer, device)| {
+        let of = |peer: &Peer, device: String, waiting: bool| {
+            let missing = self.missing(&peer.device.id).len();
+            let all: BTreeSet<&String> = peer.apps.iter().filter_map(|a| a.icon.as_ref()).collect();
+            Syncing {
+                device,
+                got: all.len() - missing,
+                total: all.len(),
+                waiting,
+            }
+        };
+        let peers = || self.peers().zip(self.devices());
+        let going = peers().find_map(|(peer, device)| {
             let id = &peer.device.id;
             let waiting = !self.answering(id);
             if !waiting && !self.pairing.coming.contains(id) {
                 return None;
             }
-            let missing = self.missing(id).len();
-            let all: BTreeSet<&String> = peer.apps.iter().filter_map(|a| a.icon.as_ref()).collect();
-            (missing > 0).then(|| Syncing {
-                device: device.name,
-                got: all.len() - missing,
-                total: all.len(),
-                waiting,
-            })
+            Some(of(peer, device.name, waiting)).filter(|sync| sync.got < sync.total)
+        });
+        going.or_else(|| {
+            let (done, at) = self.pairing.done.as_ref()?;
+            let fresh = self.mono().saturating_sub(*at) < DONE;
+            let (peer, device) = peers().find(|(p, _)| fresh && p.device.id == *done)?;
+            Some(of(peer, device.name, false)).filter(|sync| sync.got == sync.total)
         })
     }
 
@@ -668,6 +682,9 @@ impl<S: System> Service<S> {
         // More are only expected after a message that brought some: a peer that cannot
         // give one is not called again and again for it.
         let left = self.missing(from).len();
+        if left == 0 && !missing.is_empty() {
+            self.pairing.done = Some((from.into(), self.mono()));
+        }
         let fetched = !message.icons.is_empty() && (1..missing.len()).contains(&left);
         self.expect_icons(from, fetched);
         if !message.want.is_empty() {

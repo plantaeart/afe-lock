@@ -760,9 +760,12 @@ impl Gallery {
                 )
                 .into_any_element(),
             Kind::Version => ComplexVersion::new("1.2.3").into_any_element(),
-            Kind::SyncBar => ComplexSyncBar::new("Pixel", 43, 101)
-                .waiting(state == State::Loading)
-                .into_any_element(),
+            Kind::SyncBar => {
+                let got = if state == State::On { 101 } else { 43 };
+                ComplexSyncBar::new("Pixel", got, 101)
+                    .waiting(state == State::Loading)
+                    .into_any_element()
+            }
         }
     }
 
@@ -773,6 +776,7 @@ impl Gallery {
             .map(|&state| {
                 let caption = match (kind, state) {
                     (Kind::Steps, State::On) => "an item already saved",
+                    (Kind::SyncBar, State::On) => "all arrived",
                     (Kind::ProgressRing, State::On) | (Kind::FocusTimer, State::On) => "running",
                     (Kind::TitleBar, _) => "its buttons act on this window",
                     (_, State::Rest) => "rest (live)",

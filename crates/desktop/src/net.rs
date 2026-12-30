@@ -23,6 +23,8 @@ const LARGEST: usize = 4 << 20;
 const LOOK: Duration = Duration::from_secs(1);
 /// Between two calls to a paired device.
 const EVERY: Duration = Duration::from_secs(5);
+/// Before the next call when more is to come from a device that just answered.
+const SOON: Duration = Duration::from_millis(100);
 const PATIENCE: Duration = Duration::from_secs(20);
 /// How long a relay is waited for before the address is given without one.
 const ONLINE: Duration = Duration::from_secs(8);
@@ -194,6 +196,7 @@ async fn call<H: Host>(endpoint: &Endpoint, host: &Arc<H>, reach: Reach) {
         let (calls, hurry) = host
             .with(|service| (service.calls(), service.hurry()))
             .unwrap_or_default();
+        let mut answered = false;
         if hurry || called.is_none_or(|at| at.elapsed() >= EVERY) {
             called = Some(Instant::now());
             for to in calls {
@@ -203,9 +206,12 @@ async fn call<H: Host>(endpoint: &Endpoint, host: &Arc<H>, reach: Reach) {
                 let asked = timeout(PATIENCE, ask(endpoint, &mut open, &to, &message)).await;
                 if let Ok(Some(reply)) = asked {
                     host.with(|service| service.heard(&to.peer, reply));
+                    answered = true;
                 }
             }
         }
-        sleep(LOOK).await;
+        // A device that did not answer is not called any sooner for it.
+        let soon = answered && host.with(|service| service.hurry()).unwrap_or_default();
+        sleep(if soon { SOON } else { LOOK }).await;
     }
 }

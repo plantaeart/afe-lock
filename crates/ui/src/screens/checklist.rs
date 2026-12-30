@@ -115,6 +115,12 @@ impl<B: Backend> Screens<B> {
         }
     }
 
+    /// The state of each, in the order of the list.
+    pub(super) fn need_states(&self) -> Vec<NeedState> {
+        let needs = self.needs().into_iter();
+        needs.map(|p| self.need_state(p)).collect()
+    }
+
     /// Whether the list covers the sections: asked for, or at first use with something off.
     pub(super) fn checklist_shown(&self) -> bool {
         self.model.phone && (self.checklist || (!self.later && !self.model.missing.is_empty()))

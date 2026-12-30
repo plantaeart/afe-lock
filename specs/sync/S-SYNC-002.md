@@ -33,8 +33,11 @@ tests:
   - T-DESK-062
   - T-DESK-063
   - T-DESK-064
+  - T-DESK-065
   - T-GUI-114
   - T-GUI-115
+  - T-GUI-117
+  - T-GUI-119
   - T-DESK-058
   - T-DESK-059
   - T-GUI-083
@@ -62,9 +65,10 @@ A profile made once blocks on every device of the user, and a lock holds on all 
 - R11 In the first exchange after pairing, the system shall only add: apps and groups of both are kept, and nothing is removed.
 - R12 The system shall send icons a few at a time, in messages small enough to arrive over a slow connection, until all have arrived.
 - R13 When a called device answers with a new address of its own, the system shall call it there from then on, and never take an address that names another device.
-- R14 While icons are still to come from a paired device that answers, the system shall fetch the next ones without waiting, spin in the place of each app still coming, and show on every page a bar saying how many have arrived of how many.
+- R14 While icons are still to come from a paired device that answers, the system shall fetch the next ones without waiting, spin in the place of each app still coming, and show on every page a bar saying how many have arrived of how many, as a count that is never cut.
 - R15 If that device has not answered for 30 seconds, the system shall say it waits for it, and show nothing as coming.
 - R16 On Android 17 and later, when a phone pairs, the system shall ask for the local network, so that devices on one network reach each other directly; refused, it shall pair and share all the same, and Settings shall say sharing is slow and offer to allow it.
+- R17 When the last icon still missing from a paired device arrives, the system shall turn the bar green and full at once for 4 seconds, then fade it out; it shall not say so when some never came.
 
 ## Invariants
 
@@ -91,13 +95,16 @@ A profile made once blocks on every device of the user, and a lock holds on all 
 - A16 (R11) Given two halves of a group, each device having forgotten the other's apps, when first exchanged, then both have the whole group and stay so. [T-UNIT-112]
 - A17 (R11) Given a record removed on one, when first exchanged, then the other keeps it; a later removal is passed on. [T-UNIT-113]
 - A18 (R10) Given a paired phone's apps, then each icon arrives once and goes when the phone is removed; a file too big or no picture is not taken. [T-DESK-056, T-DESK-057]
-- A19 (R12) Given several large icons, or one of 256 KiB, when the devices exchange, then each message carries at most 256 KiB of icon data plus one icon, and all arrive. [T-DESK-058]
+- A19 (R12) Given several large icons, or one of 256 KiB, when the devices exchange, then each message carries at most 64 KiB of icon data plus one icon, so the count moves in small steps, and all arrive. [T-DESK-058]
 - A20 (R13) Given a paired computer with a new address, after an exchange the phone calls the new one, also once restarted; an address naming another device is not taken. [T-DESK-059]
-- A21 (R14) Given eight icons to fetch, then the next call does not wait while some are still to come, the count rises with each, and both end once all are there. [T-DESK-062]
+- A21 (R14) Given eight icons to fetch, then the next call does not wait while some are still to come, the count rises with each, and nothing is coming once all are there. [T-DESK-062]
 - A22 (R15) Given a device not heard for 30 seconds with icons missing, then it is waited for, nothing is coming and no call is hurried. [T-DESK-063]
 - A23 (R14) Given an answer that brings none of the icons asked for, then the next call waits as usual. [T-DESK-064]
 - A24 (R14, R15) Given icons on their way, then every page has the bar and the app spins; given a quiet device, the bar says it is waited for and nothing spins. [T-GUI-114]
 - A25 (R16) Given a paired phone without its local network, then Settings offers to allow it; not paired, it does not. [T-GUI-115]
+- A26 (R14) Given a device with a long name, on a narrow screen, then the bar shows the whole count. [T-GUI-117]
+- A27 (R17) Given the last missing icon has just come, then the device is said to have them all for a few seconds, and no longer after. [T-DESK-065]
+- A28 (R17) Given a finished download, then the bar is green, still there after 3 seconds, gone after 4 and not shown again. [T-GUI-119]
 
 ## Decisions
 
