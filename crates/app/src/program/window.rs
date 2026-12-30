@@ -2,7 +2,7 @@
 
 use std::process::ExitCode;
 
-use afe_lock_desktop::{Link, reduced_motion};
+use afe_lock_desktop::{APP_WINDOW, Link, reduced_motion};
 use afe_lock_ui::base::{self, BaseButton, BaseTitleBar};
 use afe_lock_ui::screens::{Backend, Screens, Update};
 use gpui_kit::assets::{AllAssets, IconName};
@@ -72,7 +72,7 @@ pub fn run() -> ExitCode {
             })
             .detach();
             let mut options = BaseTitleBar::window_options("AFE lock");
-            options.app_id = Some("afe-lock".into());
+            options.app_id = Some(APP_WINDOW.into());
             options.window_bounds = Some(WindowBounds::Windowed(Bounds::centered(
                 None,
                 size(px(1080.), px(760.)),

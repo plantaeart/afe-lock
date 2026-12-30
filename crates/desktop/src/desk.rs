@@ -15,6 +15,8 @@ use crate::apps::{
 pub const LOOK_EVERY: Duration = Duration::from_secs(1);
 /// Window class of afe-lock's warning, which is kept in the top right corner.
 pub const WARNING_WINDOW: &str = "afe-lock-warning";
+/// The class of the app's own window, which the service never touches.
+pub const APP_WINDOW: &str = "afe-lock";
 pub const BLOCK_WINDOW: &str = "afe-lock-blocked";
 /// Menu entries are read again this often, to learn of new apps.
 const ENTRIES_EVERY: u64 = 60;

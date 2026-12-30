@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::apps::{Entry, of_kind};
-use crate::desk::{Blocked, Desk, DeskError, Report, System};
+use crate::desk::{APP_WINDOW, Blocked, Desk, DeskError, Report, System};
 use crate::icons;
 use crate::known::{self, KnownApp};
 use crate::peers::{Device, Pairing, Shelf, Syncing};
@@ -229,6 +229,17 @@ impl<S: System> Service<S> {
 
     pub fn system_mut(&mut self) -> &mut S {
         self.desk.system_mut()
+    }
+
+    /// Brings the app's window forward; `false` when none is open.
+    pub fn show_window(&mut self) -> bool {
+        let system = self.desk.system_mut();
+        let open = system.windows().into_iter().flatten();
+        let Some(window) = open.into_iter().find(|w| w.class == APP_WINDOW) else {
+            return false;
+        };
+        system.activate(window.id);
+        true
     }
 
     pub(crate) fn core(&self) -> &Core {

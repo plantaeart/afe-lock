@@ -19,6 +19,8 @@ mod service;
 mod store;
 mod supervise;
 #[cfg(target_os = "linux")]
+mod tray;
+#[cfg(target_os = "linux")]
 pub mod update;
 #[cfg(windows)]
 mod windows;
@@ -29,6 +31,8 @@ pub use bus::{Client, serve};
 pub use desk::*;
 #[cfg(target_os = "linux")]
 pub use linux::{Linux, reduced_motion};
+#[cfg(target_os = "linux")]
+pub use tray::{Tray, show_tray};
 
 /// The time as the core wants it.
 #[cfg(target_os = "linux")]

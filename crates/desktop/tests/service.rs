@@ -107,6 +107,27 @@ impl Sim {
 }
 
 #[test]
+fn test_t_desk_070_the_top_bar_brings_the_window_forward_or_asks_for_one() {
+    let mut sim = Sim::new();
+    let window = |id: u32, class: &str| Window {
+        id,
+        pid: 100 + id,
+        class: class.into(),
+        focused: false,
+        scope: None,
+    };
+    // Its own warning is not the app's window.
+    sim.service.system_mut().windows = vec![window(1, WARNING_WINDOW), window(2, "game")];
+    assert!(
+        !sim.service.show_window(),
+        "none open: one is to be started"
+    );
+    sim.service.system_mut().windows.push(window(3, APP_WINDOW));
+    assert!(sim.service.show_window());
+    assert_eq!(sim.service.system_mut().activated, [3]);
+}
+
+#[test]
 fn test_t_desk_026_a_locked_app_is_closed_and_blocked_with_no_window() {
     let mut sim = Sim::new();
     sim.set_up();
