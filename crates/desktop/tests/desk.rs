@@ -105,6 +105,7 @@ fn test_t_desk_001_menu_apps_web_apps_and_menuless_windows_are_offered() {
         name: "Chat on the web".into(),
         wm_class: Some("browser-chat.example__-Default".into()),
         icon: None,
+        kind: None,
     });
     s.fake()
         .windows
@@ -398,6 +399,7 @@ fn test_real_menu_entries_and_process_groups_are_read() {
     let text = "[Desktop Entry]\nType=Application\nName=Chat\nName[fr]=Causette\n\
                 StartupWMClass=chat-window\n[Desktop Action new]\nName=New window\n";
     let entry = Entry::parse("chat", text).unwrap();
+    assert_eq!(entry.kind, None);
     assert_eq!(
         (entry.name.as_str(), entry.wm_class.as_deref()),
         ("Chat", Some("chat-window"))
@@ -409,6 +411,13 @@ fn test_real_menu_entries_and_process_groups_are_read() {
         )
         .is_none()
     );
+}
+
+#[test]
+fn test_t_desk_066_a_menu_entry_of_a_game_is_of_the_games() {
+    let text = "[Desktop Entry]\nType=Application\nName=Mines\nCategories=GNOME;Game;\n";
+    let entry = Entry::parse("mines", text).unwrap();
+    assert_eq!(entry.kind, Some(afe_lock_core::AppKind::Games));
 }
 
 #[test]

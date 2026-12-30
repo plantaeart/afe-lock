@@ -232,6 +232,7 @@ pub fn view(state: State) -> Model {
             device: None,
             away: false,
             coming: false,
+            kind: a.kind,
         })
         .collect();
     // What another device of the same kind has too is listed once.
@@ -249,6 +250,7 @@ pub fn view(state: State) -> Model {
                 device: Some(o.device),
                 away: false,
                 coming: o.coming,
+                kind: o.kind,
             })
     }));
     // An app of a group that no device here has is still shown (S-UI-004 R31), under the
@@ -279,6 +281,7 @@ pub fn view(state: State) -> Model {
             device: None,
             away: true,
             coming: false,
+            kind: None,
         });
     }
     apps.sort_by_cached_key(|a| a.name.to_lowercase());

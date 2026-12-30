@@ -5,6 +5,8 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use afe_lock_core::{AppKind, kind_of};
+
 /// An app of the application menu, or an open window that has none.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
@@ -15,6 +17,13 @@ pub struct Entry {
     /// The icon file of the menu entry; `None` is shown with a plain icon.
     /// Straight from [`Entry::parse`] it is the `Icon=` line, not yet looked up.
     pub icon: Option<PathBuf>,
+    /// What the system says it is mostly used for, when it says.
+    pub kind: Option<AppKind>,
+}
+
+/// The kind of a well-known app, else the one the system gives it (S-UI-005 R13).
+pub(crate) fn of_kind(entry: &Entry) -> Option<AppKind> {
+    kind_of(&entry.id, &entry.name).or(entry.kind)
 }
 
 /// Where the menu entries and their icons live, the user's own first.
@@ -82,7 +91,7 @@ impl Entry {
     /// Reads a `.desktop` file; `None` for what the menu does not show.
     pub fn parse(id: &str, text: &str) -> Option<Entry> {
         let (mut name, mut wm_class, mut application, mut game) = (None, None, false, None);
-        let mut icon = None;
+        let (mut icon, mut kind) = (None, None);
         let section = text
             .lines()
             .skip_while(|line| line.trim() != "[Desktop Entry]")
@@ -94,6 +103,9 @@ impl Entry {
                 ("Name", value) => name = Some(value.to_owned()),
                 ("StartupWMClass", value) => wm_class = Some(value.to_owned()),
                 ("Icon", value) => icon = Some(PathBuf::from(value)),
+                ("Categories", value) if value.split(';').any(|c| c == "Game") => {
+                    kind = Some(AppKind::Games);
+                }
                 ("NoDisplay" | "Hidden", "true") => return None,
                 ("Exec", command) => {
                     game = command
@@ -109,6 +121,7 @@ impl Entry {
             // A Steam shortcut names no window class: its game is what carries this one.
             wm_class: wm_class.or(game),
             icon,
+            kind,
         })
     }
 }

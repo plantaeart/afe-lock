@@ -8,6 +8,7 @@ use afe_lock_core::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::apps::{Entry, of_kind};
 use crate::desk::{Blocked, Desk, DeskError, Report, System};
 use crate::icons;
 use crate::known::{self, KnownApp};
@@ -105,6 +106,7 @@ pub struct SeenApp {
     pub name: String,
     pub icon: Option<PathBuf>,
     pub open: bool,
+    pub kind: Option<AppKind>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -132,6 +134,7 @@ pub struct OtherApp {
     pub icon: Option<PathBuf>,
     /// Its icon is on its way.
     pub coming: bool,
+    pub kind: Option<AppKind>,
 }
 
 /// Everything a window draws. Times are UTC seconds.
@@ -257,11 +260,9 @@ impl<S: System> Service<S> {
         self.store.folder()
     }
 
-    /// The apps a paired device can put in its groups: id, name and icon file.
-    pub(crate) fn listed_apps(&self) -> Vec<(String, String, Option<PathBuf>)> {
-        let apps = self.desk.listed();
-        apps.map(|(entry, _)| (entry.id, entry.name, entry.icon))
-            .collect()
+    /// The apps a paired device can put in its groups.
+    pub(crate) fn listed_apps(&self) -> Vec<Entry> {
+        self.desk.listed().map(|(entry, _)| entry).collect()
     }
 
     pub(crate) fn keep_shelf(&mut self) {
@@ -512,6 +513,7 @@ impl<S: System> Service<S> {
                         name: app.name.clone(),
                         coming: arriving && app.icon.is_some() && icon.is_none(),
                         icon,
+                        kind: app.kind,
                     }
                 })
             })
@@ -535,6 +537,7 @@ impl<S: System> Service<S> {
                 .desk
                 .listed()
                 .map(|(entry, open)| SeenApp {
+                    kind: of_kind(&entry),
                     id: entry.id,
                     name: entry.name,
                     icon: entry.icon,

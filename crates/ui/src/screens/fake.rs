@@ -198,6 +198,14 @@ fn made_up() -> Vec<AppItem> {
         device: None,
         away: false,
         coming: false,
+        kind: match id {
+            "chat" => Some(AppKind::Messaging),
+            "game" => Some(AppKind::Games),
+            "video" => Some(AppKind::Video),
+            "social" => Some(AppKind::Social),
+            "shop" => Some(AppKind::Shopping),
+            _ => None,
+        },
     })
     .to_vec()
 }
@@ -334,6 +342,7 @@ impl Fake {
             device: Some(name.into()),
             away: false,
             coming: false,
+            kind: None,
         });
         self.model.apps.extend(theirs);
     }

@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use afe_lock_app::backend::Remote;
 use afe_lock_app::view::{free_words, twelve};
-use afe_lock_core::{Method, Target, Tick};
+use afe_lock_core::{AppKind, Method, Target, Tick};
 use afe_lock_desktop::{Answer, Entry, Host, Link, Node, Reach, Request, Response, Service};
 use afe_lock_ui::base;
 use afe_lock_ui::design::Look;
@@ -110,6 +110,20 @@ struct Installed {
     id: String,
     name: String,
     icon: Option<PathBuf>,
+    /// Android's own category of the app; -1 when it has none.
+    #[serde(default)]
+    category: i32,
+}
+
+/// Android's `ApplicationInfo.CATEGORY_*` values the ready-made Focus know.
+fn kind(category: i32) -> Option<AppKind> {
+    match category {
+        0 => Some(AppKind::Games),
+        2 => Some(AppKind::Video),
+        4 => Some(AppKind::Social),
+        5 => Some(AppKind::News),
+        _ => None,
+    }
 }
 
 /// What Kotlin says.
@@ -185,6 +199,7 @@ fn answer(call: Call) -> Value {
                     name: a.name,
                     wm_class: None,
                     icon: a.icon,
+                    kind: kind(a.category),
                 })
                 .collect();
             let protected = protected.into_iter().collect();

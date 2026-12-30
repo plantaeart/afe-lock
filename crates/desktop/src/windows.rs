@@ -287,6 +287,7 @@ impl System for Windows {
                 name: name.into_owned(),
                 wm_class: None,
                 icon: drawn.then_some(icon),
+                kind: None,
             });
         }
         if !missing.is_empty() {

@@ -248,6 +248,10 @@ pub fn glyph(icon: &str) -> (IconName, Hue) {
         "dices" => (IconName::Dices, Hue::Yellow),
         "wallet" => (IconName::Wallet, Hue::Green),
         "headphones" => (IconName::Headphones, Hue::Purple),
+        // Drawn ones: the glyph is not shown, the colour tints their card.
+        "pomodoro-work" => (IconName::Briefcase, Hue::Red),
+        "pomodoro-study" => (IconName::BookOpen, Hue::Amber),
+        "wind-down" => (IconName::Moon, Hue::Indigo),
         _ => (IconName::Folder, Hue::Slate),
     }
 }

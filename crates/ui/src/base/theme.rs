@@ -7,6 +7,7 @@ use gpui_kit::{
     SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, div, point, px, rgb,
 };
 
+use super::icon::drawing;
 use crate::catalogue::State;
 use crate::design::{Colors, Hue, Look, colors, glyph, is_dark};
 
@@ -106,7 +107,7 @@ pub fn hue(hue: Hue, cx: &App) -> Hsla {
 pub fn icon_tile(name: &str, size: f32, cx: &App) -> Div {
     let (glyph, shade) = glyph(name);
     let color = hue(shade, cx);
-    div()
+    let tile = div()
         .flex()
         .flex_none()
         .items_center()
@@ -114,8 +115,21 @@ pub fn icon_tile(name: &str, size: f32, cx: &App) -> Div {
         .size(px(size))
         .rounded(px(size * 0.28))
         .bg(color.opacity(0.18))
-        .text_color(color)
-        .child(icon(glyph, size * 0.55))
+        .text_color(color);
+    match art(name) {
+        Some(art) => tile.child(drawing(art, size * 0.82)),
+        None => tile.child(icon(glyph, size * 0.55)),
+    }
+}
+
+/// The ready-made Focus have pictures of their own.
+fn art(name: &str) -> Option<&'static str> {
+    match name {
+        "pomodoro-work" => Some(include_str!("../../../../assets/icons/pomodoro-work.svg")),
+        "pomodoro-study" => Some(include_str!("../../../../assets/icons/pomodoro-study.svg")),
+        "wind-down" => Some(include_str!("../../../../assets/icons/wind-down.svg")),
+        _ => None,
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]

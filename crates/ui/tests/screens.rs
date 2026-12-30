@@ -1088,6 +1088,7 @@ fn test_t_gui_098_only_the_apps_in_view_are_built() {
             device: None,
             away: false,
             coming: false,
+            kind: None,
         })
         .collect();
     let mut ui = Ui::on(Fake::with_apps(Scenario::Free, Look::default(), apps), 800.);
@@ -1278,6 +1279,7 @@ fn test_t_gui_113_an_app_no_device_has_wears_a_cross() {
         device: None,
         away: true,
         coming: false,
+        kind: None,
     };
     let fake = Fake::with_apps(Scenario::Free, Look::default(), vec![discord]);
     let mut ui = Ui::with(fake);
@@ -1305,6 +1307,7 @@ fn test_t_gui_114_icons_on_their_way_spin_under_a_bar_that_counts_them() {
         device: Some("Laptop".into()),
         away: false,
         coming: true,
+        kind: None,
     };
     let fake = Fake::with_apps(Scenario::Free, Look::default(), vec![app]);
     let mut ui = Ui::with(fake.syncing(on_its_way(false)));
@@ -1449,6 +1452,20 @@ fn test_t_gui_121_an_emergency_unlock_is_chosen_and_shown_on_its_card() {
     let times = (unlock.emergency_wait, unlock.emergency_open);
     assert_eq!((unlock.emergency, times), (true, (20, 30)));
     assert!(ui.shows("emergency-20-30"));
+}
+
+#[test]
+fn test_t_gui_122_a_ready_made_focus_makes_its_groups_and_starts() {
+    let mut ui = Ui::open(Section::Focus);
+    let groups = ui.model().groups.len();
+    ui.click("ready-1");
+    assert!(ui.model().groups.len() > groups, "the groups it lacked");
+    let running = ui.model().running.unwrap();
+    assert_eq!(running.session.name, "Pomodoro Study");
+    let saved = ui.model().saved;
+    let study = saved.iter().find(|s| s.id == "ready-study").unwrap();
+    assert!(!study.groups.is_empty());
+    assert!(!ui.shows("ready-1"), "the page shows what runs");
 }
 
 #[test]

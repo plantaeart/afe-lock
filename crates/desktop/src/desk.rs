@@ -251,6 +251,7 @@ impl<S: System> Desk<S> {
                 name: id.clone(),
                 wm_class: None,
                 icon: None,
+                kind: None,
             });
         self.entries
             .iter()
@@ -276,6 +277,7 @@ impl<S: System> Desk<S> {
                     name: id.to_owned(),
                     wm_class: None,
                     icon: None,
+                    kind: None,
                 });
             }
         }

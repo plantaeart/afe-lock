@@ -7,10 +7,11 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use afe_lock_core::{Bundle, Platform};
+use afe_lock_core::{AppKind, Bundle, Platform};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::apps::of_kind;
 use crate::desk::System;
 use crate::icons::{self, Icon};
 use crate::service::Service;
@@ -48,6 +49,8 @@ pub struct PeerApp {
     /// The digest of its icon.
     #[serde(default)]
     pub icon: Option<String>,
+    #[serde(default)]
+    pub kind: Option<AppKind>,
 }
 
 /// A paired device, as the screens list it.
@@ -372,19 +375,21 @@ impl<S: System> Service<S> {
     /// This device's apps, as a paired one is told of them, and the file of each icon.
     fn own_apps(&mut self) -> (Vec<PeerApp>, BTreeMap<String, PathBuf>) {
         let mut files = BTreeMap::new();
-        let listed: Vec<_> = self.listed_apps();
+        let listed = self.listed_apps();
         let apps = listed
             .into_iter()
-            .map(|(id, name, icon)| {
-                let digest = icon.and_then(|path| {
+            .map(|entry| {
+                let kind = of_kind(&entry);
+                let digest = entry.icon.and_then(|path| {
                     let digest = self.digest_of(&path)?;
                     files.insert(digest.clone(), path);
                     Some(digest)
                 });
                 PeerApp {
-                    id,
-                    name,
+                    id: entry.id,
+                    name: entry.name,
                     icon: digest,
+                    kind,
                 }
             })
             .collect();
