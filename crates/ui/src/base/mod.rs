@@ -26,7 +26,7 @@ pub use overlay::{BaseDialog, BaseToast, BaseTooltip};
 pub use progress::{BaseBusyBar, BaseProgressBar, BaseProgressRing};
 pub use qr::BaseQr;
 pub use theme::{
-    Paint, Paints, Tokens, apply, heading, hex, hue, icon, icon_tile, note, subheading, tokens,
+    Paint, Paints, Tokens, apply, art, heading, hex, hue, icon, icon_tile, note, subheading, tokens,
 };
 pub use tile::BaseTile;
 pub use toggle::{BaseCheckbox, BaseSegmented, BaseSwitch};

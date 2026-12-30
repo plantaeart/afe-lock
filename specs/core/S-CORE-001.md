@@ -32,7 +32,7 @@ The user sorts distracting apps once, then reuses that sorting to lock them.
 ## Rules
 
 - R1 When a profile is saved, the system shall keep its name, its icon, its type (Schedule, or Daily time with its days), its unlock settings and, for each group it uses, how that group locks: close or fold, warning, daily time and any daily time of its own for an app of the group.
-- R2 When a group is saved, the system shall keep its name, its icon (one of 20) and its apps (desktop, phone or both).
+- R2 When a group is saved, the system shall keep its name, its icon (one of 40) and its apps (desktop, phone or both).
 - R3 If a profile has no group, or a group has no app, the system shall refuse to save it.
 - R4 When an app is in several groups or profiles, the system shall block it while any one of them locks it.
 - R5 When a device applies a profile, the system shall block only the apps listed for that device and keep the others unchanged.
@@ -57,7 +57,7 @@ The user sorts distracting apps once, then reuses that sorting to lock them.
 - A6 (R7, I1) Given a group in no profile, then its apps open however long they were used; put in two profiles, its time is counted once. [T-UNIT-042]
 - A7 (R8) Given a group used by a profile, when it is deleted, then it is refused and the profile is unchanged. [T-UNIT-043]
 - A8 (R9) Given a profile with a message, when one of its apps is blocked, then the message comes with the block; without a message none does. [T-UNIT-064]
-- A9 (R2) Given a group with an icon outside the 20, when saved, then it is refused; one of them is kept. [T-UNIT-081]
+- A9 (R2) Given a group with an icon outside the 40, when saved, then it is refused; one of them is kept. [T-UNIT-081]
 - A10 (R10) Given a Daily time profile with a group without a time or with an interval, or a Schedule profile with a daily time, when saved, then it is refused. [T-UNIT-093]
 - A11 (R11) Given old profiles with daily times only and with both, when read, then the first is Daily time every day and the second Schedule without daily times. [T-UNIT-096]
 

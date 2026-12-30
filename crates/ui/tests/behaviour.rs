@@ -189,6 +189,22 @@ fn test_t_gui_128_a_press_anywhere_in_a_field_gives_it_the_cursor() {
 }
 
 #[test]
+fn test_t_gui_129_every_icon_one_can_pick_has_a_drawing_of_its_own() {
+    let drawn: std::collections::BTreeSet<&str> = afe_lock_core::ICONS
+        .iter()
+        .map(|icon| base::art(icon).unwrap_or_else(|| panic!("{icon} is drawn as a folder")))
+        .collect();
+    // No two alike: the picker tells them apart by their drawing alone.
+    assert_eq!(drawn.len(), afe_lock_core::ICONS.len());
+    let cx = TestAppContext::single();
+    let svg = cx.update(|cx| cx.svg_renderer());
+    for drawing in drawn {
+        let shown = base::drawing_picture(drawing.as_bytes(), 64, &svg);
+        assert!(shown.is_some(), "{drawing}");
+    }
+}
+
+#[test]
 fn test_t_gui_123_the_header_has_the_logo_in_the_middle() {
     let mut cx = TestAppContext::single();
     cx.update(|cx| {

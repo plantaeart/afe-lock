@@ -23,8 +23,8 @@ pub struct App {
     pub id: String,
 }
 
-/// The icons a group or a profile can have, named after their glyph.
-pub const ICONS: [&str; 20] = [
+/// The icons a group or a profile can have, each with a drawing in `assets/icons`.
+pub const ICONS: [&str; 40] = [
     "gamepad-2",
     "message-circle",
     "play",
@@ -45,6 +45,26 @@ pub const ICONS: [&str; 20] = [
     "dices",
     "wallet",
     "headphones",
+    "smartphone",
+    "film",
+    "trophy",
+    "football",
+    "rocket",
+    "brain",
+    "coffee",
+    "pizza",
+    "plane",
+    "car",
+    "bed",
+    "sun",
+    "leaf",
+    "flame",
+    "palette",
+    "graduation-cap",
+    "chart",
+    "bell",
+    "paw",
+    "star",
 ];
 
 /// Apps to reuse; how they lock is said by each profile.

@@ -26,7 +26,7 @@ fn test_t_unit_091_a_saved_focus_keeps_its_name_and_icon() {
     focus.icon = "book-open".into();
     s.core.save_session(focus.clone()).unwrap();
     assert_eq!(s.core.saved_session("f").unwrap().value, focus);
-    focus.icon = "rocket".into();
+    focus.icon = "unicorn".into();
     assert_eq!(s.core.save_session(focus), Err(Refusal::UnknownIcon));
 }
 
