@@ -2,7 +2,9 @@
 
 use std::collections::BTreeSet;
 
-use afe_lock_core::{Devices, Gate, Method, Mode, OnOpen, Session, Target, next_name};
+use afe_lock_core::{
+    App as Listed, Devices, Gate, Method, Mode, OnOpen, READY, Ready, Session, Target, next_name,
+};
 use gpui_kit::assets::IconName;
 use gpui_kit::{
     AnyElement, App, Context, IntoElement, ParentElement as _, Styled as _, Window, div,
@@ -11,7 +13,9 @@ use gpui_kit::{
 use super::editor::Stepper;
 use super::{Action, Backend, Page, Question, Running, Screens, Then, Way};
 use crate::base::{BaseButton, BaseInput, BaseSegmented, icon_tile, note, subheading};
-use crate::complex::{ComplexEmptyState, ComplexFocusCard, ComplexFocusTimer, ComplexIconPicker};
+use crate::complex::{
+    AppFace, ComplexFocusCard, ComplexFocusTimer, ComplexIconPicker, ComplexSection,
+};
 
 pub(super) const STEPS: [&str; 5] = ["Name and icon", "Groups", "Time", "Rules", "Review"];
 const REVIEW: usize = STEPS.len() - 1;
@@ -550,6 +554,74 @@ impl<B: Backend> Screens<B> {
         )
     }
 
+    /// Makes the groups it still lacks from the apps of its kinds, saves it and starts it.
+    fn start_ready(&mut self, ready: &Ready, window: &mut Window, cx: &mut Context<Self>) {
+        let apps = self.model.apps.iter().filter(|a| !a.away);
+        let apps: Vec<_> = apps
+            .filter_map(|a| {
+                let app = Listed {
+                    platform: a.platform,
+                    id: a.id.clone(),
+                };
+                a.kind.map(|kind| (app, kind))
+            })
+            .collect();
+        let made = ready.groups(&apps);
+        let has = |screens: &Self, id: &str| screens.model.groups.iter().any(|g| g.id == id);
+        for group in made {
+            // A group made before keeps the apps it has now.
+            if !has(self, &group.id) && !self.run(Action::SaveGroup(group), window, cx) {
+                return;
+            }
+        }
+        let ids = ready.kinds.iter().map(|kind| kind.group_id());
+        let groups: BTreeSet<_> = ids.filter(|id| has(self, id)).collect();
+        if groups.is_empty() {
+            let none = "No app of these kinds was found: make a group and a Focus of your own.";
+            self.error = Some(none.into());
+            cx.notify();
+            return;
+        }
+        let devices = if self.model.devices.is_empty() {
+            Devices::This
+        } else {
+            Devices::Both
+        };
+        let session = ready.session(groups, devices);
+        if self.run(Action::Save(session.clone()), window, cx) {
+            self.run(Action::Start(session), window, cx);
+        }
+    }
+
+    /// Offered until it is saved; after that it is a Focus like the others.
+    fn ready_card(
+        &self,
+        index: usize,
+        ready: &'static Ready,
+        cx: &mut Context<Self>,
+    ) -> ComplexFocusCard {
+        let apps = self.model.apps.iter().filter(|a| !a.away);
+        let faces = apps
+            .filter(|a| a.kind.is_some_and(|kind| ready.kinds.contains(&kind)))
+            .map(|a| AppFace {
+                name: a.label().into(),
+                icon: a.icon.clone(),
+                away: a.away,
+                coming: a.coming,
+            })
+            .collect();
+        let start = BaseButton::new(("ready", index), "Start")
+            .go()
+            .icon(IconName::Play)
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.start_ready(ready, window, cx);
+            }));
+        let (long, unit) = length(ready.mode);
+        ComplexFocusCard::new(ready.name, ready.icon, long, unit)
+            .apps(faces)
+            .action(start)
+    }
+
     pub(super) fn focus_page(&mut self, cx: &mut Context<Self>) -> Page {
         if let Some(form) = &self.focus {
             return self.focus_editor(form, cx);
@@ -563,11 +635,6 @@ impl<B: Backend> Screens<B> {
             .icon_only(self.model.phone)
             .icon(IconName::Plus)
             .on_click(cx.listener(|this, _, window, cx| this.new_focus(window, cx)));
-        if self.model.saved.is_empty() {
-            let empty = ComplexEmptyState::new("No Focus yet", "For example a 25 minute timer.")
-                .action(new);
-            return Page::new(header, empty);
-        }
         let cards: Vec<_> = self
             .model
             .saved
@@ -575,12 +642,21 @@ impl<B: Backend> Screens<B> {
             .enumerate()
             .map(|(index, session)| self.focus_card(index, session, cx))
             .collect();
+        let offered: Vec<_> = READY
+            .iter()
+            .enumerate()
+            .filter(|(_, ready)| self.model.saved.iter().all(|s| s.id != ready.id))
+            .map(|(index, ready)| self.ready_card(index, ready, cx))
+            .collect();
+        let offered = (!offered.is_empty())
+            .then(|| ComplexSection::new("Ready-made").child(self.grid("ready", 2, offered)));
         let body = div()
             .flex()
             .flex_col()
             .gap_6()
             .children(self.error_line(cx))
-            .child(self.grid("saved", 2, cards));
+            .child(self.grid("saved", 2, cards))
+            .children(offered);
         Page::new(header.action(new), body)
     }
 }

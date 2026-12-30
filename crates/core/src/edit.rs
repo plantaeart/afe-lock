@@ -6,6 +6,7 @@ use chrono::Timelike;
 
 use crate::core::{Core, Data, Running, length};
 use crate::model::*;
+use crate::ready::READY;
 use crate::share::What;
 
 const DAY_MINUTES: usize = 24 * 60;
@@ -96,7 +97,8 @@ pub fn rule_stricter(old: &Rule, new: &Rule) -> bool {
 }
 
 fn check_icon(icon: &str) -> Result<(), Refusal> {
-    if ICONS.contains(&icon) {
+    // The ready-made Focus have icons of their own, outside those one picks from.
+    if ICONS.contains(&icon) || READY.iter().any(|r| r.icon == icon) {
         Ok(())
     } else {
         Err(Refusal::UnknownIcon)

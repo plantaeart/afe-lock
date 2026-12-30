@@ -134,6 +134,7 @@ impl Device {
             name: id.into(),
             wm_class: None,
             icon: None,
+            kind: None,
         });
         let phone = Phone::new(installed.collect(), [].into());
         let mut service = Service::open(&folder, phone, self.now());

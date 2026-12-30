@@ -14,6 +14,8 @@ The format is [Keep a Changelog](https://keepachangelog.com); versions follow
   off, and help saying how.
 - On the phone, Settings shows beside "What AFE lock needs" which steps are done, off or
   waiting for a restart.
+- Ready-made Focus: Pomodoro Work, Pomodoro Study and Wind down. Starting one makes groups of
+  the social, games, video, shopping, messaging or news apps found on your devices.
 
 ### Changed
 

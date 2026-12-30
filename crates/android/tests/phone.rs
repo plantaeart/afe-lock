@@ -32,6 +32,7 @@ fn app(id: &str) -> Entry {
         name: id.rsplit('.').next().unwrap().into(),
         wm_class: None,
         icon: None,
+        kind: None,
     }
 }
 

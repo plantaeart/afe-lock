@@ -240,9 +240,12 @@ object Watch {
         drawable.draw(Canvas(bitmap))
         icon.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
       }
+      // Only Android 8 and later sorts apps.
+      val category =
+        if (Build.VERSION.SDK_INT >= 26) info.activityInfo.applicationInfo.category else -1
       apps.put(
         JSONObject().put("id", name).put("name", info.loadLabel(pm).toString())
-          .put("icon", icon.path)
+          .put("icon", icon.path).put("category", category)
       )
     }
 

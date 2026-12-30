@@ -82,6 +82,7 @@ pub fn entry(id: &str) -> Entry {
         name: format!("{id} name"),
         wm_class: None,
         icon: None,
+        kind: None,
     }
 }
 

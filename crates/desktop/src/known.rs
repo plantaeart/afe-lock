@@ -75,8 +75,8 @@ impl<S: System> Service<S> {
             named.insert((app.platform, app.id), (app.name, app.icon));
         }
         let platform = self.platform();
-        for (id, name, icon) in self.listed_apps() {
-            named.insert((platform, id), (name, icon));
+        for entry in self.listed_apps() {
+            named.insert((platform, entry.id), (entry.name, entry.icon));
         }
         let pack = |file: &Path| icons::pack(&icons::digest(file)?, file);
         let written: Vec<Entry<Icon>> = grouped

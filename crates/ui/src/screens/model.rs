@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use afe_lock_core::{
-    App, Choice, EVERY_DAY, Group, Id, Method, Platform, Profile, Session, Target,
+    App, AppKind, Choice, EVERY_DAY, Group, Id, Method, Platform, Profile, Session, Target,
 };
 use chrono::{Datelike as _, Local, NaiveTime};
 
@@ -25,6 +25,8 @@ pub struct AppItem {
     pub away: bool,
     /// Its icon is on its way.
     pub coming: bool,
+    /// What it is mostly used for, for the ready-made Focus.
+    pub kind: Option<AppKind>,
 }
 
 /// The icons of a paired device on their way here.
