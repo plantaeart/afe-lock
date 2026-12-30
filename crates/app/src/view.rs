@@ -291,12 +291,24 @@ pub fn view(state: State) -> Model {
             .iter()
             .filter(|g| profile.groups.contains_key(&g.id))
             .collect();
+        // Used-up times alone lock their apps, not all of the profile's.
+        let used_up = |a: &AppItem| {
+            let mut out = state.daily.iter().filter(|d| d.left == 0);
+            out.any(|d| match &d.app {
+                Some(app) => a.is(app),
+                None => held
+                    .iter()
+                    .any(|g| g.id == d.group && g.apps.iter().any(|x| a.is(x))),
+            })
+        };
         locks.push(Lock {
             profile: profile.id.clone(),
             name: profile.name.clone(),
+            used_up: status.used_up_only,
             apps: apps
                 .iter()
                 .filter(|a| held.iter().any(|g| g.apps.iter().any(|x| a.is(x))))
+                .filter(|a| !status.used_up_only || used_up(a))
                 .map(|a| AppFace {
                     name: a.label().into(),
                     icon: a.icon.clone(),

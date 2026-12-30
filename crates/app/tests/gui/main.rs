@@ -52,9 +52,8 @@ fn test_t_gui_013_a_lock_comes_first_with_its_end_time_left_and_apps() {
     assert_eq!(lock.part, 1.);
     let apps: Vec<&str> = lock.apps.iter().map(|a| a.name.as_ref()).collect();
     assert_eq!(apps, ["Chat", "Space Game"]);
-    let hero = ui.cx.debug_bounds("open-lock-0").unwrap();
-    let cards = ui.cx.debug_bounds("lock-now-0").unwrap();
-    assert!(hero.top() < cards.top());
+    assert!(ui.shows("home-ring") && ui.shows("open-lock-0"));
+    assert!(!ui.shows("lock-now-0"), "what runs is not offered again");
 
     ui.pass(3600);
     let lock = ui.model().locks[0].clone();
@@ -154,8 +153,13 @@ fn test_t_gui_077_a_used_up_time_offers_only_the_emergency_unlock() {
     profile.daily_days = afe_lock_core::EVERY_DAY.to_vec();
     profile.groups.get_mut("games").unwrap().daily_minutes = Some(1);
     profile.unlock.emergency = true;
+    // A group of the same profile with time to spare.
+    let mut free = profile.groups["games"].clone();
+    free.daily_minutes = Some(60);
+    profile.groups.insert("chat".into(), free);
     let mut ui = Ui::new(&[
         group("games", "Games", &["game"]),
+        group("chat", "Chat", &["chat"]),
         Request::SaveProfile(profile),
     ]);
     {
@@ -166,6 +170,10 @@ fn test_t_gui_077_a_used_up_time_offers_only_the_emergency_unlock() {
     ui.pass(1);
     ui.pass(60);
     assert_eq!(ui.model().locks.len(), 1);
+    let lock = ui.model().locks[0].clone();
+    let apps: Vec<&str> = lock.apps.iter().map(|a| a.name.as_ref()).collect();
+    assert!(lock.used_up);
+    assert_eq!(apps, ["Space Game"], "only what is used up is locked");
     assert!(!ui.shows("unlock-0"), "nothing to wait out");
     assert!(ui.shows("urgent-0"));
 }
@@ -397,7 +405,7 @@ fn test_t_gui_031_a_backup_is_not_imported_during_a_lock() {
 fn test_t_gui_034_each_locked_app_is_shown_with_its_icon() {
     let mut ui = locked(|_| {});
     assert_eq!(ui.model().locks[0].apps.len(), 2);
-    assert!(ui.shows("hero-app-Chat") && ui.shows("hero-app-Space Game"));
+    assert!(ui.shows("panel-app-Chat") && ui.shows("panel-app-Space Game"));
 }
 
 #[test]
@@ -572,6 +580,7 @@ fn test_t_gui_057_the_summary_of_a_barcode_profile_warns_of_losing_the_object() 
     ]);
     ui.go(Section::Profiles);
     ui.click("open-profile-0");
+    ui.click("edit-profile-0");
     assert!(ui.shows("lost-object-warning"));
     assert!(!ui.shows("no-way-out"), "a barcode is a way out");
 }

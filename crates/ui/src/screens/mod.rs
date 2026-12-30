@@ -5,6 +5,7 @@ mod checklist;
 mod editor;
 pub mod fake;
 mod focus;
+mod folding;
 mod groups;
 mod home;
 mod model;
@@ -32,6 +33,7 @@ use crate::complex::{
 use crate::design::{Motion, Tier, Tone, glyph, tier};
 use crate::face::{Face, face};
 pub use checklist::steps;
+use folding::Folding;
 pub use model::*;
 
 /// Intervals a profile can be given in the window.
@@ -171,6 +173,13 @@ pub struct Screens<B: Backend> {
     paired: Option<String>,
     /// The hour being picked on a phone.
     wheel: Option<profiles::HourPick>,
+    /// Home's two lists as last drawn, to fold what leaves them.
+    running_folds: Folding,
+    idle_folds: Folding,
+    /// The running and the other rows of Profiles.
+    profile_folds: (Folding, Folding),
+    /// The profile whose row is open.
+    expanded: Option<Id>,
 }
 
 impl<B: Backend> Screens<B> {
@@ -236,6 +245,10 @@ impl<B: Backend> Screens<B> {
             renaming: None,
             paired: None,
             wheel: None,
+            running_folds: Folding::default(),
+            idle_folds: Folding::default(),
+            profile_folds: (Folding::default(), Folding::default()),
+            expanded: None,
         }
     }
 

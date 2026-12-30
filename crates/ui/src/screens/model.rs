@@ -111,6 +111,8 @@ pub struct Lock {
     pub way: Way,
     /// Unlocked for some minutes: it is still a locked profile, shown as unlocked.
     pub paused: bool,
+    /// Only used-up daily times lock it.
+    pub used_up: bool,
 }
 
 /// How a profile that does not hold its apps now was left.

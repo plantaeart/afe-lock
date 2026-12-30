@@ -103,6 +103,21 @@ impl Ui {
         self.cx.debug_bounds(id).is_some()
     }
 
+    /// Opens a profile's review from its row of Profiles.
+    fn review(&mut self, index: usize) {
+        const IDS: [(&str, &str); 3] = [
+            ("open-profile-0", "edit-profile-0"),
+            ("open-profile-1", "edit-profile-1"),
+            ("open-profile-2", "edit-profile-2"),
+        ];
+        let (row, edit) = IDS[index];
+        // A row stays open while its editor is visited.
+        if !self.shows(edit) {
+            self.click(row);
+        }
+        self.click(edit);
+    }
+
     /// The section, and the step of what is being edited.
     fn at(&mut self) -> (Section, Option<usize>) {
         self.screens.update(&mut self.cx, |screens, _| screens.at())
@@ -138,7 +153,7 @@ fn test_t_gui_023_an_existing_profile_opens_with_every_step() {
     ui.click("new-profile");
     assert_eq!(ui.at(), (Section::Profiles, Some(0)));
     ui.go(Section::Profiles);
-    ui.click("edit-profile-0");
+    ui.review(0);
     for (step, at) in [("step-4", 4), ("step-2", 2), ("step-5", 5)] {
         ui.click(step);
         assert_eq!(ui.at(), (Section::Profiles, Some(at)));
@@ -187,7 +202,7 @@ fn test_t_gui_038_advanced_gives_one_app_its_own_time() {
     };
     assert!(video(&mut ui).app_minutes.is_empty());
 
-    ui.click("edit-profile-2");
+    ui.review(2);
     ui.click("step-3");
     ui.click("advanced-1");
     // The third choice of the first app: 30 minutes.
@@ -198,7 +213,7 @@ fn test_t_gui_038_advanced_gives_one_app_its_own_time() {
     assert_eq!(rule.daily_minutes, Some(30), "the group's time stays");
 
     // A time of one's own, typed.
-    ui.click("edit-profile-2");
+    ui.review(2);
     ui.click("step-3");
     ui.click("app-time-1-0-5");
     ui.typed("2h45");
@@ -211,7 +226,7 @@ fn test_t_gui_038_advanced_gives_one_app_its_own_time() {
 fn test_t_gui_043_the_title_and_the_actions_stay_while_a_page_scrolls() {
     let mut ui = Ui::sized(600.);
     ui.go(Section::Profiles);
-    ui.click("edit-profile-0");
+    ui.review(0);
     // The blocking step is longer than the window.
     ui.click("step-3");
     let title = ui.cx.debug_bounds("page-title").unwrap();
@@ -253,18 +268,21 @@ fn test_t_gui_046_a_profile_card_on_home_opens_its_review() {
 #[test]
 fn test_t_gui_047_a_card_opens_on_the_review_and_edit_on_the_first_step() {
     let mut ui = Ui::open(Section::Profiles);
+    assert!(!ui.shows("edit-profile-0"));
     ui.click("open-profile-0");
+    assert_eq!(ui.at(), (Section::Profiles, None), "the row opens in place");
+    ui.click("edit-profile-0");
     assert_eq!(ui.at(), (Section::Profiles, Some(5)));
     ui.click("way-back");
-    assert_eq!(ui.at(), (Section::Profiles, None));
-    ui.click("edit-profile-0");
-    assert_eq!(ui.at(), (Section::Profiles, Some(0)));
+    ui.go(Section::Groups);
+    ui.click("edit-group-0");
+    assert_eq!(ui.at(), (Section::Groups, Some(0)));
 }
 
 #[test]
 fn test_t_gui_048_the_review_tags_only_what_changed() {
     let mut ui = Ui::open(Section::Profiles);
-    ui.click("open-profile-0");
+    ui.review(0);
     assert!(!ui.shows("changed-blocking"));
     ui.click("step-3");
     // Saturday too.
@@ -397,7 +415,7 @@ fn test_t_gui_061_a_phone_shows_the_block_screen_and_no_fold_choice() {
     assert_eq!(ui.at().0, Section::Home);
     assert!(ui.model().blocked.is_none());
     ui.go(Section::Profiles);
-    ui.click("open-profile-0");
+    ui.review(0);
     ui.click("step-3");
     assert!(ui.shows("rule-warning-0-0"), "the Blocking step");
     assert!(!ui.shows("rule-open-0-0"), "no fold on a phone");
@@ -481,7 +499,7 @@ fn test_t_gui_064_a_phones_guide_names_the_step_with_no_section_bar() {
 fn test_t_gui_065_the_field_typed_in_stays_above_the_keyboard() {
     let mut ui = Ui::phone();
     ui.go(Section::Profiles);
-    ui.click("open-profile-2");
+    ui.review(2);
     ui.click("step-3");
     ui.click("rule-daily-0-5");
     ui.click("Daily time");
@@ -510,8 +528,13 @@ fn test_t_gui_066_a_phones_controls_are_big_enough_to_touch() {
     };
     tall(&mut ui, &["lock-now-0"]);
     ui.go(Section::Profiles);
-    tall(&mut ui, &["new-profile", "card-lock-0", "more-profile-0"]);
+    tall(&mut ui, &["new-profile", "open-profile-0"]);
     ui.click("open-profile-0");
+    tall(
+        &mut ui,
+        &["card-lock-0", "edit-profile-0", "delete-profile-0"],
+    );
+    ui.review(0);
     ui.click("step-3");
     tall(&mut ui, &["step-3", "rule-warning-0-0"]);
     ui.go(Section::Settings);
@@ -527,12 +550,6 @@ fn test_t_gui_067_a_phone_card_has_no_edit_and_keeps_delete_in_a_menu() {
             "edit-group-0",
             "more-group-0",
             "delete-group-0",
-        ),
-        (
-            Section::Profiles,
-            "edit-profile-0",
-            "more-profile-0",
-            "delete-profile-0",
         ),
         (
             Section::Focus,
@@ -557,7 +574,8 @@ fn test_t_gui_067_a_phone_card_has_no_edit_and_keeps_delete_in_a_menu() {
     }
     ui.go(Section::Profiles);
     ui.click("open-profile-0");
-    assert_eq!(ui.at(), (Section::Profiles, Some(5)));
+    ui.click("delete-profile-0");
+    assert!(ui.shows("question-0"), "a profile asks first too");
 }
 
 #[test]
@@ -575,7 +593,7 @@ fn test_t_gui_069_nothing_runs_past_a_narrow_phone() {
     );
     assert!(more.top() - card.top() < px(30.), "⋮ is under the name");
     ui.go(Section::Profiles);
-    ui.click("open-profile-0");
+    ui.review(0);
     ui.click("step-4");
     let label = bounds(&mut ui, "urgent-label");
     assert!(
@@ -610,7 +628,7 @@ fn test_t_gui_071_a_phones_grids_are_centred() {
         );
     };
     ui.go(Section::Profiles);
-    ui.click("open-profile-0");
+    ui.review(0);
     ui.click("step-2");
     centred(&mut ui, "profile-groups-0", "profile-groups-2");
     ui.go(Section::Groups);
@@ -638,7 +656,7 @@ fn test_t_gui_072_a_title_stands_over_the_names_of_the_parts() {
     ui.go(Section::Settings);
     let title = height(&mut ui, "title:Unlock objects");
     ui.go(Section::Profiles);
-    ui.click("open-profile-0");
+    ui.review(0);
     ui.click("step-4");
     let part = height(&mut ui, "part:Wait");
     assert!(title > part, "title {title:?}, part {part:?}");
@@ -669,10 +687,10 @@ fn test_t_gui_073_the_buttons_under_a_phone_editor_are_as_wide_as_their_words() 
 #[test]
 fn test_t_gui_074_a_card_menu_opens_under_its_button() {
     let mut ui = Ui::phone();
-    ui.go(Section::Profiles);
-    ui.click("more-profile-0");
-    let button = ui.cx.debug_bounds("more-profile-0").unwrap();
-    let delete = ui.cx.debug_bounds("delete-profile-0").unwrap();
+    ui.go(Section::Groups);
+    ui.click("more-group-0");
+    let button = ui.cx.debug_bounds("more-group-0").unwrap();
+    let delete = ui.cx.debug_bounds("delete-group-0").unwrap();
     assert!(
         delete.top() >= button.bottom(),
         "{delete:?} covers {button:?}"
@@ -735,7 +753,8 @@ fn test_t_gui_076_a_daily_time_profile_asks_for_days_and_times() {
 fn test_t_gui_078_a_locked_profile_keeps_its_type() {
     let mut ui = Ui::with(Fake::new(Scenario::Locked, Look::default()));
     ui.go(Section::Profiles);
-    ui.click("edit-profile-0");
+    ui.review(0);
+    ui.click("step-0");
     ui.click("type-1");
     ui.click("step-3");
     assert!(ui.shows("add-time"), "still hours");
@@ -757,6 +776,7 @@ fn test_t_gui_080_a_dialog_and_a_message_stay_on_a_narrow_phone() {
         );
     };
     ui.go(Section::Profiles);
+    ui.click("open-profile-0");
     ui.click("card-lock-0");
     inside(&mut ui, "dialog");
     ui.click("lock-1");
@@ -996,7 +1016,7 @@ fn test_t_gui_093_a_confirmed_unlock_offers_how_long() {
 #[test]
 fn test_t_gui_094_the_unlock_step_explains_itself_and_takes_a_time_of_ones_own() {
     let mut ui = Ui::open(Section::Profiles);
-    ui.click("edit-profile-0");
+    ui.review(0);
     ui.click("step-4");
     assert!(ui.shows("wait-note") && ui.shows("confirm-note"));
     assert!(!ui.shows("unlock-minutes-0"), "picked at the unlock now");
@@ -1023,7 +1043,7 @@ fn test_t_gui_095_hours_are_read_on_the_chosen_clock() {
 fn test_t_gui_096_a_phone_rolls_the_hour_on_wheels() {
     let mut ui = Ui::phone();
     ui.go(Section::Profiles);
-    ui.click("open-profile-0");
+    ui.review(0);
     ui.click("edit-blocking");
     ui.click("when-0-10");
     let wheel = ui.cx.debug_bounds("wheel-hours").expect("the hours");
@@ -1073,7 +1093,7 @@ fn test_t_gui_098_only_the_apps_in_view_are_built() {
 #[test]
 fn test_t_gui_099_new_group_is_a_button_in_the_middle() {
     let mut ui = Ui::open(Section::Profiles);
-    ui.click("edit-profile-0");
+    ui.review(0);
     ui.click("step-2");
     let button = ui.cx.debug_bounds("guide-group").unwrap();
     let title = ui.cx.debug_bounds("page-end").unwrap();
@@ -1110,4 +1130,70 @@ fn test_t_gui_068_a_phone_shows_all_the_colours_at_once() {
         "{:?} from first to last",
         bottom - top
     );
+}
+
+#[test]
+fn test_t_gui_100_one_running_profile_is_a_ring_and_several_are_cards() {
+    let mut ui = Ui::open(Section::Home);
+    ui.click("lock-now-0");
+    ui.click("lock-1");
+    assert!(ui.shows("home-ring") && !ui.shows("card-Work"));
+    ui.click("lock-now-1");
+    ui.click("lock-1");
+    assert!(!ui.shows("home-ring"), "no main one among several");
+    assert!(ui.shows("card-Work") && ui.shows("card-Sleep"));
+}
+
+#[test]
+fn test_t_gui_101_what_is_not_running_is_listed_apart_with_lock() {
+    let mut ui = Ui::open(Section::Home);
+    assert!(ui.shows("nothing-locked"));
+    assert!(ui.shows("lock-now-0") && ui.shows("lock-now-1") && ui.shows("lock-now-2"));
+    ui.click("lock-now-0");
+    ui.click("lock-1");
+    assert!(!ui.shows("nothing-locked") && !ui.shows("lock-now-0"));
+    assert!(ui.shows("lock-now-1") && ui.shows("lock-now-2"));
+}
+
+#[test]
+fn test_t_gui_102_a_wait_is_a_filling_button_and_no_second_ring() {
+    let mut ui = Ui::open(Section::Home);
+    ui.click("lock-now-0");
+    ui.click("lock-1");
+    ui.click("unlock-0");
+    assert!(ui.shows("waiting-0") && ui.shows("fill-waiting-0"));
+    assert!(!ui.shows("confirm-0"));
+    ui.wait(11);
+    assert!(ui.shows("confirm-0") && !ui.shows("waiting-0"));
+}
+
+#[test]
+fn test_t_gui_104_profiles_lists_the_running_ones_first() {
+    let mut ui = Ui::open(Section::Home);
+    ui.click("lock-now-1");
+    ui.click("lock-1");
+    ui.go(Section::Profiles);
+    let [work, sleep] = ["open-profile-0", "open-profile-1"].map(|id| {
+        ui.cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("{id} is not on the screen"))
+    });
+    assert!(sleep.top() < work.top(), "the running one is first");
+    ui.click("open-profile-1");
+    assert!(ui.shows("edit-profile-1") && !ui.shows("card-lock-1"));
+    ui.click("open-profile-1");
+    assert!(!ui.shows("edit-profile-1"), "and shuts again");
+}
+
+#[test]
+fn test_t_gui_105_a_card_folds_away_where_it_was() {
+    let mut ui = Ui::open(Section::Home);
+    ui.cx.update(|_, cx| cx.set_reduce_motion(false));
+    ui.wait(1);
+    ui.click("lock-now-0");
+    ui.click("lock-1");
+    assert!(ui.shows("leaving-row-work"), "its row is closing");
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    ui.wait(1);
+    assert!(!ui.shows("leaving-row-work"));
 }

@@ -8,7 +8,7 @@ use gpui_kit::{
 
 use std::rc::Rc;
 
-use super::motion::BaseLift;
+use super::motion::{BaseLift, counting};
 use super::overlay::BaseTooltip;
 use super::theme::{Paint, Paints, greyed, hex, icon, live, paint, tokens};
 use crate::catalogue::State;
@@ -111,6 +111,8 @@ pub struct BaseButton {
     preview: Option<State>,
     disabled: bool,
     wide: bool,
+    /// What is left of a wait it shows: a part of it, and that part in seconds.
+    countdown: Option<(f32, u64)>,
     on_click: Option<Click>,
 }
 
@@ -124,6 +126,7 @@ impl BaseButton {
             preview: None,
             disabled: false,
             wide: false,
+            countdown: None,
             on_click: None,
         }
     }
@@ -187,6 +190,14 @@ impl BaseButton {
         self
     }
 
+    /// Fills up as a wait runs out, and does nothing until then: `part` of the wait, `left`
+    /// seconds, is still to come.
+    pub fn countdown(mut self, part: f32, left: u64) -> Self {
+        self.countdown = Some((part, left));
+        self.preview = Some(State::Rest);
+        self
+    }
+
     pub fn on_click(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -197,7 +208,11 @@ impl BaseButton {
 }
 
 impl RenderOnce for BaseButton {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let filled = self.countdown.map(|(part, left)| {
+            let id = self.id.clone();
+            1. - window.with_id(id, |window| counting(part, left, window, cx))
+        });
         let loading = self.preview == Some(State::Loading);
         let answers = live(self.preview, self.disabled) && !loading;
         let shown_icon = if loading {
@@ -222,12 +237,25 @@ impl RenderOnce for BaseButton {
             .font_weight(FontWeight::MEDIUM)
             .whitespace_nowrap();
         let element = if self.wide { element.w_full() } else { element };
+        let fill = filled.map(|filled| {
+            let id = self.id.clone();
+            div()
+                .debug_selector(move || format!("fill-{id}"))
+                .absolute()
+                .left_0()
+                .top_0()
+                .bottom_0()
+                .w(relative(filled))
+                .rounded(px(10.))
+                .bg(hex(tokens(cx).c.accent).opacity(0.35))
+        });
         let element = paint(
-            element,
+            element.relative(),
             paints(self.variant, cx),
             self.preview,
             self.disabled,
         )
+        .children(fill)
         .children(shown_icon.map(|name| icon(name, 16.)))
         .child(self.label);
         let handler = self.on_click.filter(|_| answers);

@@ -8,12 +8,12 @@ use gpui_kit::{
     AnyElement, App, Background, ClickEvent, Div, ElementId, FontWeight, Hsla,
     InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window, div, linear_color_stop, linear_gradient,
-    px, relative,
+    px,
 };
 
 use crate::base::{
-    BaseProgressRing, BaseTile, BaseTooltip, app_icon, hex, hue, icon, icon_tile, note, subheading,
-    tokens,
+    BaseProgressBar, BaseProgressRing, BaseTile, BaseTooltip, app_icon, hex, hue, icon, icon_tile,
+    note, subheading, tokens,
 };
 use crate::design::{Hue, glyph};
 use crate::face::{Face, face};
@@ -31,8 +31,6 @@ pub struct GroupChip {
     pub name: SharedString,
     pub icon: SharedString,
 }
-
-const DAY: f32 = 24. * 60.;
 
 /// The first three apps of a group, and how many more it has, under its name.
 pub fn app_stack(id: &'static str, apps: Vec<AppFace>, cx: &App) -> Div {
@@ -200,232 +198,16 @@ macro_rules! opens {
     };
 }
 
-opens!(ComplexLockHero);
 opens!(ComplexRingPanel);
-opens!(ComplexStatCard);
-opens!(ComplexQuickCard);
+opens!(ComplexRunningCard);
+opens!(ComplexIdleRow);
+opens!(ComplexTimeLine);
+opens!(ComplexProfileRow);
 opens!(ComplexGroupRow);
-opens!(ComplexProfileCard);
 opens!(ComplexFocusCard);
 
 fn title(text: SharedString) -> Div {
     div().font_weight(FontWeight::SEMIBOLD).child(text)
-}
-
-/// The days a profile locks on and its hours, on a line of a day.
-#[derive(IntoElement)]
-pub struct ComplexWeek {
-    days: [bool; 7],
-    /// Minutes from midnight; an end before the start runs into the next day.
-    hours: Vec<(u16, u16)>,
-    color: Hue,
-    about: SharedString,
-}
-
-impl ComplexWeek {
-    pub fn new(
-        days: [bool; 7],
-        hours: Vec<(u16, u16)>,
-        color: Hue,
-        about: impl Into<SharedString>,
-    ) -> Self {
-        ComplexWeek {
-            days,
-            hours,
-            color,
-            about: about.into(),
-        }
-    }
-}
-
-impl RenderOnce for ComplexWeek {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let c = tokens(cx).c;
-        let color = hue(self.color, cx);
-        let days = ["M", "T", "W", "T", "F", "S", "S"]
-            .into_iter()
-            .zip(self.days)
-            .map(|(letter, on)| {
-                let dot = div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .justify_center()
-                    .size(px(24.))
-                    .rounded_full()
-                    .text_xs()
-                    .child(letter);
-                if on {
-                    dot.bg(color.opacity(0.22))
-                        .text_color(color)
-                        .font_weight(FontWeight::BOLD)
-                } else {
-                    dot.bg(hex(c.raised)).text_color(hex(c.muted))
-                }
-            });
-        let parts = self.hours.into_iter().flat_map(|(from, to)| {
-            if to < from {
-                [Some((from, 1440)), Some((0, to))]
-            } else {
-                [Some((from, to)), None]
-            }
-        });
-        let parts = parts.flatten().map(|(from, to)| {
-            div()
-                .absolute()
-                .top_0()
-                .bottom_0()
-                .left(relative(f32::from(from) / DAY))
-                .w(relative(f32::from(to - from) / DAY))
-                .rounded_full()
-                .bg(color)
-        });
-        div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .w_full()
-            .child(div().flex().flex_wrap().gap_1().children(days))
-            .child(
-                div()
-                    .relative()
-                    .w_full()
-                    .h(px(6.))
-                    .rounded_full()
-                    .bg(hex(c.raised))
-                    .children(parts),
-            )
-            .child(note(self.about, cx).text_xs())
-    }
-}
-
-/// A running lock, first on Home: the guard, until when, the apps and the way out.
-#[derive(IntoElement)]
-pub struct ComplexLockHero {
-    name: SharedString,
-    about: SharedString,
-    part: f32,
-    apps: Vec<AppFace>,
-    desktop: bool,
-    phone: bool,
-    way: Option<AnyElement>,
-    unlocked: bool,
-    open: Open,
-}
-
-impl ComplexLockHero {
-    pub fn new(name: impl Into<SharedString>, about: impl Into<SharedString>) -> Self {
-        ComplexLockHero {
-            open: None,
-            unlocked: false,
-            name: name.into(),
-            about: about.into(),
-            part: 1.,
-            apps: Vec::new(),
-            desktop: false,
-            phone: false,
-            way: None,
-        }
-    }
-
-    /// How much of the lock is still to come, from 1 down to 0.
-    pub fn part(mut self, part: f32) -> Self {
-        self.part = part;
-        self
-    }
-
-    pub fn apps(mut self, apps: Vec<AppFace>) -> Self {
-        self.apps = apps;
-        self
-    }
-
-    pub fn devices(mut self, desktop: bool, phone: bool) -> Self {
-        (self.desktop, self.phone) = (desktop, phone);
-        self
-    }
-
-    pub fn way(mut self, way: impl IntoElement) -> Self {
-        self.way = Some(way.into_any_element());
-        self
-    }
-
-    /// Unlocked for now: green, with the padlock open and nothing running out.
-    pub fn unlocked(mut self) -> Self {
-        self.unlocked = true;
-        self
-    }
-}
-
-impl RenderOnce for ComplexLockHero {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let c = tokens(cx).c;
-        let surface = hex(c.surface);
-        let (accent, tint, word, mark, guard) = if self.unlocked {
-            let green = hue(Hue::Green, cx);
-            let tint = green.opacity(0.14);
-            (green, tint, "Unlocked", IconName::LockOpen, Face::Open)
-        } else {
-            let tint = hex(c.accent_soft);
-            (hex(c.accent), tint, "Locked", IconName::Lock, Face::Roar)
-        };
-        let text = div()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .gap_2()
-            .min_w(px(260.))
-            .child(div().flex().child(pill(word.into(), accent, Some(mark))))
-            .child(
-                div()
-                    .text_size(px(30.))
-                    .font_weight(FontWeight::BOLD)
-                    .child(self.name.clone()),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap_2()
-                    .child(note(self.about, cx))
-                    .child(devices(self.desktop, self.phone, &self.name, cx)),
-            )
-            .children((!self.unlocked).then(|| {
-                div()
-                    .w_full()
-                    .h(px(8.))
-                    .rounded_full()
-                    .bg(hex(c.raised))
-                    .child(
-                        div()
-                            .h_full()
-                            .rounded_full()
-                            .bg(accent)
-                            .w(relative(self.part.clamp(0., 1.))),
-                    )
-            }))
-            .child(stack("hero-app", self.apps, 34., 8, !self.unlocked, cx))
-            .children(self.way);
-        let card = div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .justify_center()
-            .gap_5()
-            .p_5()
-            .w_full()
-            .rounded(px(20.))
-            .border_1()
-            .border_color(accent.opacity(0.35))
-            .bg(linear_gradient(
-                120.,
-                linear_color_stop(tint, 0.),
-                linear_color_stop(surface, 0.7),
-            ))
-            .child(face(guard, 116.))
-            .child(text);
-        openable(card, self.open, cx)
-    }
 }
 
 /// A phone's panel of a locked or unlocked profile: the time left as a ring around the guard,
@@ -435,6 +217,7 @@ pub struct ComplexRingPanel {
     name: SharedString,
     about: SharedString,
     unlocked: bool,
+    state: Option<SharedString>,
     /// What is left, from 1 down to 0, and in words.
     part: f32,
     time: Option<SharedString>,
@@ -449,12 +232,18 @@ impl ComplexRingPanel {
             name: name.into(),
             about: about.into(),
             unlocked: false,
+            state: None,
             part: 1.,
             time: None,
             apps: Vec::new(),
             way: None,
             open: None,
         }
+    }
+
+    pub fn state(mut self, word: impl Into<SharedString>) -> Self {
+        self.state = Some(word.into());
+        self
     }
 
     /// Green, with the padlock open.
@@ -512,9 +301,16 @@ impl RenderOnce for ComplexRingPanel {
             .child(div().debug_selector(|| "home-ring".into()).child(ring))
             .child(
                 div()
-                    .text_xl()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(self.name),
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_xl()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(self.name),
+                    )
+                    .children(self.state.map(|word| pill(word, colour, None))),
             )
             .child(note(self.about, cx))
             .child(stack("panel-app", self.apps, 28., 8, !self.unlocked, cx))
@@ -526,128 +322,55 @@ impl RenderOnce for ComplexRingPanel {
     }
 }
 
-/// A ring with what it measures beside it: a daily time, or the next lock.
+/// A running profile among several: its state, a bar that empties, its apps and the way out.
 #[derive(IntoElement)]
-pub struct ComplexStatCard {
-    title: SharedString,
-    about: SharedString,
-    color: Hue,
-    part: f32,
-    label: SharedString,
-    mark: Option<SharedString>,
-    tag: Option<SharedString>,
-    app: Option<PathBuf>,
-    open: Open,
-}
-
-impl ComplexStatCard {
-    pub fn new(
-        title: impl Into<SharedString>,
-        about: impl Into<SharedString>,
-        color: Hue,
-        part: f32,
-    ) -> Self {
-        ComplexStatCard {
-            open: None,
-            title: title.into(),
-            about: about.into(),
-            color,
-            part,
-            label: SharedString::default(),
-            mark: None,
-            tag: None,
-            app: None,
-        }
-    }
-
-    /// An app's icon before the title.
-    pub fn app(mut self, icon: Option<PathBuf>) -> Self {
-        self.app = icon;
-        self
-    }
-
-    /// Words inside the ring.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
-        self.label = label.into();
-        self
-    }
-
-    /// A group's icon before the title.
-    pub fn tag(mut self, icon: impl Into<SharedString>) -> Self {
-        self.tag = Some(icon.into());
-        self
-    }
-
-    /// A group or profile icon inside the ring.
-    pub fn mark(mut self, icon: impl Into<SharedString>) -> Self {
-        self.mark = Some(icon.into());
-        self
-    }
-}
-
-impl RenderOnce for ComplexStatCard {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let color = hue(self.color, cx);
-        let mark = self.mark.map(|name| {
-            div()
-                .absolute()
-                .inset_0()
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_color(color)
-                .child(icon(glyph(&name).0, 20.))
-        });
-        let ring = div()
-            .relative()
-            .flex_none()
-            .font_weight(FontWeight::BOLD)
-            .child(
-                BaseProgressRing::new("ring", self.part, self.label)
-                    .color(color)
-                    .small(),
-            )
-            .children(mark);
-        let card = card(cx).flex_row().items_center().child(ring).child(
-            div()
-                .flex()
-                .flex_col()
-                .min_w_0()
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .children(self.tag.map(|icon| icon_tile(&icon, 18., cx)))
-                        .children(self.app.map(|file| app_icon(Some(&file), 18.)))
-                        // A long app name is cut, never past its card.
-                        .child(title(self.title).min_w_0().truncate()),
-                )
-                .child(note(self.about, cx).text_xs()),
-        );
-        openable(card, self.open, cx)
-    }
-}
-
-/// A profile to lock in one press.
-#[derive(IntoElement)]
-pub struct ComplexQuickCard {
+pub struct ComplexRunningCard {
     name: SharedString,
     icon: SharedString,
+    about: SharedString,
+    state: SharedString,
+    unlocked: bool,
+    /// What the bar says, the time left in words, and from 1 down to 0.
+    line: Option<(SharedString, SharedString, f32)>,
     apps: Vec<AppFace>,
-    controls: Vec<AnyElement>,
+    way: Option<AnyElement>,
     open: Open,
 }
 
-impl ComplexQuickCard {
-    pub fn new(name: impl Into<SharedString>, icon: impl Into<SharedString>) -> Self {
-        ComplexQuickCard {
+impl ComplexRunningCard {
+    pub fn new(
+        name: impl Into<SharedString>,
+        icon: impl Into<SharedString>,
+        about: impl Into<SharedString>,
+        state: impl Into<SharedString>,
+    ) -> Self {
+        ComplexRunningCard {
             open: None,
             name: name.into(),
             icon: icon.into(),
+            about: about.into(),
+            state: state.into(),
+            unlocked: false,
+            line: None,
             apps: Vec::new(),
-            controls: Vec::new(),
+            way: None,
         }
+    }
+
+    /// Green: open for now.
+    pub fn unlocked(mut self) -> Self {
+        self.unlocked = true;
+        self
+    }
+
+    pub fn left(
+        mut self,
+        label: impl Into<SharedString>,
+        time: impl Into<SharedString>,
+        part: f32,
+    ) -> Self {
+        self.line = Some((label.into(), time.into(), part));
+        self
     }
 
     pub fn apps(mut self, apps: Vec<AppFace>) -> Self {
@@ -655,19 +378,346 @@ impl ComplexQuickCard {
         self
     }
 
-    pub fn control(mut self, control: impl IntoElement) -> Self {
-        self.controls.push(control.into_any_element());
+    pub fn way(mut self, way: impl IntoElement) -> Self {
+        self.way = Some(way.into_any_element());
         self
     }
 }
 
-impl RenderOnce for ComplexQuickCard {
+impl RenderOnce for ComplexRunningCard {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let card = card(cx)
+        let c = tokens(cx).c;
+        let tone = if self.unlocked {
+            hue(Hue::Green, cx)
+        } else {
+            hex(c.accent)
+        };
+        let bar = hue(glyph(&self.icon).1, cx);
+        let named = self.name.clone();
+        let head = div()
+            .debug_selector(move || format!("card-{named}"))
+            .flex()
+            .items_center()
+            .gap_3()
             .child(icon_tile(&self.icon, 40., cx))
-            .child(title(self.name))
-            .child(stack("quick-app", self.apps, 22., 5, false, cx))
-            .children(self.controls);
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .child(title(self.name.clone()).truncate())
+                    .child(note(self.about, cx).text_xs()),
+            )
+            .child(pill(self.state, tone, None));
+        let line = self.line.map(|(label, time, part)| {
+            let id = ElementId::Name(format!("bar-{}", self.name).into());
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(
+                    div()
+                        .flex()
+                        .justify_between()
+                        .gap_2()
+                        .child(note(label, cx).text_xs())
+                        .child(div().text_sm().font_weight(FontWeight::BOLD).child(time)),
+                )
+                .child(BaseProgressBar::new(id, part, bar).head())
+        });
+        let card = card(cx)
+            .border_color(tone.opacity(0.35))
+            .bg(hex(c.surface).blend(tone.opacity(0.08)))
+            .child(head)
+            .children(line)
+            .child(stack("card-app", self.apps, 28., 8, !self.unlocked, cx))
+            .children(self.way);
+        openable(card, self.open, cx)
+    }
+}
+
+/// A profile that is not running: quiet, with what comes next and one button.
+#[derive(IntoElement)]
+pub struct ComplexIdleRow {
+    name: SharedString,
+    icon: SharedString,
+    about: SharedString,
+    control: Option<AnyElement>,
+    open: Open,
+}
+
+impl ComplexIdleRow {
+    pub fn new(
+        name: impl Into<SharedString>,
+        icon: impl Into<SharedString>,
+        about: impl Into<SharedString>,
+    ) -> Self {
+        ComplexIdleRow {
+            open: None,
+            name: name.into(),
+            icon: icon.into(),
+            about: about.into(),
+            control: None,
+        }
+    }
+
+    pub fn control(mut self, control: impl IntoElement) -> Self {
+        self.control = Some(control.into_any_element());
+        self
+    }
+}
+
+impl RenderOnce for ComplexIdleRow {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let row = quiet()
+            .child(div().opacity(0.6).child(icon_tile(&self.icon, 40., cx)))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .child(div().truncate().child(self.name))
+                    .child(note(self.about, cx).text_xs()),
+            )
+            .children(self.control);
+        openable(row, self.open, cx)
+    }
+}
+
+/// What is left today of a daily time: the apps it is for, and a thin bar.
+#[derive(IntoElement)]
+pub struct ComplexTimeLine {
+    name: SharedString,
+    apps: Vec<AppFace>,
+    /// Minutes left, of this many.
+    left: u32,
+    limit: u32,
+    about: SharedString,
+    open: Open,
+}
+
+impl ComplexTimeLine {
+    pub fn new(
+        name: impl Into<SharedString>,
+        left: u32,
+        limit: u32,
+        about: impl Into<SharedString>,
+    ) -> Self {
+        ComplexTimeLine {
+            open: None,
+            name: name.into(),
+            apps: Vec::new(),
+            left,
+            limit,
+            about: about.into(),
+        }
+    }
+
+    pub fn apps(mut self, apps: Vec<AppFace>) -> Self {
+        self.apps = apps;
+        self
+    }
+}
+
+/// Minutes left of a daily time that call for attention.
+const NEARLY: u32 = 5;
+
+impl RenderOnce for ComplexTimeLine {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let c = tokens(cx).c;
+        let nearly = self.left <= NEARLY;
+        let color = if nearly {
+            hex(c.accent)
+        } else {
+            hue(Hue::Green, cx)
+        };
+        let part = self.left as f32 / self.limit.max(1) as f32;
+        let left = div()
+            .flex_none()
+            .text_sm()
+            .font_weight(FontWeight::BOLD)
+            .child(format!("{} min left", self.left));
+        let left = if nearly { left.text_color(color) } else { left };
+        let id = ElementId::Name(format!("time-{}", self.name).into());
+        let row = quiet()
+            .child(div().flex_none().w(px(76.)).child(stack(
+                "today-app",
+                self.apps,
+                24.,
+                2,
+                false,
+                cx,
+            )))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .flex()
+                            .justify_between()
+                            .gap_2()
+                            .child(div().min_w_0().truncate().child(self.name))
+                            .child(left),
+                    )
+                    .child(BaseProgressBar::new(id, part, color))
+                    .child(note(self.about, cx).text_xs()),
+            );
+        openable(row, self.open, cx)
+    }
+}
+
+/// A line that is a card only under the pointer.
+fn quiet() -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap_3()
+        .px_2()
+        .py_1()
+        .w_full()
+        .rounded(px(16.))
+        .border_1()
+        .border_color(gpui_kit::transparent_black())
+}
+
+/// A profile on one line; opened, its groups, apps, daily times and what can be done with it.
+#[derive(IntoElement)]
+pub struct ComplexProfileRow {
+    name: SharedString,
+    icon: SharedString,
+    about: SharedString,
+    desktop: bool,
+    phone: bool,
+    /// Its state while it runs, and whether it is open.
+    state: Option<(SharedString, bool)>,
+    opened: bool,
+    groups: Vec<GroupChip>,
+    apps: Vec<AppFace>,
+    times: Vec<AnyElement>,
+    actions: Vec<AnyElement>,
+    open: Open,
+}
+
+impl ComplexProfileRow {
+    /// `about` says when it locks.
+    pub fn new(
+        name: impl Into<SharedString>,
+        icon: impl Into<SharedString>,
+        about: impl Into<SharedString>,
+    ) -> Self {
+        ComplexProfileRow {
+            open: None,
+            name: name.into(),
+            icon: icon.into(),
+            about: about.into(),
+            desktop: false,
+            phone: false,
+            state: None,
+            opened: false,
+            groups: Vec::new(),
+            apps: Vec::new(),
+            times: Vec::new(),
+            actions: Vec::new(),
+        }
+    }
+
+    pub fn state(mut self, word: impl Into<SharedString>, unlocked: bool) -> Self {
+        self.state = Some((word.into(), unlocked));
+        self
+    }
+
+    pub fn devices(mut self, desktop: bool, phone: bool) -> Self {
+        (self.desktop, self.phone) = (desktop, phone);
+        self
+    }
+
+    /// Shows what is under the line.
+    pub fn opened(mut self, opened: bool) -> Self {
+        self.opened = opened;
+        self
+    }
+
+    pub fn groups(mut self, groups: Vec<GroupChip>) -> Self {
+        self.groups = groups;
+        self
+    }
+
+    pub fn apps(mut self, apps: Vec<AppFace>) -> Self {
+        self.apps = apps;
+        self
+    }
+
+    pub fn time(mut self, time: impl IntoElement) -> Self {
+        self.times.push(time.into_any_element());
+        self
+    }
+
+    pub fn action(mut self, action: impl IntoElement) -> Self {
+        self.actions.push(action.into_any_element());
+        self
+    }
+}
+
+impl RenderOnce for ComplexProfileRow {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let c = tokens(cx).c;
+        let tone = self.state.as_ref().map(|(_, unlocked)| {
+            if *unlocked {
+                hue(Hue::Green, cx)
+            } else {
+                hex(c.accent)
+            }
+        });
+        let chevron = if self.opened {
+            IconName::ChevronUp
+        } else {
+            IconName::ChevronDown
+        };
+        let head = div()
+            .flex()
+            .items_center()
+            .gap_3()
+            .child(icon_tile(&self.icon, 40., cx))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(title(self.name.clone()).min_w_0().truncate())
+                            .child(devices(self.desktop, self.phone, &self.name, cx)),
+                    )
+                    .child(note(self.about, cx).text_xs()),
+            )
+            .children(
+                self.state
+                    .zip(tone)
+                    .map(|((word, _), tone)| pill(word, tone, None)),
+            )
+            .child(div().text_color(hex(c.muted)).child(icon(chevron, 16.)));
+        let mut card = card(cx).child(head);
+        if let Some(tone) = tone {
+            card = card
+                .border_color(tone.opacity(0.35))
+                .bg(hex(c.surface).blend(tone.opacity(0.08)));
+        }
+        if self.opened {
+            card = card
+                .child(chips(self.groups, cx))
+                .child(stack("profile-app", self.apps, 24., 8, false, cx))
+                .children(self.times)
+                .child(div().flex().flex_wrap().gap_2().children(self.actions));
+        }
         openable(card, self.open, cx)
     }
 }
@@ -758,118 +808,6 @@ impl RenderOnce for ComplexGroupRow {
             None => card.child(apps),
         };
         let card = card.child(div().flex().gap_2().children(self.actions));
-        openable(card, self.open, cx)
-    }
-}
-
-/// A profile: when it locks, on which devices and what.
-#[derive(IntoElement)]
-pub struct ComplexProfileCard {
-    name: SharedString,
-    icon: SharedString,
-    desktop: bool,
-    phone: bool,
-    status: SharedString,
-    locked: bool,
-    week: Option<ComplexWeek>,
-    groups: Vec<GroupChip>,
-    apps: Vec<AppFace>,
-    actions: Vec<AnyElement>,
-    open: Open,
-}
-
-impl ComplexProfileCard {
-    /// `status` says until when it is locked, or when it locks next.
-    pub fn new(
-        name: impl Into<SharedString>,
-        icon: impl Into<SharedString>,
-        status: impl Into<SharedString>,
-        locked: bool,
-    ) -> Self {
-        ComplexProfileCard {
-            open: None,
-            name: name.into(),
-            icon: icon.into(),
-            desktop: false,
-            phone: false,
-            status: status.into(),
-            locked,
-            week: None,
-            groups: Vec::new(),
-            apps: Vec::new(),
-            actions: Vec::new(),
-        }
-    }
-
-    pub fn devices(mut self, desktop: bool, phone: bool) -> Self {
-        (self.desktop, self.phone) = (desktop, phone);
-        self
-    }
-
-    pub fn week(mut self, week: ComplexWeek) -> Self {
-        self.week = Some(week);
-        self
-    }
-
-    pub fn groups(mut self, groups: Vec<GroupChip>) -> Self {
-        self.groups = groups;
-        self
-    }
-
-    pub fn apps(mut self, apps: Vec<AppFace>) -> Self {
-        self.apps = apps;
-        self
-    }
-
-    pub fn action(mut self, action: impl IntoElement) -> Self {
-        self.actions.push(action.into_any_element());
-        self
-    }
-}
-
-impl RenderOnce for ComplexProfileCard {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let c = tokens(cx).c;
-        let status = if self.locked {
-            pill(self.status, hex(c.accent), Some(IconName::Lock))
-        } else {
-            pill(self.status, hue(Hue::Blue, cx), None)
-        };
-        let head = div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .justify_between()
-            .gap_2()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .child(icon_tile(&self.icon, 44., cx))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .child(title(self.name.clone()))
-                            .child(devices(self.desktop, self.phone, &self.name, cx)),
-                    ),
-            )
-            .child(status);
-        let card = card(cx)
-            .child(head)
-            .children(self.week)
-            .child(chips(self.groups, cx))
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .justify_between()
-                    .gap_2()
-                    .child(stack("profile-app", self.apps, 24., 5, false, cx))
-                    .child(div().flex().flex_wrap().gap_2().children(self.actions)),
-            );
         openable(card, self.open, cx)
     }
 }

@@ -18,12 +18,12 @@ use crate::catalogue::{Kind, State};
 use crate::complex::{
     AppFace, AppView, ComplexActions, ComplexAppPicker, ComplexBlockScreen, ComplexBottomBar,
     ComplexCard, ComplexEmptyState, ComplexFocusCard, ComplexFocusTimer, ComplexGroupRow,
-    ComplexIconPicker, ComplexIntervalEditor, ComplexLockHero, ComplexLockWarning,
-    ComplexPageHeader, ComplexPaletteSwatch, ComplexProfileCard, ComplexQuickCard, ComplexRow,
-    ComplexRuleRow, ComplexSection, ComplexSideBar, ComplexStatCard, ComplexSteps,
-    ComplexUnlockEditor, ComplexWeek, GroupChip, NavItem, PickApp,
+    ComplexIconPicker, ComplexIdleRow, ComplexIntervalEditor, ComplexLockWarning,
+    ComplexPageHeader, ComplexPaletteSwatch, ComplexProfileRow, ComplexRow, ComplexRuleRow,
+    ComplexRunningCard, ComplexSection, ComplexSideBar, ComplexSteps, ComplexTimeLine,
+    ComplexUnlockEditor, GroupChip, NavItem, PickApp,
 };
-use crate::design::{Hue, Look, Mode, PALETTES, Tone, is_dark, palette};
+use crate::design::{Look, Mode, PALETTES, Tone, is_dark, palette};
 use crate::face::{Face, face};
 use afe_lock_core::ICONS;
 
@@ -80,15 +80,6 @@ fn chips() -> Vec<GroupChip> {
             icon: icon.into(),
         })
         .to_vec()
-}
-
-fn week() -> ComplexWeek {
-    ComplexWeek::new(
-        [true, true, true, true, true, false, false],
-        vec![(9 * 60, 17 * 60)],
-        Hue::Amber,
-        "09:00 to 17:00",
-    )
 }
 
 /// What the live examples hold, so that they answer to clicks.
@@ -696,13 +687,11 @@ impl Gallery {
                     ),
                 )
                 .into_any_element(),
-            Kind::Week => div().w(px(300.)).child(week()).into_any_element(),
-            Kind::LockHero => div()
-                .w(px(640.))
+            Kind::RunningCard => div()
+                .w(px(360.))
                 .child(
-                    ComplexLockHero::new("Work", "Free at 17:00 · 2 h 41 min left")
-                        .part(0.66)
-                        .devices(true, false)
+                    ComplexRunningCard::new("Work", "briefcase", "Free at 17:00", "Locked")
+                        .left("Lock ends in", "2 h 41 min", 0.66)
                         .apps(faces())
                         .way(
                             div()
@@ -711,19 +700,18 @@ impl Gallery {
                         ),
                 )
                 .into_any_element(),
-            Kind::StatCard => div()
-                .w(px(240.))
+            Kind::IdleRow => div()
+                .w(px(360.))
                 .child(
-                    ComplexStatCard::new("Games", "42 of 60 min left", Hue::Purple, 0.7)
-                        .label("42m"),
+                    ComplexIdleRow::new("Study", "book-open", "Starts when you press Lock")
+                        .control(BaseButton::new(id, "Lock").go()),
                 )
                 .into_any_element(),
-            Kind::QuickCard => div()
-                .w(px(240.))
+            Kind::TimeLine => div()
+                .w(px(360.))
                 .child(
-                    ComplexQuickCard::new("Work", "briefcase")
-                        .apps(faces())
-                        .control(BaseButton::new(id, "Lock now").primary().wide()),
+                    ComplexTimeLine::new("Games", 42, 60, "of 60 min today · Evenings")
+                        .apps(faces()),
                 )
                 .into_any_element(),
             Kind::GroupRow => div()
@@ -734,12 +722,13 @@ impl Gallery {
                         .action(BaseIconButton::new(id, IconName::Pencil, "Edit")),
                 )
                 .into_any_element(),
-            Kind::ProfileCard => div()
+            Kind::ProfileRow => div()
                 .w(px(360.))
                 .child(
-                    ComplexProfileCard::new("Work", "briefcase", "until 17:00", true)
+                    ComplexProfileRow::new("Work", "briefcase", "Mon to Fri 09:00 to 17:00")
+                        .state("Locked", false)
                         .devices(true, true)
-                        .week(week())
+                        .opened(true)
                         .groups(chips())
                         .apps(faces())
                         .action(BaseIconButton::new(id, IconName::Pencil, "Edit")),

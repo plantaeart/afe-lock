@@ -62,12 +62,11 @@ pub enum Kind {
     BlockScreen,
     LockWarning,
     IconPicker,
-    Week,
-    LockHero,
-    StatCard,
-    QuickCard,
+    RunningCard,
+    IdleRow,
+    TimeLine,
     GroupRow,
-    ProfileCard,
+    ProfileRow,
     RuleRow,
     FocusCard,
 }
@@ -75,7 +74,7 @@ pub enum Kind {
 use State::{Disabled, Empty, Error, Focus, Hover, Loading, On, Pressed, Rest};
 
 impl Kind {
-    pub const ALL: [Kind; 38] = [
+    pub const ALL: [Kind; 37] = [
         Kind::Button,
         Kind::IconButton,
         Kind::Switch,
@@ -106,12 +105,11 @@ impl Kind {
         Kind::BlockScreen,
         Kind::LockWarning,
         Kind::IconPicker,
-        Kind::Week,
-        Kind::LockHero,
-        Kind::StatCard,
-        Kind::QuickCard,
+        Kind::RunningCard,
+        Kind::IdleRow,
+        Kind::TimeLine,
         Kind::GroupRow,
-        Kind::ProfileCard,
+        Kind::ProfileRow,
         Kind::RuleRow,
         Kind::FocusCard,
     ];
@@ -148,12 +146,11 @@ impl Kind {
             Kind::BlockScreen => "BlockScreen",
             Kind::LockWarning => "LockWarning",
             Kind::IconPicker => "IconPicker",
-            Kind::Week => "Week",
-            Kind::LockHero => "LockHero",
-            Kind::StatCard => "StatCard",
-            Kind::QuickCard => "QuickCard",
+            Kind::RunningCard => "RunningCard",
+            Kind::IdleRow => "IdleRow",
+            Kind::TimeLine => "TimeLine",
             Kind::GroupRow => "GroupRow",
-            Kind::ProfileCard => "ProfileCard",
+            Kind::ProfileRow => "ProfileRow",
             Kind::RuleRow => "RuleRow",
             Kind::FocusCard => "FocusCard",
         }
@@ -204,12 +201,11 @@ impl Kind {
             Kind::IntervalEditor | Kind::UnlockEditor => &[Rest, Error, Disabled],
             Kind::FocusTimer => &[Rest, On, Loading],
             Kind::IconPicker
-            | Kind::Week
-            | Kind::LockHero
-            | Kind::StatCard
-            | Kind::QuickCard
+            | Kind::RunningCard
+            | Kind::IdleRow
+            | Kind::TimeLine
             | Kind::GroupRow
-            | Kind::ProfileCard
+            | Kind::ProfileRow
             | Kind::RuleRow
             | Kind::FocusCard => &[Rest],
         }

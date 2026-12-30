@@ -9,22 +9,25 @@ use afe_lock_core::{
 use chrono::{NaiveTime, Timelike as _, Weekday};
 use gpui_kit::assets::IconName;
 use gpui_kit::{
-    AnyElement, App as Ui, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
-    ParentElement as _, Styled as _, Window, div,
+    AnyElement, App as Ui, AppContext as _, Context, ElementId, Entity, InteractiveElement as _,
+    IntoElement, ParentElement as _, SharedString, Styled as _, Window, div,
 };
 
 use super::editor::Stepper;
+use super::folding::Shown;
+use super::home::lock_word;
 use super::model::said;
 use super::{
     Action, AppItem, Backend, INTERVALS, Page, Question, Screens, Then, hour_words, parse_hour,
 };
 use crate::base::{
-    BaseButton, BaseDialog, BaseInput, BaseSegmented, BaseSwitch, BaseTile, BaseWheel, TextState,
-    app_icon, appear, focus_all, hex, icon, icon_tile, note, subheading, text_state, tokens,
+    BaseButton, BaseDialog, BaseFold, BaseInput, BaseSegmented, BaseSwitch, BaseTile, BaseWheel,
+    TextState, app_icon, appear, focus_all, hex, icon, icon_tile, note, subheading, text_state,
+    tokens,
 };
 use crate::complex::{
-    ComplexEmptyState, ComplexIconPicker, ComplexIntervalEditor, ComplexProfileCard,
-    ComplexRuleRow, ComplexWeek,
+    ComplexEmptyState, ComplexIconPicker, ComplexIntervalEditor, ComplexProfileRow, ComplexRuleRow,
+    ComplexSection,
 };
 use crate::design::{Motion, glyph, time_words};
 
@@ -1392,93 +1395,163 @@ impl<B: Backend> Screens<B> {
         self.editor_page(title, "Profiles", body, cx)
     }
 
-    fn profile_card(
+    /// A profile on a line; opened, what it holds and what can be done with it.
+    fn profile_row(
         &self,
+        shown: &Shown,
         index: usize,
         profile: &Profile,
         cx: &mut Context<Self>,
-    ) -> ComplexProfileCard {
-        let lock = self.model.locks.iter().find(|l| l.profile == profile.id);
-        let locked = lock.is_some();
-        let status = match lock {
-            Some(lock) => format!("until {}", lock.until),
-            None if profile.is_daily() => "Daily time".to_owned(),
-            None => self
-                .model
-                .next
-                .iter()
-                .find(|n| n.profile == profile.id)
-                .map_or_else(|| "Lock now only".to_owned(), |n| n.at.clone()),
-        };
-        let edited = profile.clone();
-        let edit = BaseButton::new(("edit-profile", index), "Edit")
-            .edit()
-            .icon(IconName::Pencil)
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.edit_profile(edited.clone(), false, 0, window, cx);
-            }));
-        let id = profile.id.clone();
-        let go = BaseButton::new(("card-lock", index), "Lock")
-            .go()
-            .icon(IconName::Lock)
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.ask_lock(id.clone(), window, cx);
-            }));
-        let (id, name) = (profile.id.clone(), profile.name.clone());
-        let delete = BaseButton::new(("delete-profile", index), "Delete")
-            .danger()
-            .icon(IconName::Trash)
-            .disabled(locked)
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.menu = None;
-                this.question = Some(Question {
-                    title: format!("Delete {name}?").into(),
-                    text: "Its groups stay.".into(),
-                    action: "Delete".into(),
-                    danger: true,
-                    then: Then::Run(Box::new(Action::DeleteProfile(id.clone()))),
-                });
-                cx.notify();
-            }));
-        let days = std::array::from_fn(|day| {
-            profile.daily_days.contains(&EVERY_DAY[day])
-                || profile
-                    .weekly
-                    .iter()
-                    .any(|w| w.days.contains(&EVERY_DAY[day]))
-        });
-        let minutes = |t: NaiveTime| (t.hour() * 60 + t.minute()) as u16;
-        let hours = profile
-            .weekly
-            .iter()
-            .map(|w| (minutes(w.from), minutes(w.to)))
-            .collect();
+    ) -> ComplexProfileRow {
+        let locked = self.model.locks.iter().any(|l| l.profile == profile.id);
+        let opened = self.expanded.as_ref() == Some(&profile.id);
         let (desktop, phone) = self.devices(profile.groups.keys());
-        let opened = profile.clone();
-        let card =
-            ComplexProfileCard::new(profile.name.clone(), profile.icon.clone(), status, locked)
+        let mut row =
+            ComplexProfileRow::new(shown.name.clone(), shown.icon.clone(), shown.about.clone())
                 .devices(desktop, phone)
-                .week(ComplexWeek::new(
-                    days,
-                    hours,
-                    glyph(&profile.icon).1,
-                    when(profile, self.model.twelve),
-                ))
+                .opened(opened);
+        if let Some((word, unlocked)) = shown.state {
+            row = row.state(word, unlocked);
+        }
+        if opened {
+            let edited = profile.clone();
+            let edit = BaseButton::new(("edit-profile", index), "Edit")
+                .edit()
+                .icon(IconName::Pencil)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.edit_profile(edited.clone(), false, REVIEW, window, cx);
+                }));
+            let id = profile.id.clone();
+            let go = (!self.runs(&profile.id)).then(|| {
+                BaseButton::new(("card-lock", index), "Lock")
+                    .go()
+                    .icon(IconName::Lock)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.ask_lock(id.clone(), window, cx);
+                    }))
+            });
+            let (id, name) = (profile.id.clone(), profile.name.clone());
+            let delete = BaseButton::new(("delete-profile", index), "Delete")
+                .danger()
+                .icon(IconName::Trash)
+                .disabled(locked)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.question = Some(Question {
+                        title: format!("Delete {name}?").into(),
+                        text: "Its groups stay.".into(),
+                        action: "Delete".into(),
+                        danger: true,
+                        then: Then::Run(Box::new(Action::DeleteProfile(id.clone()))),
+                    });
+                    cx.notify();
+                }));
+            row = row
                 .groups(self.chips(profile.groups.keys()))
                 .apps(self.faces(profile.groups.keys()));
-        // On a phone, a tap on the card edits it.
-        let card = if self.model.phone {
-            card.action(go)
-                .action(self.more("more-profile", index, delete, cx))
-        } else {
-            card.action(edit).action(go).action(delete)
-        };
-        card.on_open(
+            if profile.is_daily() {
+                let times = self.model.daily.iter();
+                let times = times.filter(|d| profile.groups.contains_key(&d.group));
+                for (line, _) in times.filter_map(|daily| self.time_line(daily)) {
+                    row = row.time(line);
+                }
+            }
+            row = row.action(edit);
+            if let Some(go) = go {
+                row = row.action(go);
+            }
+            row = row.action(delete);
+        }
+        let id = profile.id.clone();
+        row.on_open(
             ("open-profile", index),
-            cx.listener(move |this, _, window, cx| {
-                this.edit_profile(opened.clone(), false, REVIEW, window, cx);
+            cx.listener(move |this, _, _, cx| {
+                let shut = this.expanded.as_ref() == Some(&id);
+                this.expanded = (!shut).then(|| id.clone());
+                cx.notify();
             }),
         )
+    }
+
+    /// The rows of one of the two lists, under its title, with what is leaving it.
+    fn profile_section(&mut self, running: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let rows: Vec<(String, Shown)> = self
+            .model
+            .profiles
+            .iter()
+            .filter(|profile| {
+                let (desktop, phone) = self.devices(profile.groups.keys());
+                let kinds = [(desktop, Platform::Desktop), (phone, Platform::Phone)];
+                self.filtered(kinds.into_iter().filter(|k| k.0).map(|k| k.1))
+            })
+            .filter(|profile| self.runs(&profile.id) == running)
+            .map(|profile| {
+                let lock = self
+                    .model
+                    .locks
+                    .iter()
+                    .find(|l| l.profile == profile.id && !l.paused);
+                let state = lock
+                    .map(|lock| (lock_word(lock), false))
+                    .or_else(|| running.then_some(("Open", true)));
+                let shown = Shown {
+                    profile: profile.id.clone(),
+                    name: profile.name.clone().into(),
+                    icon: profile.icon.clone().into(),
+                    about: when(profile, self.model.twelve).into(),
+                    state,
+                    ..Shown::default()
+                };
+                (format!("profile-{}", profile.id), shown)
+            })
+            .collect();
+        let count = rows.len();
+        let keep = Motion::Page.time(cx.reduce_motion());
+        let folds = if running {
+            &mut self.profile_folds.0
+        } else {
+            &mut self.profile_folds.1
+        };
+        let rows: Vec<_> = folds
+            .merge(rows, keep)
+            .into_iter()
+            .map(|item| {
+                let found = self
+                    .model
+                    .profiles
+                    .iter()
+                    .enumerate()
+                    .find(|(_, p)| p.id == item.shown.profile)
+                    .map(|(index, p)| (index, p.clone()));
+                let body = match found {
+                    Some((index, profile)) if !item.leaving => self
+                        .profile_row(&item.shown, index, &profile, cx)
+                        .into_any_element(),
+                    _ => ComplexProfileRow::new(
+                        item.shown.name.clone(),
+                        item.shown.icon.clone(),
+                        item.shown.about.clone(),
+                    )
+                    .into_any_element(),
+                };
+                let id = SharedString::from(format!("{running}-{}", item.key));
+                BaseFold::new(ElementId::Name(id), div().pb_3().child(body))
+                    .coming(item.coming)
+                    .leaving(item.leaving)
+            })
+            .collect();
+        (!rows.is_empty()).then(|| {
+            let title = if running { "Running" } else { "Not running" };
+            let title = (count > 0).then(|| {
+                let section = ComplexSection::new(format!("{title} · {count}"));
+                if running { section.live() } else { section }
+            });
+            div()
+                .flex()
+                .flex_col()
+                .child(div().pb_2().children(title))
+                .children(rows)
+                .into_any_element()
+        })
     }
 
     fn profile_list(&mut self, cx: &mut Context<Self>) -> Page {
@@ -1493,25 +1566,16 @@ impl<B: Backend> Screens<B> {
                     .action(new);
             return Page::new(header, empty);
         }
-        let cards: Vec<_> = self
-            .model
-            .profiles
-            .iter()
-            .enumerate()
-            .filter(|(_, profile)| {
-                let (desktop, phone) = self.devices(profile.groups.keys());
-                let kinds = [(desktop, Platform::Desktop), (phone, Platform::Phone)];
-                self.filtered(kinds.into_iter().filter(|k| k.0).map(|k| k.1))
-            })
-            .map(|(index, profile)| self.profile_card(index, profile, cx))
-            .collect();
+        let running = self.profile_section(true, cx);
+        let idle = self.profile_section(false, cx);
         let body = div()
             .flex()
             .flex_col()
             .gap_6()
             .children(self.filter_bar(cx))
             .children(self.error_line(cx))
-            .child(self.grid("profiles", 2, cards));
+            .children(running)
+            .children(idle);
         Page::new(header.action(new), body)
     }
 }

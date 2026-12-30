@@ -25,6 +25,11 @@ The format is [Keep a Changelog](https://keepachangelog.com); versions follow
   computer can be paired.
 - New groups, profiles and Focus no longer put the keyboard in their name.
 - The guard is at the top of every page.
+- Home shows what is running first (a ring for one profile, equal cards for several), then
+  today's time with each line's app icons, then the profiles that are not running.
+- Profiles are rows, the running ones first; tap one for its details, Edit, Lock and Delete.
+- Waiting to unlock fills a button smoothly instead of showing a second ring, and cards fold
+  open and away as profiles start and stop.
 - The phone app is an optimised build, and its long app list scrolls much faster.
 
 ### Fixed

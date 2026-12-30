@@ -8,9 +8,9 @@ mod need;
 mod setup;
 
 pub use cards::{
-    AppFace, ComplexFocusCard, ComplexGroupRow, ComplexIconPicker, ComplexLockHero,
-    ComplexProfileCard, ComplexQuickCard, ComplexRingPanel, ComplexRuleRow, ComplexStatCard,
-    ComplexWeek, GroupChip, app_stack,
+    AppFace, ComplexFocusCard, ComplexGroupRow, ComplexIconPicker, ComplexIdleRow,
+    ComplexProfileRow, ComplexRingPanel, ComplexRuleRow, ComplexRunningCard, ComplexTimeLine,
+    GroupChip, app_stack,
 };
 pub use layout::{
     ComplexCard, ComplexEmptyState, ComplexPageHeader, ComplexPaletteSwatch, ComplexRow,

@@ -103,6 +103,7 @@ pub struct ComplexSection {
     empty: Option<SharedString>,
     changed: Option<&'static str>,
     action: Option<AnyElement>,
+    live: bool,
 }
 
 impl ComplexSection {
@@ -113,12 +114,19 @@ impl ComplexSection {
             empty: None,
             changed: None,
             action: None,
+            live: false,
         }
     }
 
     /// A "Changed" tag beside the title; `id` names it for tests.
     pub fn changed(mut self, id: &'static str) -> Self {
         self.changed = Some(id);
+        self
+    }
+
+    /// A dot before the title: what is under it is running now.
+    pub fn live(mut self) -> Self {
+        self.live = true;
         self
     }
 
@@ -171,6 +179,10 @@ impl RenderOnce for ComplexSection {
                     .flex()
                     .items_center()
                     .gap_2()
+                    .children(
+                        self.live
+                            .then(|| div().size(px(8.)).rounded_full().bg(hex(c.accent))),
+                    )
                     .child(heading(self.title))
                     .children(tag)
                     .child(div().flex_1())

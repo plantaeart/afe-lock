@@ -427,6 +427,7 @@ impl Fake {
             part: 0.66,
             way: ways(&profile),
             paused: false,
+            used_up: false,
         });
         self.hold();
     }
@@ -744,7 +745,7 @@ const CODE: &str = concat!(
 );
 
 /// The pages worth a picture, with the height that shows all of each.
-pub const PAGES: [(&str, Scenario, f32); 34] = [
+pub const PAGES: [(&str, Scenario, f32); 36] = [
     ("01-home-locked", Scenario::Locked, 820.),
     ("02-home-waiting", Scenario::Locked, 900.),
     ("03-home-ready", Scenario::Locked, 900.),
@@ -779,6 +780,8 @@ pub const PAGES: [(&str, Scenario, f32); 34] = [
     ("34-profiles-paired", Scenario::Free, 700.),
     ("35-settings-success", Scenario::Free, 700.),
     ("36-profile-wheel", Scenario::Free, 800.),
+    ("37-home-several", Scenario::Locked, 1100.),
+    ("38-profiles-opened", Scenario::Locked, 900.),
 ];
 
 impl Screens<Fake> {
@@ -824,6 +827,21 @@ impl Screens<Fake> {
             }
             "settings-success" => {
                 self.run(Action::ScanCode, window, cx);
+            }
+            "home-several" => {
+                for id in ["sleep", "limits"] {
+                    self.run(
+                        Action::LockNow {
+                            profile: id.into(),
+                            minutes: 90,
+                        },
+                        window,
+                        cx,
+                    );
+                }
+            }
+            "profiles-opened" => {
+                self.expanded = self.model.profiles.first().map(|p| p.id.clone());
             }
             "profile-wheel" => {
                 if let Some(profile) = self.model.profiles.first().cloned() {
