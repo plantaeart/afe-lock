@@ -62,3 +62,5 @@ nix develop --command just phone-shots   # every screen on made-up data, dark an
 | A night unused, then open Calculator | still left | | |
 | Restart the phone during a lock | left without opening afe-lock | | |
 | Change the clock by hand during a lock | the lock keeps its real duration | | |
+| Tap the edge of a name or search box, then Back, then tap it again | the keyboard opens each time | | |
+| Hold a word in a box, drag each end of the selection | the selection follows the finger | | |

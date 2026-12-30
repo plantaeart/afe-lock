@@ -145,6 +145,49 @@ impl Render for Header {
     }
 }
 
+struct Field(gpui_kit::Entity<base::TextState>);
+
+impl Render for Field {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().child(base::BaseInput::new(&self.0, "Name"))
+    }
+}
+
+#[test]
+fn test_t_gui_128_a_press_anywhere_in_a_field_gives_it_the_cursor() {
+    use gpui_kit::{Focusable as _, Modifiers, point, px};
+
+    let mut cx = TestAppContext::single();
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        base::apply(Look::default(), true, false, cx);
+    });
+    let mut state = None;
+    let window = cx.add_window(|window, cx| {
+        let field = base::text_state(window, cx, "Name", "");
+        state = Some(field.clone());
+        let view = cx.new(|_| Field(field));
+        gpui_kit::base::Root::new(view, window, cx)
+    });
+    let state = state.unwrap();
+    let mut cx = gpui_kit::VisualTestContext::from_window(window.into(), &cx);
+    cx.run_until_parked();
+    let field = cx.debug_bounds("Name").unwrap();
+    // Just inside each corner, then away: far from the line of text.
+    let inside = px(4.);
+    let corners = [
+        field.origin + point(inside, inside),
+        field.bottom_right() - point(inside, inside),
+    ];
+    for corner in corners {
+        cx.update(|window, cx| window.blur(cx));
+        cx.simulate_click(corner, Modifiers::none());
+        cx.run_until_parked();
+        let focused = cx.update(|window, cx| state.read(cx).focus_handle(cx).is_focused(window));
+        assert!(focused, "{corner:?}");
+    }
+}
+
 #[test]
 fn test_t_gui_123_the_header_has_the_logo_in_the_middle() {
     let mut cx = TestAppContext::single();
