@@ -36,7 +36,7 @@ A lock acts on the right app, all of it, and nothing else.
 - R2 If an app shares its processes with an app that is not blocked (a web app and its browser), the system shall only ask each of its windows to close, once, and fold it at once.
 - R3 When an app is to be folded, the system shall minimise its windows and leave it running.
 - R4 When a launcher such as Steam or Heroic is blocked, the system shall close or fold the games and apps it started too.
-- R5 While a warning runs, the system shall keep a small window in the top right corner, above the others and without taking the keyboard, with the guard, each app's name and the time left. It shall show nothing before it is in that corner.
+- R5 While a warning runs, the system shall keep a small window in the top right corner (of the main screen, on Linux), above the others and without taking the keyboard, with the guard, each app's name and the time left. It shall show nothing before it is in that corner, and on Linux it has no place of its own in the dock.
 - R6 When an app opened during a lock was closed or folded, the system shall show the block screen with its name, when it is free again and the profile's message.
 - R7 While the Window Calls extension is off, the system shall quit the blocked apps it would have folded.
 - R8 The system shall never close or fold GNOME Shell, GNOME Settings or afe-lock.

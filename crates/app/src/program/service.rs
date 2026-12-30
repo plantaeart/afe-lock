@@ -12,11 +12,14 @@ use afe_lock_desktop::*;
 use afe_lock_ui::base::{self, BaseTitleBar, Root, hex, tokens};
 use afe_lock_ui::complex::{ComplexBlockScreen, ComplexLockWarning};
 use afe_lock_ui::design::Look;
+#[cfg(target_os = "linux")]
+use gpui_kit::WindowingModes;
 use gpui_kit::assets::AllAssets;
 use gpui_kit::{
-    AnyView, App, AppContext as _, Bounds, Context, IntoElement, ParentElement as _, QuitMode,
-    Render, SharedString, Styled as _, Window, WindowAppearance, WindowBackgroundAppearance,
-    WindowBounds, WindowHandle, WindowOptions, div, px, size,
+    AnyView, App, AppContext as _, Application, Bounds, Context, IntoElement, ParentElement as _,
+    QuitMode, Render, SharedString, Styled as _, Window, WindowAppearance,
+    WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind, WindowOptions, div, point,
+    px, size,
 };
 
 struct Warning {
@@ -114,15 +117,27 @@ fn report_failure<V>(opened: gpui_kit::Result<WindowHandle<V>>) -> Option<Window
         .ok()
 }
 
-/// The warning has no frame of its own: the card is the whole window.
+/// The warning has no frame of its own: the card is the whole window. With a `corner`, it is
+/// a pop-up that places itself there: it gets no place in the dock and never the keyboard.
 fn open_warning(
     countdowns: Vec<Countdown>,
     part: f32,
+    corner: Option<(i32, i32)>,
     cx: &mut App,
 ) -> Option<WindowHandle<Warning>> {
-    let height = ComplexLockWarning::height(countdowns.len());
-    let size = (ComplexLockWarning::WIDTH, height);
-    let mut options = options(afe_lock_desktop::class(WARNING_WINDOW), size, cx);
+    let (width, height) = (
+        ComplexLockWarning::WIDTH,
+        ComplexLockWarning::height(countdowns.len()),
+    );
+    let class = afe_lock_desktop::class(WARNING_WINDOW);
+    let mut options = options(class, (width, height), cx);
+    if let Some((x, y)) = corner {
+        options.kind = WindowKind::PopUp;
+        options.window_bounds = Some(WindowBounds::Windowed(Bounds {
+            origin: point(px(x as f32), px(y as f32)),
+            size: size(px(width), px(height)),
+        }));
+    }
     // The card has round corners.
     options.window_background = WindowBackgroundAppearance::Transparent;
     report_failure(cx.open_window(options, |window, cx| {
@@ -131,9 +146,19 @@ fn open_warning(
         cx.new(|_| Warning {
             countdowns,
             part,
-            placed: false,
+            placed: corner.is_some(),
         })
     }))
+}
+
+/// GNOME gives every Wayland window a place in the dock, and none to an X11 pop-up: the
+/// service draws through X11 where there is a display for it, which is said too.
+fn platform() -> (Application, bool) {
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("DISPLAY").is_some_and(|display| !display.is_empty()) {
+        return (gpui_platform::linux(WindowingModes::X11), true);
+    }
+    (gpui_platform::application(), false)
 }
 
 /// Starts the window as a program of its own.
@@ -171,7 +196,8 @@ fn lock<S: System>(service: &Mutex<Service<S>>) -> MutexGuard<'_, Service<S>> {
 
 /// Looks every second and keeps the windows matching what it saw.
 fn watch<S: System + Send + 'static>(service: Arc<Mutex<Service<S>>>) {
-    gpui_platform::application()
+    let (application, x11) = platform();
+    application
         .with_assets(AllAssets)
         .with_quit_mode(QuitMode::Explicit)
         .run(move |cx| {
@@ -191,13 +217,18 @@ fn watch<S: System + Send + 'static>(service: Arc<Mutex<Service<S>>>) {
                     }
                     // shortcut: the desktop is asked from the window thread; move it off
                     // if the windows ever stutter.
-                    let (report, look, twelve) = {
+                    let (report, look, twelve, corner) = {
                         let mut service = lock(&service);
                         let report = service.tick(now());
                         let settings = service.settings();
-                        (report, view::look(settings), view::twelve(settings))
+                        let (look, twelve) = (view::look(settings), view::twelve(settings));
+                        let opens = x11 && warning.is_none() && report.show_warning;
+                        let width = ComplexLockWarning::WIDTH as i32;
+                        let corner = opens.then(|| service.warning_corner(width)).flatten();
+                        (report, look, twelve, corner)
                     };
-                    let opened = warning.is_none() && report.show_warning;
+                    // One that places itself needs no moving once open.
+                    let opened = warning.is_none() && report.show_warning && corner.is_none();
                     cx.update(|cx| {
                         // The desktop tells its light or dark setting a little after the start.
                         if shown != (look, is_dark(cx)) {
@@ -220,7 +251,7 @@ fn watch<S: System + Send + 'static>(service: Arc<Mutex<Service<S>>>) {
                                 });
                                 Some(window)
                             }
-                            None if report.show_warning => open_warning(listed, part, cx),
+                            None if report.show_warning => open_warning(listed, part, corner, cx),
                             None => None,
                         };
                         screens.retain(|(_, window)| alive(window, cx));

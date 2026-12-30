@@ -311,6 +311,11 @@ impl<S: System> Service<S> {
         self.desk.corner_warning()
     }
 
+    /// Where a warning that places itself goes.
+    pub fn warning_corner(&mut self, width: i32) -> Option<(i32, i32)> {
+        self.desk.system_mut().corner(width)
+    }
+
     /// Once a second: looks, acts and saves.
     pub fn tick(&mut self, tick: Tick) -> Report {
         self.last = tick;

@@ -55,6 +55,13 @@ type Mode = (String, i32, i32, f64, f64, Vec<f64>, Properties);
 type Placed = (i32, i32, f64, u32, bool, Vec<Name>, Properties);
 type Properties = HashMap<String, OwnedValue>;
 
+/// Where a window `width` wide goes in the top right corner of the main screen.
+fn main_corner(state: &State, width: i32) -> Option<(i32, i32)> {
+    let main = state.2.iter().find(|placed| placed.4)?;
+    let (left, wide, top) = screen_at(state, main.0, main.1)?;
+    Some((left + wide - width - SIDE_GAP, top + TOP_GAP))
+}
+
 /// Left, width and top of the screen holding a point.
 fn screen_at((_, monitors, placed, layout): &State, x: i32, y: i32) -> Option<(i32, i32, i32)> {
     let flag = |p: &Properties, key: &str| p.get(key).and_then(|v| bool::try_from(v).ok());
@@ -142,6 +149,11 @@ impl Linux {
 
     /// The screen holding a point. The window extension cannot say.
     fn screen_of(&self, x: i32, y: i32) -> Option<(i32, i32, i32)> {
+        screen_at(&self.screens()?, x, y)
+    }
+
+    /// How the screens are laid out, as Mutter has them.
+    fn screens(&self) -> Option<State> {
         let reply = self
             .bus
             .call_method(
@@ -152,7 +164,7 @@ impl Linux {
                 &(),
             )
             .ok()?;
-        screen_at(&reply.body().deserialize().ok()?, x, y)
+        reply.body().deserialize().ok()
     }
 
     fn details(&self, window: u32) -> Option<Details> {
@@ -326,6 +338,10 @@ impl System for Linux {
         self.call("Minimize", &(window,));
     }
 
+    fn corner(&mut self, width: i32) -> Option<(i32, i32)> {
+        main_corner(&self.screens()?, width)
+    }
+
     fn pin_top_right(&mut self, window: u32) {
         self.call("MakeAbove", &(window,));
         let Some(at) = self.details(window) else {
@@ -384,6 +400,20 @@ mod tests {
 
     fn placed(name: &str, x: i32, y: i32, scale: f64) -> Placed {
         (x, y, scale, 0, false, vec![named(name)], Properties::new())
+    }
+
+    #[test]
+    fn a_warning_that_places_itself_goes_to_the_top_right_of_the_main_screen() {
+        let mut main = placed("laptop", 0, 1080, 1.666_666_6);
+        main.4 = true;
+        let state: State = (
+            1,
+            vec![monitor("laptop", 2880, 1800), monitor("top", 1920, 1080)],
+            vec![placed("top", 0, 0, 1.), main],
+            Properties::new(),
+        );
+        let x = 1728 - 300 - SIDE_GAP;
+        assert_eq!(main_corner(&state, 300), Some((x, 1080 + TOP_GAP)));
     }
 
     #[test]

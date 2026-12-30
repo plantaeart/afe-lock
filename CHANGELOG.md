@@ -25,7 +25,8 @@ The format is [Keep a Changelog](https://keepachangelog.com); versions follow
 - On a phone, text fields behave like the phone's own: a tap anywhere opens the keyboard,
   a selection is highlighted with two ends to drag, and a finger slid along the field moves
   the cursor.
-- On Linux, the block screen has the app's logo in the dock, not a gear.
+- On Linux, the block screen has the app's logo in the dock, not a gear, and the warning has
+  no place in the dock at all.
 - On a computer, the warning opens in the top right corner: it no longer shows in the middle
   of the screen first.
 - On a phone, the block screen covers a locked app at once and stays: it could close itself

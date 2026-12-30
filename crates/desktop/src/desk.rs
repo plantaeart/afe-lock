@@ -37,6 +37,11 @@ pub trait System {
     fn minimise(&mut self, window: u32);
     /// Puts a window above the others in the top right corner of its screen.
     fn pin_top_right(&mut self, window: u32);
+    /// Where a window `width` wide that places itself goes, in the top right corner of the
+    /// main screen; `None` where that cannot be said.
+    fn corner(&mut self, _width: i32) -> Option<(i32, i32)> {
+        None
+    }
     /// Gives a window the keyboard.
     fn activate(&mut self, window: u32);
     /// Asks a process to end, or with `force` ends it.
