@@ -259,6 +259,7 @@
 | `T-AND-029` | (planned) | `S-AND-005` |
 | `T-AND-030` | (planned) | `S-AND-002` |
 | `T-AND-031` | (planned) | `S-SYNC-002` |
+| `T-AND-032` | `crates/android/tests/device.rs` | `S-AND-003` |
 | `T-DESK-001` | `crates/desktop/tests/desk.rs` | `S-DESK-001` |
 | `T-DESK-002` | `crates/desktop/tests/desk.rs` | `S-DESK-001` |
 | `T-DESK-003` | `crates/desktop/tests/desk.rs` | `S-DESK-001` |

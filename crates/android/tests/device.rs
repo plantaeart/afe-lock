@@ -169,6 +169,41 @@ impl Drop for AsFound {
     }
 }
 
+/// Android can replace the app's screen while it starts, as right after an update: this makes
+/// it happen, again and again, with the installed app, which keeps its data.
+#[test]
+#[ignore = "needs a phone with the app installed: `just phone-check`"]
+fn test_t_and_032_a_screen_replaced_at_start_is_still_drawn() {
+    let screen = format!("{APP}/.MainActivity");
+    let copy = "/data/local/tmp/afe-lock-again.apk";
+    let installed = PHONE.shell(&format!("pm path {APP} | grep base.apk"));
+    PHONE.shell(&format!(
+        "cp {} {copy}",
+        installed.trim_start_matches("package:")
+    ));
+    // Seconds between the two openings.
+    let gaps = ["0.03", "0.06", "0.1", "0.13", "0.16", "0.08"];
+    for (turn, gap) in gaps.iter().cycle().take(12).enumerate() {
+        // Out of the recent apps, so that Android does not bring it back by itself.
+        PHONE.shell("input keyevent KEYCODE_HOME");
+        PHONE.try_shell(&format!(
+            "for t in $(dumpsys activity recents | grep -E 'Task\\{{.*{APP}' | grep -oE '#[0-9]+' \
+             | tr -d '#' | sort -u); do am stack remove $t; done"
+        ));
+        PHONE.shell(&format!(
+            "pm install -r {copy} >/dev/null; am start -n {screen} >/dev/null 2>&1; sleep {gap}; \
+             am start -n {screen} --activity-clear-task >/dev/null 2>&1"
+        ));
+        pause(6);
+        let drawn = PHONE.try_shell(&format!(
+            "dumpsys activity top | awk '$1==\"ACTIVITY\"{{on=($2==\"{screen}\")}} on' \
+             | grep -c GpuiView"
+        ));
+        assert_eq!(drawn, "1", "try {turn}, {gap} s apart: blank or crashed");
+    }
+    PHONE.shell(&format!("rm {copy}"));
+}
+
 #[test]
 #[ignore = "needs a phone: `just phone-check`"]
 fn a_phone_blocks_keeps_blocking_and_stays_cheap() {

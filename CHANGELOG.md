@@ -22,6 +22,7 @@ The format is [Keep a Changelog](https://keepachangelog.com); versions follow
 
 ### Fixed
 
+- On the phone, opening the app right after an update could show an empty screen or close it.
 - Chosen apps shown as icons alone no longer touch each other.
 - After importing a backup with no phone paired, groups looked empty: their apps are now
   shown, with a red cross, under the names and icons the backup carries.

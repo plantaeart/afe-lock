@@ -3,6 +3,8 @@ package io.github.plantaeart.afelock
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.os.Bundle
+import android.os.Looper
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -47,8 +49,17 @@ class MainActivity : TauriActivity() {
     }
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    // Right after an update Android can replace this screen with a new one at once. The
+    // libraries talk to the screen with the lowest number (wry's `first_activity_id`, read
+    // from this extra by WryActivity): numbered downwards, that is always the newest one.
+    intent.putExtra("__wryActivityId", (-SystemClock.uptimeMillis()).toInt())
     Watch.start(this)
     super.onCreate(savedInstanceState)
+    // The app is set up once Android has nothing more waiting, a replaced screen included.
+    Looper.myQueue().addIdleHandler {
+      Core.call(JSONObject().put("op", "settled").toString())
+      false
+    }
     // Android draws apps under its bars: the screens stay between them and above the keyboard.
     val content = findViewById<View>(android.R.id.content)
     ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
