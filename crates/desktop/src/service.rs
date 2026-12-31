@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use afe_lock_core::tr;
 use afe_lock_core::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -20,7 +21,13 @@ use crate::store::{Store, Trouble};
 pub const PROFILE_SAVED: &str = "Profile saved";
 
 /// The settings of a device that go into a backup: its colours and clock.
-const BACKED_UP: [&str; 3] = ["palette", "mode", "hours"];
+const BACKED_UP: [&str; 4] = ["palette", "mode", "hours", "language"];
+
+/// Speaks the language the settings choose.
+fn speak(settings: &BTreeMap<String, String>) {
+    let chosen = settings.get("language").map_or("", String::as_str);
+    words::speak(Language::from_code(chosen));
+}
 
 /// What a window asks. New items come with their id.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -179,7 +186,8 @@ pub struct Service<S: System> {
     pub(crate) shelf: Shelf,
     pub(crate) pairing: Pairing,
     /// What could not be read at start.
-    damaged: Option<String>,
+    damaged: Option<Trouble>,
+    /// Why the last save failed.
     unsaved: Option<String>,
     extension_off: bool,
     read: Option<ReadKey>,
@@ -199,20 +207,19 @@ fn files(paths: &[PathBuf]) -> String {
     paths.join(", ")
 }
 
+/// Said when shown, so that it follows the language.
+fn damaged_words(trouble: &Trouble) -> String {
+    match trouble {
+        Trouble::UsedCopy(kept) => tr!("error.damaged_copy", files = files(kept)),
+        Trouble::StartedEmpty(kept) => tr!("error.damaged_empty", files = files(kept)),
+    }
+}
+
 impl<S: System> Service<S> {
     /// Restores what `folder` holds before anything is acted on.
     pub fn open(folder: &Path, system: S, tick: Tick) -> Service<S> {
-        let (store, core, trouble) = Store::open(folder, system.config(), tick);
-        let damaged = trouble.map(|trouble| match trouble {
-            Trouble::UsedCopy(kept) => format!(
-                "The saved data was damaged, so its copy was used. Kept: {}",
-                files(&kept)
-            ),
-            Trouble::StartedEmpty(kept) => format!(
-                "The saved data could not be read: nothing is set up. Kept: {}",
-                files(&kept)
-            ),
-        });
+        let (store, core, damaged) = Store::open(folder, system.config(), tick);
+        speak(&store.settings);
         // Unreadable pairing data: the devices are paired again.
         let shelf = serde_json::from_str(&store.sync).unwrap_or_default();
         Service {
@@ -335,11 +342,7 @@ impl<S: System> Service<S> {
     fn remember(&mut self, saved: Result<(), crate::store::StoreError>) {
         match saved {
             Ok(()) => self.unsaved = None,
-            Err(error) => {
-                self.unsaved = Some(format!(
-                    "Your data could not be saved ({error}). Locks hold, and it is tried again."
-                ));
-            }
+            Err(error) => self.unsaved = Some(error.to_string()),
         }
     }
 
@@ -374,7 +377,7 @@ impl<S: System> Service<S> {
                     None => self.desk.core_mut().confirm(&target).map_err(core)?,
                 }
                 match target {
-                    Target::Session(_) => said("Stopped"),
+                    Target::Session(_) => said(tr!("service.stopped")),
                     Target::Profile(_) => None,
                 }
             }
@@ -385,7 +388,7 @@ impl<S: System> Service<S> {
             }
             Request::Relock(profile) => {
                 self.desk.core_mut().relock(&profile).map_err(core)?;
-                said("Locked again")
+                said(tr!("service.locked_again"))
             }
             Request::Rename { id, name } => {
                 self.rename(&id, &name);
@@ -394,10 +397,10 @@ impl<S: System> Service<S> {
             }
             Request::SaveGroup(group) => {
                 if group.name.is_empty() {
-                    return Err("Give the group a name".into());
+                    return Err(tr!("error.name_group").into());
                 }
                 self.desk.core_mut().save_group(group).map_err(core)?;
-                said("Group saved")
+                said(tr!("service.group_saved"))
             }
             Request::DeleteGroup(id) => {
                 let users: Vec<&str> = self
@@ -408,7 +411,7 @@ impl<S: System> Service<S> {
                     .map(|p| p.name.as_str())
                     .collect();
                 if !users.is_empty() {
-                    return Err(format!("Used by the profile {}", users.join(", ")));
+                    return Err(tr!("error.used_by", names = users.join(", ")));
                 }
                 self.desk.core_mut().delete_group(&id).map_err(core)?;
                 None
@@ -431,7 +434,7 @@ impl<S: System> Service<S> {
             }
             Request::Save(session) => {
                 self.desk.core_mut().save_session(session).map_err(core)?;
-                said("Focus saved")
+                said(tr!("service.focus_saved"))
             }
             Request::Forget(id) => {
                 self.desk.core_mut().delete_session(&id).map_err(core)?;
@@ -439,17 +442,18 @@ impl<S: System> Service<S> {
             }
             Request::Set { name, value } => {
                 self.store.settings.insert(name, value);
+                speak(&self.store.settings);
                 None
             }
             Request::Import(backup) => {
                 self.desk.core_mut().import(&backup).map_err(core)?;
                 self.restore_extras(&backup);
-                said("Backup imported")
+                said(tr!("service.backup_imported"))
             }
             Request::RegisterKey { method, code } => {
                 let done = self.desk.core_mut().register_key(method, &code);
                 done.map_err(core)?;
-                said("Registered")
+                said(tr!("service.registered"))
             }
             Request::RemoveKey(method) => {
                 self.desk.core_mut().remove_key(method).map_err(core)?;
@@ -458,7 +462,8 @@ impl<S: System> Service<S> {
             Request::Pair => {
                 self.show_code()?;
                 // The first time, the network is started for it.
-                self.code().map_or(said("Making the code..."), |_| None)
+                self.code()
+                    .map_or(said(tr!("service.making_code")), |_| None)
             }
             Request::CancelPair => {
                 self.hide_code();
@@ -466,7 +471,7 @@ impl<S: System> Service<S> {
             }
             Request::Join(code) => {
                 self.join(&code)?;
-                said("Pairing...")
+                said(tr!("service.pairing"))
             }
             Request::Unpair(id) => {
                 self.unpair(&id);
@@ -493,7 +498,7 @@ impl<S: System> Service<S> {
         let saved = self.store.keep(self.desk.core(), self.last);
         self.remember(saved);
         Ok(Response::Done(match self.unsaved {
-            Some(_) => said("Done, but it could not be saved yet"),
+            Some(_) => said(tr!("service.not_saved_yet")),
             None => done,
         }))
     }
@@ -525,6 +530,7 @@ impl<S: System> Service<S> {
                 self.store.settings.insert(name.into(), value.into());
             }
         }
+        speak(&self.store.settings);
         self.keep_named(&backup["apps"]);
     }
 
@@ -620,8 +626,12 @@ impl<S: System> Service<S> {
             problems: self
                 .damaged
                 .iter()
-                .chain(&self.unsaved)
-                .cloned()
+                .map(damaged_words)
+                .chain(
+                    self.unsaved
+                        .iter()
+                        .map(|error| tr!("error.unsaved", error = error)),
+                )
                 .chain(extension_off)
                 .chain(self.pairing.trouble.clone())
                 .collect(),

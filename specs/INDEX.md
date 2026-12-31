@@ -18,10 +18,10 @@ The rules are in `specs/spec-template.yaml`; the method is the `afe-spec` skill.
 | AND | 0 | 5 | 0 | 0 | 0 | 5 |
 | SYNC | 0 | 1 | 1 | 0 | 0 | 2 |
 | HARD | 0 | 0 | 0 | 0 | 0 | 0 |
-| UI | 0 | 3 | 2 | 0 | 0 | 5 |
+| UI | 0 | 1 | 5 | 0 | 0 | 6 |
 | OPS | 0 | 0 | 0 | 0 | 0 | 0 |
 
-Test codes in test names: UNIT 111, GUI 131, AND 3, DESK 73.
+Test codes in test names: UNIT 111, GUI 145, AND 4, DESK 75.
 
 ## CORE
 
@@ -87,6 +87,7 @@ Screens, palettes, messages, accessibility.
 | --- | --- | --- | --- |
 | `S-UI-001` | Guided profile setup | implemented | A step-by-step slider creates a profile and ends on a summary; each part can also be set up on its own. |
 | `S-UI-002` | Look, components and gallery | implemented | AFE's themes and colours, base and complex components, and a gallery showing every one in every state. |
-| `S-UI-003` | Home, lock now and unlocking | approved, high | Home shows the running profiles, today's time and the profiles not running, locks one in one press and unlocks by waiting. |
-| `S-UI-004` | Groups and profiles | approved, high | Groups of apps with an icon, made in three steps, and profiles that say how each group locks. |
+| `S-UI-003` | Home, lock now and unlocking | implemented, high | Home shows the running profiles, today's time and the profiles not running, locks one in one press and unlocks by waiting. |
+| `S-UI-004` | Groups and profiles | implemented, high | Groups of apps with an icon, made in three steps, and profiles that say how each group locks. |
 | `S-UI-005` | Focus and settings | approved, normal | Start and follow focus sessions; choose the colours; export and import a backup. |
+| `S-UI-006` | Languages | implemented, normal | The app speaks English or French, follows the device by default, and is chosen in Settings; a new language is one file of words. |

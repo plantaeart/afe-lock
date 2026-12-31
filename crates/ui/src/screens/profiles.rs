@@ -2,9 +2,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use afe_lock_core::words;
 use afe_lock_core::{
     App, Confirm, EMERGENCY_MINUTES, EVERY_DAY, ICONS, Id, Method, OnOpen, Platform, Profile, Rule,
-    Weekly, next_name, rule_stricter,
+    Weekly, next_name, rule_stricter, tr,
 };
 use chrono::{NaiveTime, Timelike as _, Weekday};
 use gpui_kit::assets::IconName;
@@ -21,7 +22,7 @@ use super::{
 };
 use crate::base::{
     BaseButton, BaseDialog, BaseDuration, BaseFold, BaseInput, BaseSegmented, BaseSwitch, BaseTile,
-    BaseWheel, TextState, app_icon, appear, hex, icon, icon_tile, note, subheading, tokens,
+    BaseWheel, TextState, Turned, app_icon, appear, hex, icon, icon_tile, note, subheading, tokens,
 };
 use crate::complex::{
     ComplexEmptyState, ComplexIconPicker, ComplexIntervalEditor, ComplexProfileRow, ComplexRuleRow,
@@ -30,12 +31,12 @@ use crate::complex::{
 use crate::design::{Motion, glyph, time_words};
 
 pub(super) const STEPS: [&str; 6] = [
-    "Type",
-    "Name and icon",
-    "Groups",
-    "Blocking",
-    "Unlock",
-    "Review",
+    "profile.step_type",
+    "profile.step_named",
+    "common.groups",
+    "profile.step_blocking",
+    "profile.step_unlock",
+    "profile.step_review",
 ];
 pub(super) const REVIEW: usize = STEPS.len() - 1;
 /// The step that asks for the name.
@@ -45,19 +46,21 @@ const DAILY_DEFAULT: u32 = 60;
 /// Each type: its name, what it does, its icon.
 const TYPES: [(&str, &str, IconName); 2] = [
     (
-        "Schedule",
-        "Locked at set hours of the days you choose.",
+        "profile.schedule",
+        "profile.schedule_about",
         IconName::CalendarClock,
     ),
-    (
-        "Daily time",
-        "Open until the day's time is used up, then locked until midnight.",
-        IconName::Timer,
-    ),
+    ("profile.daily", "profile.daily_about", IconName::Timer),
 ];
 const INTERVAL_IDS: [&str; INTERVALS] = ["when-0", "when-1", "when-2", "when-3"];
 const WAITS: [u32; 5] = [1, 5, 15, 30, 60];
-const WARNINGS: [(&str, u32); 5] = [("None", 0), ("1m", 1), ("2m", 2), ("5m", 5), ("10m", 10)];
+const WARNINGS: [(&str, u32); 5] = [
+    ("profile.warning_none", 0),
+    ("1m", 1),
+    ("2m", 2),
+    ("5m", 5),
+    ("10m", 10),
+];
 const DAILY: [(&str, Option<u32>); 5] = [
     ("∞", None),
     ("15m", Some(15)),
@@ -67,9 +70,9 @@ const DAILY: [(&str, Option<u32>); 5] = [
 ];
 /// Name, icon, days, from, to.
 const STARTS: [(&str, &str, usize, &str, &str); 3] = [
-    ("Work", "briefcase", 5, "09:00", "17:00"),
-    ("Study", "book-open", 5, "18:00", "20:00"),
-    ("Sleep", "moon", 7, "23:00", "07:00"),
+    ("profile.start_work", "briefcase", 5, "09:00", "17:00"),
+    ("profile.start_study", "book-open", 5, "18:00", "20:00"),
+    ("profile.start_sleep", "moon", 7, "23:00", "07:00"),
 ];
 
 /// A profile being set up or edited. Times stay as typed until it is saved.
@@ -91,15 +94,120 @@ pub(super) struct ProfileForm {
     confirm: Option<BaseDuration>,
 }
 
+/// The wheels of one hour.
+pub(super) struct HourWheels {
+    hours: Entity<BaseWheel>,
+    minutes: Entity<BaseWheel>,
+    /// AM or PM, on a 12 hour clock.
+    half: Option<Entity<BaseWheel>>,
+}
+
+impl HourWheels {
+    /// The wheels are `<prefix>-hours`, `<prefix>-minutes` and `<prefix>-half`.
+    fn new(prefix: &str, at: NaiveTime, twelve: bool, cx: &mut Ui) -> Self {
+        let words = |range: std::ops::Range<u32>| range.map(|n| format!("{n:02}").into()).collect();
+        let hours: Vec<SharedString> = if twelve {
+            [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+                .map(|n| n.to_string().into())
+                .to_vec()
+        } else {
+            words(0..24)
+        };
+        let mut wheel = |part: &str, words: Vec<SharedString>, chosen: usize| {
+            let id = format!("{prefix}-{part}");
+            cx.new(|_| BaseWheel::new(id, words, chosen))
+        };
+        let (hour, minute, half) = Self::places(at, twelve);
+        HourWheels {
+            hours: wheel("hours", hours, hour),
+            minutes: wheel("minutes", words(0..60), minute),
+            half: twelve.then(|| wheel("half", vec!["AM".into(), "PM".into()], half)),
+        }
+    }
+
+    /// Where each wheel stands for an hour.
+    fn places(at: NaiveTime, twelve: bool) -> (usize, usize, usize) {
+        let hour = if twelve { at.hour() % 12 } else { at.hour() };
+        (
+            hour as usize,
+            at.minute() as usize,
+            usize::from(at.hour() >= 12),
+        )
+    }
+
+    fn all(&self) -> impl Iterator<Item = &Entity<BaseWheel>> {
+        [&self.hours, &self.minutes]
+            .into_iter()
+            .chain(self.half.as_ref())
+    }
+
+    fn time(&self, cx: &Ui) -> NaiveTime {
+        let on = |wheel: &Entity<BaseWheel>| wheel.read(cx).chosen() as u32;
+        let hours = on(&self.hours) + self.half.as_ref().map_or(0, |half| 12 * on(half));
+        NaiveTime::from_hms_opt(hours, on(&self.minutes), 0).unwrap_or_default()
+    }
+
+    pub(super) fn set(&self, at: NaiveTime, cx: &mut Ui) {
+        let (hour, minute, half) = Self::places(at, self.half.is_some());
+        for (wheel, place) in self.all().zip([hour, minute, half]) {
+            wheel.update(cx, |wheel, cx| wheel.set(place, cx));
+        }
+    }
+
+    fn element(&self) -> gpui_kit::Div {
+        div()
+            .flex()
+            .justify_center()
+            .items_center()
+            .gap_2()
+            .child(self.hours.clone())
+            .child(":")
+            .child(self.minutes.clone())
+            .children(self.half.clone())
+    }
+}
+
 /// The hour being rolled on a phone.
 pub(super) struct HourPick {
     /// Which hours, and whether their start (0) or their end (1).
     interval: usize,
     part: usize,
-    hours: Entity<BaseWheel>,
-    minutes: Entity<BaseWheel>,
-    /// AM or PM, on a 12 hour clock.
-    half: Option<Entity<BaseWheel>>,
+    wheels: HourWheels,
+}
+
+/// What is unfolded in the page; one thing at a time.
+pub(super) enum Unfolded {
+    /// The wheels of both ends of some hours, on a computer.
+    Hours {
+        interval: usize,
+        ends: [HourWheels; 2],
+    },
+    /// The wheels of a length of one's own, named after what they unfolded from.
+    Length(SharedString),
+}
+
+/// The wheels of a length of one's own, unfolded in the middle of the form.
+fn length_fold(wheels: &BaseDuration, cx: &mut Ui) -> AnyElement {
+    let panel = div()
+        .debug_selector(|| "length-fold".into())
+        .child(wheels.element());
+    let centred = div().flex().justify_center().child(panel);
+    appear("length-fold", Motion::Control, centred, cx).into_any_element()
+}
+
+/// "Other" or "Custom", with the length on its wheels.
+fn own_label(name: &'static str, wheels: Option<&BaseDuration>, cx: &Ui) -> SharedString {
+    match wheels {
+        Some(wheels) => {
+            let time = time_words(wheels.minutes(cx));
+            match name {
+                "common.other" => tr!("profile.other_length", time = time),
+                _ => tr!("profile.custom_length", time = time),
+            }
+            .into()
+        }
+        None => words::tr(name).into(),
+    }
 }
 
 /// What a daily time is for: a group, or with an app, that app of it.
@@ -122,14 +230,14 @@ fn days_of(weekly: &Weekly) -> [bool; 7] {
 }
 
 fn day_words(on: [bool; 7]) -> String {
-    let names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
     match on {
-        [true, true, true, true, true, false, false] => "Mon to Fri".to_owned(),
-        [true, true, true, true, true, true, true] => "Every day".to_owned(),
-        _ => names
-            .iter()
+        [true, true, true, true, true, false, false] => tr!("profile.week_days").to_owned(),
+        [true, true, true, true, true, true, true] => tr!("profile.every_day").to_owned(),
+        _ => EVERY_DAY
+            .into_iter()
             .zip(on)
-            .filter_map(|(name, on)| on.then_some(*name))
+            .filter(|&(_, on)| on)
+            .map(|(day, _)| words::day(day))
             .collect::<Vec<_>>()
             .join(" "),
     }
@@ -142,20 +250,20 @@ fn counted(profile: &Profile) -> [bool; 7] {
 
 fn when(profile: &Profile, twelve: bool) -> String {
     if profile.is_daily() {
-        return format!("{}, by time used", day_words(counted(profile)));
+        return tr!("profile.by_time", days = day_words(counted(profile)));
     }
     if profile.weekly.is_empty() {
-        return "Only with \"Lock now\"".to_owned();
+        return tr!("profile.only_lock_now").to_owned();
     }
     profile
         .weekly
         .iter()
         .map(|weekly| {
-            format!(
-                "{} {} to {}",
-                day_words(days_of(weekly)),
-                hour_words(weekly.from, twelve),
-                hour_words(weekly.to, twelve)
+            tr!(
+                "profile.hours",
+                days = day_words(days_of(weekly)),
+                from = hour_words(weekly.from, twelve),
+                to = hour_words(weekly.to, twelve)
             )
         })
         .collect::<Vec<_>>()
@@ -171,16 +279,19 @@ fn time_each(profile: &mut Profile) {
 
 fn about(rule: &Rule, name: impl Fn(&App) -> String) -> String {
     let open = match rule.on_open {
-        OnOpen::Close => "close",
-        OnOpen::Fold => "minimize",
+        OnOpen::Close => tr!("profile.close"),
+        OnOpen::Fold => tr!("profile.minimize"),
     };
     let warning = match rule.warning_minutes {
-        0 => "no warning".to_owned(),
-        minutes => format!("{minutes} min warning"),
+        0 => tr!("profile.no_warning").to_owned(),
+        minutes => tr!("profile.min_warning", n = minutes),
     };
     let daily = rule
         .daily_minutes
-        .map(|minutes| format!(" · {} a day", time_words(minutes)))
+        .map(|minutes| {
+            let time = time_words(minutes);
+            format!(" · {}", tr!("profile.a_day", time = time))
+        })
         .unwrap_or_default();
     let apps: String = rule
         .app_minutes
@@ -190,51 +301,50 @@ fn about(rule: &Rule, name: impl Fn(&App) -> String) -> String {
     format!("{open} · {warning}{daily}{apps}")
 }
 
-fn way_out(profile: &Profile) -> String {
+/// `None` when nothing opens it before the end.
+fn way_out(profile: &Profile) -> Option<String> {
     let unlock = &profile.unlock;
     let mut ways = Vec::new();
     if unlock.gate.methods.contains(&Method::Wait) {
         let confirm = match unlock.gate.confirm {
             Confirm::Within => {
-                format!("confirm within {}", time_words(unlock.gate.confirm_minutes))
+                let time = time_words(unlock.gate.confirm_minutes);
+                tr!("profile.confirm_within", time = time)
             }
-            Confirm::UntilLockEnds => "confirm any time".to_owned(),
+            Confirm::UntilLockEnds => tr!("profile.confirm_any").to_owned(),
         };
-        ways.push(format!(
-            "wait {} min then {confirm}",
-            unlock.gate.wait_minutes
+        ways.push(tr!(
+            "profile.wait_then",
+            n = unlock.gate.wait_minutes,
+            confirm = confirm
         ));
     }
     // Set up with a paired phone: they can be here without being offered on a computer.
     for (method, words) in [
-        (Method::Barcode, "scan the registered barcode"),
-        (Method::Nfc, "tap the registered NFC tag"),
-        (Method::Code, "enter the printed code"),
+        (Method::Barcode, "profile.scan_barcode"),
+        (Method::Nfc, "profile.tap_nfc"),
+        (Method::Code, "profile.enter_code"),
     ] {
         if unlock.gate.methods.contains(&method) {
-            ways.push(words.to_owned());
+            ways.push(words::tr(words).to_owned());
         }
     }
     if unlock.emergency {
-        ways.push(format!(
-            "emergency unlock ({} wait, {} open)",
-            length(unlock.emergency_wait),
-            length(unlock.emergency_open)
+        ways.push(tr!(
+            "profile.emergency_way",
+            wait = length(unlock.emergency_wait),
+            open = length(unlock.emergency_open)
         ));
     }
-    if ways.is_empty() {
-        "no way out before the end".to_owned()
-    } else {
-        ways.join(", ")
-    }
+    (!ways.is_empty()).then(|| ways.join(", "))
 }
 
 /// 20 min, 30 min, 1 hour.
 fn length(minutes: u32) -> String {
     if minutes == 60 {
-        "1 hour".to_owned()
+        tr!("profile.one_hour").to_owned()
     } else {
-        format!("{minutes} min")
+        tr!("profile.minutes", n = minutes)
     }
 }
 
@@ -284,7 +394,7 @@ impl<B: Backend> Screens<B> {
         let mut profile = Profile {
             id: self.backend.new_id("profile"),
             name: next_name(
-                "Profile",
+                tr!("profile.new_name"),
                 self.model.profiles.iter().map(|p| p.name.as_str()),
             ),
             ..Profile::default()
@@ -313,7 +423,7 @@ impl<B: Backend> Screens<B> {
             Self::set(to, &hour_words(weekly.to, twelve), window, cx);
         }
         let own = profile.unlock.gate.confirm_minutes;
-        let confirm = (own != 5).then(|| Self::duration("confirm", 23, own, cx));
+        let confirm = (own != 5).then(|| self.page_wheels("confirm", own, cx));
         self.error = None;
         let mut advanced = BTreeSet::new();
         let mut own = BTreeMap::new();
@@ -328,7 +438,7 @@ impl<B: Backend> Screens<B> {
                 .map(|(app, &minutes)| (Some(app.clone()), minutes));
             for (app, minutes) in group.into_iter().chain(apps) {
                 if DAILY.iter().all(|d| d.1 != Some(minutes)) {
-                    let wheels = Self::duration("own-time", 23, minutes, cx);
+                    let wheels = self.page_wheels("own-time", minutes, cx);
                     own.insert((id.clone(), app), wheels);
                 }
             }
@@ -354,7 +464,7 @@ impl<B: Backend> Screens<B> {
     /// The form with what is typed in the fields, or why it cannot be.
     fn filled(&self, cx: &Ui) -> Result<Profile, String> {
         let Some(form) = &self.profile else {
-            return Err("Nothing is being edited".into());
+            return Err(tr!("profile.nothing_edited").into());
         };
         let mut profile = form.profile.clone();
         // While a group is made from here, the name field is the group's.
@@ -366,7 +476,7 @@ impl<B: Backend> Screens<B> {
         if let Some(wheels) = &form.confirm {
             let minutes = wheels.minutes(cx);
             if minutes == 0 {
-                return Err("Choose the time to confirm within".into());
+                return Err(tr!("profile.choose_confirm").into());
             }
             profile.unlock.gate.confirm_minutes = minutes;
         }
@@ -380,7 +490,7 @@ impl<B: Backend> Screens<B> {
                 .filter_map(|(&day, on)| on.then_some(day))
                 .collect();
             if profile.daily_days.is_empty() {
-                return Err("Choose at least one day".into());
+                return Err(tr!("profile.choose_day").into());
             }
             for ((group, app), wheels) in &form.own {
                 if let Some(rule) = profile.groups.get_mut(group) {
@@ -388,7 +498,7 @@ impl<B: Backend> Screens<B> {
                 }
             }
             if !profile.groups.values().all(Rule::is_timed) {
-                return Err("Give each group a daily time".into());
+                return Err(tr!("profile.daily_each").into());
             }
             return Ok(profile);
         }
@@ -405,14 +515,14 @@ impl<B: Backend> Screens<B> {
             let hour = |field| parse_hour(&Self::typed(field, cx));
             let (Some(from), Some(to)) = (hour(from), hour(to)) else {
                 let like = if self.model.twelve {
-                    "Write times like 9:00 AM"
+                    tr!("profile.like_12")
                 } else {
-                    "Write times like 09:00"
+                    tr!("profile.like_24")
                 };
                 return Err(like.into());
             };
             if days.is_empty() {
-                return Err("Choose at least one day".into());
+                return Err(tr!("profile.choose_day").into());
             }
             profile.weekly.push(Weekly { days, from, to });
         }
@@ -434,12 +544,12 @@ impl<B: Backend> Screens<B> {
         match step {
             NAMED => Self::typed(&self.fields.name, cx)
                 .is_empty()
-                .then(|| "Give the profile a name".into()),
+                .then(|| tr!("profile.need_name").into()),
             2 => form
                 .profile
                 .groups
                 .is_empty()
-                .then(|| "Choose at least one group".into()),
+                .then(|| tr!("profile.need_group").into()),
             3 => self.filled(cx).err(),
             _ => None,
         }
@@ -470,9 +580,9 @@ impl<B: Backend> Screens<B> {
                 let words = div()
                     .flex_1()
                     .min_w_0()
-                    .child(div().child(name))
-                    .child(note(about, cx));
-                BaseTile::new(("type", index), name, form.daily == daily)
+                    .child(div().child(words::tr(name)))
+                    .child(note(words::tr(about), cx));
+                BaseTile::new(("type", index), words::tr(name), form.daily == daily)
                     .row()
                     // A lock keeps the type it began with.
                     .disabled(locked && form.daily != daily)
@@ -509,7 +619,7 @@ impl<B: Backend> Screens<B> {
             .items_center()
             .gap_3()
             .child(icon_tile(&form.profile.icon, 56., cx))
-            .child(BaseInput::new(&self.fields.name, "Profile name"));
+            .child(BaseInput::new(&self.fields.name, tr!("profile.name_label")));
         let icons = ComplexIconPicker::new("profile-icon", &ICONS, form.profile.icon.clone())
             .on_pick(cx.listener(|this, index: &usize, _, cx| {
                 if let (Some(form), Some(&icon)) = (&mut this.profile, ICONS.get(*index)) {
@@ -520,7 +630,7 @@ impl<B: Backend> Screens<B> {
             }));
         vec![
             named.into_any_element(),
-            subheading("Icon").into_any_element(),
+            subheading(tr!("profile.icon")).into_any_element(),
             icons.into_any_element(),
         ]
     }
@@ -530,12 +640,12 @@ impl<B: Backend> Screens<B> {
             .iter()
             .enumerate()
             .map(|(index, start)| {
-                BaseButton::new(("start", index), start.0)
+                BaseButton::new(("start", index), words::tr(start.0))
                     .secondary()
                     .icon(glyph(start.1).0)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         let (name, icon, days, from, to) = STARTS[index];
-                        Self::set(&this.fields.name, name, window, cx);
+                        Self::set(&this.fields.name, words::tr(name), window, cx);
                         if let Some((f, t)) = this.fields.times.first() {
                             let twelve = this.model.twelve;
                             let shown = |text| parse_hour(text).map(|at| hour_words(at, twelve));
@@ -560,7 +670,7 @@ impl<B: Backend> Screens<B> {
         {
             return parts;
         }
-        parts.push(note("Or start from one of these:", cx).into_any_element());
+        parts.push(note(tr!("profile.start_from"), cx).into_any_element());
         parts.push(
             div()
                 .flex()
@@ -592,29 +702,117 @@ impl<B: Backend> Screens<B> {
             return;
         };
         let now = parse_hour(&Self::typed(&field, cx)).unwrap_or_default();
-        let twelve = self.model.twelve;
-        let words = |range: std::ops::Range<u32>| range.map(|n| format!("{n:02}").into());
-        let (hours, at): (Vec<_>, _) = if twelve {
-            let hours = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(|n| n.to_string().into());
-            (hours.to_vec(), now.hour() % 12)
-        } else {
-            (words(0..24).collect(), now.hour())
-        };
-        let minutes: Vec<_> = words(0..60).collect();
-        let hours = cx.new(|_| BaseWheel::new("wheel-hours", hours, at as usize));
-        let minutes = cx.new(|_| BaseWheel::new("wheel-minutes", minutes, now.minute() as usize));
-        let half = twelve.then(|| {
-            let half = vec!["AM".into(), "PM".into()];
-            cx.new(|_| BaseWheel::new("wheel-half", half, usize::from(now.hour() >= 12)))
-        });
+        let wheels = HourWheels::new("wheel", now, self.model.twelve, cx);
         self.wheel = Some(HourPick {
             interval,
             part,
-            hours,
-            minutes,
-            half,
+            wheels,
         });
         cx.notify();
+    }
+
+    /// Wheels on a page of a computer turn by scrolling only once clicked.
+    fn page_wheels(&self, id: &str, minutes: u32, cx: &mut Context<Self>) -> BaseDuration {
+        let wheels = Self::duration(id, 23, minutes, cx);
+        if !self.model.phone {
+            wheels.guard(cx);
+        }
+        wheels
+    }
+
+    /// "Other" or "Custom" was pressed: unfolds its wheels, or folds them if it already had
+    /// them.
+    fn pick_length(&mut self, id: &str, had: bool) {
+        self.unfolded_on = self.page_number();
+        let open = matches!(&self.unfolded, Some(Unfolded::Length(open)) if open.as_ref() == id);
+        self.unfolded = (!(had && open)).then(|| Unfolded::Length(id.to_owned().into()));
+    }
+
+    /// "Pick time" was pressed.
+    pub(super) fn toggle_hours(
+        &mut self,
+        interval: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let open = matches!(&self.unfolded, Some(Unfolded::Hours { interval: open, .. })
+            if *open == interval);
+        if open {
+            self.unfolded = None;
+            cx.notify();
+            return;
+        }
+        let ends = [(0, "from"), (1, "to")].map(|(part, name)| {
+            let at = self
+                .hour_field(interval, part)
+                .and_then(|field| parse_hour(&Self::typed(&field, cx)))
+                .unwrap_or_default();
+            let wheels = HourWheels::new(name, at, self.model.twelve, cx);
+            for wheel in wheels.all() {
+                wheel.update(cx, |wheel, _| wheel.guard());
+                cx.subscribe_in(wheel, window, move |this, _, _: &Turned, window, cx| {
+                    this.write_hour(part, window, cx);
+                })
+                .detach();
+            }
+            wheels
+        });
+        self.unfolded = Some(Unfolded::Hours { interval, ends });
+        self.unfolded_on = self.page_number();
+        cx.notify();
+    }
+
+    /// Writes the hour an unfolded end was turned to.
+    fn write_hour(&mut self, part: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(Unfolded::Hours { interval, ends }) = &self.unfolded else {
+            return;
+        };
+        let at = ends[part].time(cx);
+        if let Some(field) = self.hour_field(*interval, part) {
+            Self::set(&field, &hour_words(at, self.model.twelve), window, cx);
+        }
+        self.error = None;
+        cx.notify();
+    }
+
+    fn hour_fold(&self, interval: usize, cx: &mut Ui) -> Option<AnyElement> {
+        let Some(Unfolded::Hours {
+            interval: open,
+            ends,
+        }) = &self.unfolded
+        else {
+            return None;
+        };
+        if *open != interval {
+            return None;
+        }
+        let end = |name: &'static str, wheels: &HourWheels| {
+            div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap_1()
+                .child(note(name, cx))
+                .child(wheels.element())
+        };
+        let panel = div()
+            .debug_selector(|| "hour-fold".into())
+            .flex()
+            .flex_wrap()
+            .justify_center()
+            .gap_6()
+            .child(end(tr!("common.from"), &ends[0]))
+            .child(end(tr!("setup.to"), &ends[1]));
+        let centred = div().flex().justify_center().child(panel);
+        Some(appear("hour-fold", Motion::Control, centred, cx).into_any_element())
+    }
+
+    /// What is typed in the two fields of some hours.
+    pub fn hours_typed(&self, interval: usize, cx: &Ui) -> [String; 2] {
+        [0, 1].map(|part| {
+            self.hour_field(interval, part)
+                .map_or_else(String::new, |field| Self::typed(&field, cx))
+        })
     }
 
     fn hour_field(&self, interval: usize, part: usize) -> Option<Entity<TextState>> {
@@ -627,13 +825,7 @@ impl<B: Backend> Screens<B> {
         let Some(pick) = self.wheel.take() else {
             return;
         };
-        let turned = |wheel: &Entity<BaseWheel>| wheel.read(cx).chosen() as u32;
-        let hours = turned(&pick.hours);
-        let hours = pick
-            .half
-            .as_ref()
-            .map_or(hours, |half| hours + 12 * turned(half));
-        let at = NaiveTime::from_hms_opt(hours, turned(&pick.minutes), 0).unwrap_or_default();
+        let at = pick.wheels.time(cx);
         if let Some(field) = self.hour_field(pick.interval, pick.part) {
             Self::set(&field, &hour_words(at, self.model.twelve), window, cx);
         }
@@ -643,28 +835,28 @@ impl<B: Backend> Screens<B> {
 
     pub(super) fn wheel_dialog(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let pick = self.wheel.as_ref()?;
-        let title = if pick.part == 0 { "From" } else { "To" };
-        let wheels = div()
-            .flex()
-            .justify_center()
-            .items_center()
-            .gap_2()
-            .child(pick.hours.clone())
-            .child(":")
-            .child(pick.minutes.clone())
-            .children(pick.half.clone());
-        let dialog = BaseDialog::new("hour-pick", title, "Roll to the hour.", "Set")
-            .child(wheels)
-            .on_cancel(cx.listener(|this, _, _, cx| {
-                this.wheel = None;
-                cx.notify();
-            }))
-            .on_confirm(cx.listener(|this, _, window, cx| this.set_hour(window, cx)));
+        let title = if pick.part == 0 {
+            tr!("common.from")
+        } else {
+            tr!("setup.to")
+        };
+        let dialog = BaseDialog::new(
+            "hour-pick",
+            title,
+            tr!("profile.roll_hour"),
+            tr!("common.set"),
+        )
+        .child(pick.wheels.element())
+        .on_cancel(cx.listener(|this, _, _, cx| {
+            this.wheel = None;
+            cx.notify();
+        }))
+        .on_confirm(cx.listener(|this, _, window, cx| this.set_hour(window, cx)));
         Some(Self::overlay("hour-dialog", dialog, cx))
     }
 
     fn new_group_button(&self, cx: &mut Context<Self>) -> BaseButton {
-        BaseButton::new("guide-group", "New group")
+        BaseButton::new("guide-group", tr!("profile.new_group"))
             .secondary()
             .icon(IconName::Plus)
             .on_click(cx.listener(|this, _, window, cx| this.group_from_profile(window, cx)))
@@ -711,13 +903,13 @@ impl<B: Backend> Screens<B> {
         timing: Timing,
         was: Option<&Rule>,
         cx: &mut Context<Self>,
-    ) -> gpui_kit::Div {
+    ) -> (gpui_kit::Div, Option<AnyElement>) {
         let Some((form, rule)) = self
             .profile
             .as_ref()
             .and_then(|f| Some((f, f.profile.groups.get(&timing.0)?)))
         else {
-            return div();
+            return (div(), None);
         };
         let now = match &timing.1 {
             None => rule.daily_minutes,
@@ -738,37 +930,43 @@ impl<B: Backend> Screens<B> {
                 })
             })
             .collect();
-        let labels = DAILY.iter().map(|d| d.0).chain(["Other"]);
-        let wheels = own.map(BaseDuration::element);
+        let labels = DAILY
+            .iter()
+            .map(|d| SharedString::from(d.0))
+            .chain([own_label("common.other", own, cx)]);
+        let unfolded =
+            matches!(&self.unfolded, Some(Unfolded::Length(open)) if open.as_ref() == id);
+        let panel = own
+            .filter(|_| unfolded)
+            .map(|wheels| length_fold(wheels, cx));
         let choices = BaseSegmented::new(id.clone(), labels)
             .chosen(chosen)
             .barred(barred)
             .on_pick(cx.listener(move |this, picked: &usize, _, cx| {
-                let wheels = DAILY
-                    .get(*picked)
-                    .is_none()
-                    .then(|| Self::duration(&id, 23, now.unwrap_or(DAILY_DEFAULT), cx));
-                let Some(form) = &mut this.profile else {
-                    return;
-                };
+                let had = this
+                    .profile
+                    .as_ref()
+                    .is_some_and(|form| form.own.contains_key(&timing));
                 if let Some(&(_, minutes)) = DAILY.get(*picked) {
-                    form.own.remove(&timing);
-                    if let Some(rule) = form.profile.groups.get_mut(&timing.0) {
-                        set_time(rule, &timing.1, minutes);
+                    if let Some(form) = &mut this.profile {
+                        form.own.remove(&timing);
+                        if let Some(rule) = form.profile.groups.get_mut(&timing.0) {
+                            set_time(rule, &timing.1, minutes);
+                        }
                     }
-                } else if let Some(wheels) = wheels {
-                    form.own.entry(timing.clone()).or_insert(wheels);
+                } else {
+                    if !had {
+                        let wheels = this.page_wheels(&id, now.unwrap_or(DAILY_DEFAULT), cx);
+                        if let Some(form) = &mut this.profile {
+                            form.own.insert(timing.clone(), wheels);
+                        }
+                    }
+                    this.pick_length(&id, had);
                 }
                 this.error = None;
                 cx.notify();
             }));
-        div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap_2()
-            .child(choices)
-            .children(wheels)
+        (div().child(choices), panel)
     }
 
     /// Each chosen group with its choices.
@@ -817,7 +1015,7 @@ impl<B: Backend> Screens<B> {
             };
             let open = pick(
                 "rule-open",
-                vec!["Close", "Minimize"],
+                vec![tr!("profile.rule_close"), tr!("profile.rule_minimize")],
                 usize::from(rule.on_open == OnOpen::Fold),
                 |rule, i| {
                     rule.on_open = if i == 0 { OnOpen::Close } else { OnOpen::Fold };
@@ -826,7 +1024,11 @@ impl<B: Backend> Screens<B> {
             );
             let warning = pick(
                 "rule-warning",
-                WARNINGS.iter().map(|w| w.0).collect(),
+                WARNINGS
+                    .iter()
+                    // "1m" and the like are no keys: they come back as they are.
+                    .map(|w| words::tr(w.0))
+                    .collect(),
                 WARNINGS
                     .iter()
                     .position(|w| w.1 == rule.warning_minutes)
@@ -838,7 +1040,7 @@ impl<B: Backend> Screens<B> {
                 },
                 cx,
             );
-            let daily = self.daily_choice(
+            let (daily, panel) = self.daily_choice(
                 format!("rule-daily-{index}"),
                 (group.id.clone(), None),
                 was,
@@ -848,7 +1050,7 @@ impl<B: Backend> Screens<B> {
             let id = group.id.clone();
             let switch = BaseSwitch::new(
                 ("advanced", index),
-                format!("Advanced settings of {}", group.name),
+                tr!("profile.advanced_of", name = group.name),
                 advanced,
             )
             .on_change(cx.listener(move |this, on: &bool, _, cx| {
@@ -865,13 +1067,14 @@ impl<B: Backend> Screens<B> {
                 .apps(self.faces([&group.id]));
             // A phone cannot minimize an app.
             if !self.model.phone {
-                row = row.control("An open app", open);
+                row = row.control(tr!("profile.an_open_app"), open);
             }
-            row = row.control("Warn first", warning);
+            row = row.control(tr!("profile.warn_first"), warning);
             if form.daily {
                 row = row
-                    .switch("Advanced", switch)
-                    .control("Daily time, all its apps", daily);
+                    .switch(tr!("profile.advanced"), switch)
+                    .control(tr!("profile.daily_all"), daily)
+                    .panel(panel);
             }
             if advanced {
                 let apps = self.model.apps.iter().filter_map(|item| {
@@ -891,27 +1094,28 @@ impl<B: Backend> Screens<B> {
                                     .coming(item.coming),
                             )
                             .child(item.label());
-                        let choice = self.daily_choice(
+                        let (choice, panel) = self.daily_choice(
                             format!("app-time-{index}-{nth}"),
                             (group.id.clone(), Some(app.clone())),
                             was,
                             cx,
                         );
-                        div()
+                        let line = div()
                             .flex()
                             .flex_wrap()
                             .items_center()
                             .justify_between()
                             .gap_2()
                             .child(name)
-                            .child(choice)
+                            .child(choice);
+                        div().flex().flex_col().gap_2().child(line).children(panel)
                     })
                     .collect();
                 let more = div()
                     .flex()
                     .flex_col()
                     .gap_2()
-                    .child(note("A day, for each app:", cx))
+                    .child(note(tr!("profile.each_app"), cx))
                     .children(lines);
                 row = row.more(appear(("advanced-apps", index), Motion::Control, more, cx));
             }
@@ -947,7 +1151,7 @@ impl<B: Backend> Screens<B> {
                     this.error = None;
                     cx.notify();
                 }));
-            parts.push(subheading("Days the time is counted").into_any_element());
+            parts.push(subheading(tr!("profile.days_counted")).into_any_element());
             parts.push(days.into_any_element());
             return parts;
         }
@@ -961,13 +1165,26 @@ impl<B: Backend> Screens<B> {
             let saved = form.before.weekly.get(index).filter(|_| locked);
             let editor =
                 ComplexIntervalEditor::new(id, *days, Self::typed(from, cx), Self::typed(to, cx));
-            // A phone rolls the hour; a computer types it.
+            // A phone rolls the hour; a computer types it, or unfolds the wheels.
+            let fold = self.hour_fold(index, cx);
             let editor = if self.model.phone {
                 editor.on_time(cx.listener(move |this, part: &usize, _, cx| {
                     this.pick_hour(index, *part, cx);
                 }))
             } else {
-                editor.fields(from, to)
+                let label = if fold.is_some() {
+                    tr!("profile.hide_wheels")
+                } else {
+                    tr!("profile.pick_time")
+                };
+                let pick = BaseButton::new(("pick-time", index), label)
+                    .secondary()
+                    .icon(IconName::Clock)
+                    .disabled(saved.is_some())
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.toggle_hours(index, window, cx);
+                    }));
+                editor.fields(from, to).after(pick)
             };
             let editor = editor
                 .kept(saved.map_or([false; 7], days_of))
@@ -985,7 +1202,7 @@ impl<B: Backend> Screens<B> {
                     this.error = None;
                     cx.notify();
                 }));
-            let remove = BaseButton::new(("remove-time", index), "Remove these hours")
+            let remove = BaseButton::new(("remove-time", index), tr!("profile.remove_hours"))
                 .quiet()
                 .disabled(saved.is_some())
                 .on_click(cx.listener(move |this, _, window, cx| {
@@ -997,16 +1214,15 @@ impl<B: Backend> Screens<B> {
                     .flex_col()
                     .gap_1()
                     .child(editor)
+                    .children(fold)
                     .child(div().flex().child(remove))
                     .into_any_element(),
             );
         }
         if form.days.is_empty() {
-            parts.push(
-                note("No hours: this profile locks only with \"Lock now\".", cx).into_any_element(),
-            );
+            parts.push(note(tr!("profile.no_hours"), cx).into_any_element());
         }
-        let add = BaseButton::new("add-time", "Add hours")
+        let add = BaseButton::new("add-time", tr!("profile.add_hours"))
             .secondary()
             .icon(IconName::Plus)
             .disabled(form.days.len() >= INTERVALS)
@@ -1031,12 +1247,13 @@ impl<B: Backend> Screens<B> {
 
     fn message_part(&self) -> Vec<AnyElement> {
         vec![
-            subheading("Message on the block screen").into_any_element(),
-            BaseInput::new(&self.fields.message, "Block message").into_any_element(),
+            subheading(tr!("profile.message_heading")).into_any_element(),
+            BaseInput::new(&self.fields.message, tr!("profile.message_label")).into_any_element(),
         ]
     }
 
     fn remove_interval(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.unfolded = None;
         let typed: Vec<(String, String)> = self
             .fields
             .times
@@ -1096,11 +1313,10 @@ impl<B: Backend> Screens<B> {
         };
         let mut parts = Vec::new();
         if locked {
-            parts.push(note("Frozen while it is locked.", cx).into_any_element());
+            parts.push(note(tr!("profile.frozen"), cx).into_any_element());
         }
         if form.daily {
-            let only = "These only end a \"Lock now\". A used-up time stays locked until \
-                        midnight: only the emergency unlock opens it.";
+            let only = tr!("profile.used_up");
             let only = div()
                 .debug_selector(|| "used-up-note".into())
                 .child(note(only, cx));
@@ -1127,7 +1343,7 @@ impl<B: Backend> Screens<B> {
         };
         parts.extend([switch(
             "by-waiting",
-            "Unlock by waiting, then confirming",
+            tr!("profile.by_waiting"),
             waits,
             |p, on| {
                 if on {
@@ -1145,12 +1361,8 @@ impl<B: Backend> Screens<B> {
                     .child(note(text, cx))
                     .into_any_element()
             };
-            parts.push(subheading("Wait").into_any_element());
-            parts.push(explain(
-                "wait-note",
-                "How long you wait after asking, before you can confirm.",
-                cx,
-            ));
+            parts.push(subheading(tr!("profile.wait")).into_any_element());
+            parts.push(explain("wait-note", tr!("profile.wait_note"), cx));
             parts.push(minutes(
                 "wait-minutes",
                 &WAITS,
@@ -1163,18 +1375,29 @@ impl<B: Backend> Screens<B> {
                 Confirm::Within if form.confirm.is_some() => 2,
                 Confirm::Within => 0,
             };
-            let labels = ["5 minutes", "Until the lock ends", "Custom"];
+            let labels = [
+                tr!("profile.five_minutes").into(),
+                tr!("profile.until_end").into(),
+                own_label("common.custom", form.confirm.as_ref(), cx),
+            ];
             let confirm = BaseSegmented::new("confirm", labels)
                 .chosen(chosen)
                 .disabled(locked)
                 .on_pick(cx.listener(|this, index: &usize, _, cx| {
-                    let custom = (*index == 2).then(|| {
-                        let now = this.profile.as_ref();
-                        let minutes = now.map_or(5, |f| f.profile.unlock.gate.confirm_minutes);
-                        Self::duration("confirm", 23, minutes, cx)
-                    });
+                    let now = this.profile.as_ref();
+                    let had = now.is_some_and(|f| f.confirm.is_some());
+                    let minutes = now.map_or(5, |f| f.profile.unlock.gate.confirm_minutes);
+                    let custom =
+                        (*index == 2 && !had).then(|| this.page_wheels("confirm", minutes, cx));
+                    if *index == 2 {
+                        this.pick_length("confirm", had);
+                    }
                     if let Some(form) = &mut this.profile {
-                        form.confirm = custom;
+                        if *index != 2 {
+                            form.confirm = None;
+                        } else if custom.is_some() {
+                            form.confirm = custom;
+                        }
                         if *index == 0 {
                             form.profile.unlock.gate.confirm_minutes = 5;
                         }
@@ -1187,17 +1410,13 @@ impl<B: Backend> Screens<B> {
                     this.error = None;
                     cx.notify();
                 }));
-            parts.push(subheading("After the wait, you can confirm for").into_any_element());
-            parts.push(explain(
-                "confirm-note",
-                "How long the Confirm button stays. Miss it and you wait again. Confirmed, the \
-                 profile is Unlockable: still locked until you pick 5, 15 or 30 minutes, or \
-                 unlock for good.",
-                cx,
-            ));
+            parts.push(subheading(tr!("profile.confirm_for")).into_any_element());
+            parts.push(explain("confirm-note", tr!("profile.confirm_note"), cx));
             parts.push(confirm.into_any_element());
-            if let Some(wheels) = &form.confirm {
-                parts.push(wheels.element().into_any_element());
+            let unfolded = matches!(&self.unfolded, Some(Unfolded::Length(open))
+                if open.as_ref() == "confirm");
+            if let Some(wheels) = form.confirm.as_ref().filter(|_| unfolded) {
+                parts.push(length_fold(wheels, cx));
             }
         }
         if self.model.phone {
@@ -1212,14 +1431,14 @@ impl<B: Backend> Screens<B> {
                 (
                     Method::Barcode,
                     "unlock-barcode",
-                    "Unlock by scanning the barcode",
+                    tr!("profile.by_barcode"),
                     "register-barcode-first",
                     |p, on| set_method(p, Method::Barcode, on),
                 ),
                 (
                     Method::Nfc,
                     "unlock-nfc",
-                    "Unlock by tapping the NFC tag",
+                    tr!("profile.by_nfc"),
                     "register-nfc-first",
                     |p, on| set_method(p, Method::Nfc, on),
                 ),
@@ -1229,20 +1448,20 @@ impl<B: Backend> Screens<B> {
                 if self.model.keys.contains(&method) || on {
                     parts.push(switch(id, name, on, set, cx));
                 } else {
-                    let how = note(format!("{name}: register it in Settings first."), cx);
+                    let how = note(tr!("profile.register_first", name = name), cx);
                     parts.push(how.debug_selector(|| first.into()).into_any_element());
                 }
             }
         }
         parts.push(switch(
             "urgent",
-            "Emergency unlock (once a week)",
+            tr!("profile.emergency_weekly"),
             unlock.emergency,
             |p, on| p.unlock.emergency = on,
             cx,
         ));
         if unlock.emergency {
-            parts.push(subheading("Emergency wait").into_any_element());
+            parts.push(subheading(tr!("profile.emergency_wait")).into_any_element());
             parts.push(minutes(
                 "emergency-wait",
                 &EMERGENCY_MINUTES,
@@ -1250,7 +1469,7 @@ impl<B: Backend> Screens<B> {
                 |p, v| p.unlock.emergency_wait = v,
                 cx,
             ));
-            parts.push(subheading("Then everything opens for").into_any_element());
+            parts.push(subheading(tr!("profile.then_opens")).into_any_element());
             parts.push(minutes(
                 "emergency-open",
                 &EMERGENCY_MINUTES,
@@ -1274,7 +1493,14 @@ impl<B: Backend> Screens<B> {
         let changed = changed(&form.before, &profile);
         let name = vec![Self::review_name(&profile.icon, profile.name.clone(), cx)];
         let kind = TYPES[usize::from(profile.is_daily())];
-        let kind = vec![format!("{}: {}", kind.0, kind.1).into_any_element()];
+        let kind = vec![
+            tr!(
+                "common.labelled",
+                label = words::tr(kind.0),
+                value = words::tr(kind.1)
+            )
+            .into_any_element(),
+        ];
 
         let mut groups = Vec::new();
         let mut rules = vec![when(&profile, self.model.twelve).into_any_element()];
@@ -1296,15 +1522,24 @@ impl<B: Backend> Screens<B> {
                     .into_any_element(),
             );
             rules.push(
-                note(format!("{}: {}", group.name, about(rule, app_name)), cx).into_any_element(),
+                note(
+                    tr!(
+                        "common.labelled",
+                        label = group.name,
+                        value = about(rule, app_name)
+                    ),
+                    cx,
+                )
+                .into_any_element(),
             );
         }
         if let Some(message) = &profile.message {
-            rules.push(note(format!("Message: {message}"), cx).into_any_element());
+            rules.push(note(tr!("profile.message_is", message = message), cx).into_any_element());
         }
 
         let way = way_out(&profile);
-        let shut = way.starts_with("no way out");
+        let shut = way.is_none();
+        let way = way.unwrap_or_else(|| tr!("profile.no_way_out").to_owned());
         let mut unlock = vec![way.into_any_element()];
         let warning = |id: &'static str, text: &'static str, cx: &Ui| {
             div()
@@ -1314,11 +1549,7 @@ impl<B: Backend> Screens<B> {
                 .into_any_element()
         };
         if shut {
-            unlock.push(warning(
-                "no-way-out",
-                "While it is locked, nothing will open these apps.",
-                cx,
-            ));
+            unlock.push(warning("no-way-out", tr!("profile.nothing_opens"), cx));
         }
         if profile
             .unlock
@@ -1329,7 +1560,7 @@ impl<B: Backend> Screens<B> {
         {
             unlock.push(warning(
                 "lost-object-warning",
-                "Losing the object can stop you from unlocking.",
+                tr!("profile.lost_object"),
                 cx,
             ));
         }
@@ -1337,16 +1568,23 @@ impl<B: Backend> Screens<B> {
         // The name first, then each part, each with the step that edits it.
         [
             (
-                "Name and icon",
+                tr!("profile.step_named"),
                 NAMED,
                 "edit-name",
                 "changed-name",
                 changed.name,
                 name,
             ),
-            ("Type", 0, "edit-type", "changed-type", changed.kind, kind),
             (
-                "Groups",
+                tr!("profile.step_type"),
+                0,
+                "edit-type",
+                "changed-type",
+                changed.kind,
+                kind,
+            ),
+            (
+                tr!("common.groups"),
                 2,
                 "edit-groups",
                 "changed-groups",
@@ -1354,7 +1592,7 @@ impl<B: Backend> Screens<B> {
                 groups,
             ),
             (
-                "Blocking",
+                tr!("profile.step_blocking"),
                 3,
                 "edit-blocking",
                 "changed-blocking",
@@ -1362,7 +1600,7 @@ impl<B: Backend> Screens<B> {
                 rules,
             ),
             (
-                "Unlock",
+                tr!("profile.step_unlock"),
                 4,
                 "edit-unlock",
                 "changed-unlock",
@@ -1382,12 +1620,12 @@ impl<B: Backend> Screens<B> {
             return self.profile_list(cx);
         };
         let title = if form.at.new {
-            "New profile".to_owned()
+            tr!("profile.new_title").to_owned()
         } else {
             form.before.name.clone()
         };
         let locked = (!form.at.new && self.locked(&form.profile.id))
-            .then(|| note("It is locked: it can only be made stricter.", cx));
+            .then(|| note(tr!("profile.stricter_only"), cx));
         let parts = match form.at.step {
             0 => self.type_step(cx),
             NAMED => self.name_step(cx),
@@ -1395,9 +1633,9 @@ impl<B: Backend> Screens<B> {
             3 => {
                 let mut parts = self.blocking_step(cx);
                 let heading = if form.daily {
-                    "How much each group may be used"
+                    tr!("profile.how_much")
                 } else {
-                    "How each group locks"
+                    tr!("profile.how_locks")
                 };
                 parts.push(subheading(heading).into_any_element());
                 parts.extend(self.rule_rows(cx));
@@ -1413,7 +1651,7 @@ impl<B: Backend> Screens<B> {
             .gap_3()
             .children(locked)
             .children(parts);
-        self.editor_page(title, "Profiles", body, cx)
+        self.editor_page(title, tr!("common.profiles"), body, cx)
     }
 
     /// A profile on a line; opened, what it holds and what can be done with it.
@@ -1440,7 +1678,7 @@ impl<B: Backend> Screens<B> {
         }
         if opened {
             let edited = profile.clone();
-            let edit = BaseButton::new(("edit-profile", index), "Edit")
+            let edit = BaseButton::new(("edit-profile", index), tr!("common.edit"))
                 .icon_only(true)
                 .edit()
                 .icon(IconName::Pencil)
@@ -1449,7 +1687,7 @@ impl<B: Backend> Screens<B> {
                 }));
             let id = profile.id.clone();
             let go = (!self.runs(&profile.id)).then(|| {
-                BaseButton::new(("card-lock", index), "Lock")
+                BaseButton::new(("card-lock", index), tr!("common.lock"))
                     .icon_only(true)
                     .go()
                     .icon(IconName::Lock)
@@ -1458,16 +1696,16 @@ impl<B: Backend> Screens<B> {
                     }))
             });
             let (id, name) = (profile.id.clone(), profile.name.clone());
-            let delete = BaseButton::new(("delete-profile", index), "Delete")
+            let delete = BaseButton::new(("delete-profile", index), tr!("common.delete"))
                 .icon_only(true)
                 .danger()
                 .icon(IconName::Trash)
                 .disabled(locked)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.question = Some(Question {
-                        title: format!("Delete {name}?").into(),
-                        text: "Its groups stay.".into(),
-                        action: "Delete".into(),
+                        title: tr!("profile.delete_title", name = name).into(),
+                        text: tr!("profile.groups_stay").into(),
+                        action: tr!("common.delete").into(),
                         danger: true,
                         then: Then::Run(Box::new(Action::DeleteProfile(id.clone()))),
                     });
@@ -1520,7 +1758,7 @@ impl<B: Backend> Screens<B> {
                     .find(|l| l.profile == profile.id && !l.paused);
                 let state = lock
                     .map(|lock| (lock_word(lock), false))
-                    .or_else(|| running.then_some(("Open", true)));
+                    .or_else(|| running.then_some((tr!("profile.open"), true)));
                 let shown = Shown {
                     profile: profile.id.clone(),
                     name: profile.name.clone().into(),
@@ -1568,7 +1806,11 @@ impl<B: Backend> Screens<B> {
             })
             .collect();
         (!rows.is_empty()).then(|| {
-            let title = if running { "Running" } else { "Not running" };
+            let title = if running {
+                tr!("profile.running")
+            } else {
+                tr!("profile.not_running")
+            };
             let title = (count > 0).then(|| {
                 let section = ComplexSection::new(format!("{title} · {count}"));
                 if running { section.live() } else { section }
@@ -1583,16 +1825,15 @@ impl<B: Backend> Screens<B> {
     }
 
     fn profile_list(&mut self, cx: &mut Context<Self>) -> Page {
-        let header = Self::header("Profiles", "What to lock, when, and how to get out.");
-        let new = BaseButton::new("new-profile", "New profile")
+        let header = Self::header(tr!("common.profiles"), tr!("profile.about"));
+        let new = BaseButton::new("new-profile", tr!("profile.new_title"))
             .primary()
             .icon_only(self.model.phone)
             .icon(IconName::Plus)
             .on_click(cx.listener(|this, _, window, cx| this.new_profile(window, cx)));
         if self.model.profiles.is_empty() {
             let empty =
-                ComplexEmptyState::new("No profile yet", "Work, Study and Sleep are ready.")
-                    .action(new);
+                ComplexEmptyState::new(tr!("profile.none_yet"), tr!("profile.ready")).action(new);
             return Page::new(header, empty);
         }
         let running = self.profile_section(true, cx);

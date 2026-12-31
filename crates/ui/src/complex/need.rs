@@ -1,5 +1,6 @@
 //! One thing a phone must allow before afe-lock works on it.
 
+use afe_lock_core::tr;
 use gpui_kit::assets::IconName;
 use gpui_kit::{
     AnyElement, App, ClickEvent, Div, ElementId, FontWeight, InteractiveElement as _, IntoElement,
@@ -48,9 +49,9 @@ impl RenderOnce for ComplexNeedMarks {
         });
         let said = self.0.iter().enumerate().map(|(index, state)| {
             let state = match state {
-                NeedState::Off => "off",
-                NeedState::ToCheck => "not checked yet",
-                NeedState::On => "on",
+                NeedState::Off => tr!("need.off_said"),
+                NeedState::ToCheck => tr!("need.unchecked_said"),
+                NeedState::On => tr!("need.on_said"),
             };
             format!("{} {state}", index + 1)
         });
@@ -68,40 +69,44 @@ impl RenderOnce for ComplexNeedMarks {
 /// and what to know besides.
 pub struct HowTo {
     pub title: &'static str,
-    pub steps: &'static [(&'static str, &'static str)],
+    pub steps: Vec<(&'static str, &'static str)>,
     pub note: Option<&'static str>,
 }
 
 /// Numbered steps under a bold title, what to tap standing out.
 fn how_to(how: HowTo, cx: &App) -> Div {
     let c = tokens(cx).c;
-    let steps = how.steps.iter().enumerate().map(|(index, &(verb, what))| {
-        let number = div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .justify_center()
-            .size(px(24.))
-            .rounded_full()
-            .bg(hex(c.raised))
-            .text_sm()
-            .font_weight(FontWeight::BOLD)
-            .child((index + 1).to_string());
-        let words = div()
-            .flex()
-            .flex_wrap()
-            .flex_1()
-            .min_w_0()
-            .gap_1()
-            .child(verb)
-            .child(div().font_weight(FontWeight::BOLD).child(what));
-        div()
-            .flex()
-            .items_center()
-            .gap_3()
-            .child(number)
-            .child(words)
-    });
+    let steps = how
+        .steps
+        .into_iter()
+        .enumerate()
+        .map(|(index, (verb, what))| {
+            let number = div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(px(24.))
+                .rounded_full()
+                .bg(hex(c.raised))
+                .text_sm()
+                .font_weight(FontWeight::BOLD)
+                .child((index + 1).to_string());
+            let words = div()
+                .flex()
+                .flex_wrap()
+                .flex_1()
+                .min_w_0()
+                .gap_1()
+                .child(verb)
+                .child(div().font_weight(FontWeight::BOLD).child(what));
+            div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .child(number)
+                .child(words)
+        });
     div()
         .flex()
         .flex_col()
@@ -152,9 +157,9 @@ impl RenderOnce for ComplexStatus {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let c = tokens(cx).c;
         let (colour, mark, word, selector) = if self.on {
-            (c.success, IconName::Check, "On", "badge-on")
+            (c.success, IconName::Check, tr!("need.on"), "badge-on")
         } else {
-            (c.danger, IconName::Close, "Off", "badge-off")
+            (c.danger, IconName::Close, tr!("need.off"), "badge-off")
         };
         let badge = pill(word.into(), hex(colour), Some(mark));
         let title = div()
@@ -254,8 +259,8 @@ impl RenderOnce for ComplexNeed {
             });
         // Not told by colour alone: the words say it too.
         let about = match self.state {
-            NeedState::Off => Some("Off"),
-            NeedState::ToCheck => Some("Not checked yet"),
+            NeedState::Off => Some(tr!("need.off")),
+            NeedState::ToCheck => Some(tr!("need.unchecked")),
             NeedState::On => None,
         };
         let id = ElementId::from(("need", index));
@@ -264,7 +269,14 @@ impl RenderOnce for ComplexNeed {
             .id(id.clone())
             .debug_selector(move || id.to_string())
             .role(Role::Button)
-            .aria_label(format!("{name}, {said}"))
+            .aria_label(format!(
+                "{name}, {}",
+                match self.state {
+                    NeedState::Off => tr!("need.off_said"),
+                    NeedState::ToCheck => tr!("need.check_said"),
+                    NeedState::On => tr!("need.on_said"),
+                }
+            ))
             .tab_index(0)
             .cursor_pointer()
             .flex()

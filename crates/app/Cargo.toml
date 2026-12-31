@@ -17,6 +17,7 @@ workspace = true
 afe-lock-core = { path = "../core" }
 afe-lock-desktop = { path = "../desktop" }
 afe-lock-ui = { path = "../ui" }
+sys-locale = "0.3"
 chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
 gpui-kit = "=0.8.0"
 
@@ -36,3 +37,8 @@ gpui-pre-platform = { version = "=0.3.9", features = ["font-kit", "wayland", "x1
 gpui-kit = { version = "=0.8.0", features = ["test-support"] }
 gpui-pre-platform = { version = "=0.3.9", features = ["test-support"] }
 serde_json = "1.0.157"
+
+# Apart from the other screens' tests: the language is the whole program's.
+[[test]]
+name = "french"
+path = "tests/gui/french.rs"

@@ -176,6 +176,7 @@ WantedBy=graphical-session.target
 Type=Application
 Name={title}
 Comment=Block distracting apps
+Comment[fr]=Bloque les applis qui distraient
 Exec=\"{command}\"
 Icon={slug}
 Terminal=false

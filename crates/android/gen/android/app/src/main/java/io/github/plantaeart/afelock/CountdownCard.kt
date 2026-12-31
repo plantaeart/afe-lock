@@ -38,6 +38,7 @@ class CountdownCard(context: Context, close: () -> Unit) : LinearLayout(context)
   }
   // The faces of assets/mascot/, drawn at 192 px: Android reads no SVG.
   private val face = ImageView(context)
+  private val cross = label(18f, muted)
 
   init {
     orientation = HORIZONTAL
@@ -53,9 +54,8 @@ class CountdownCard(context: Context, close: () -> Unit) : LinearLayout(context)
     addView(face, LayoutParams(dp(40), dp(40)))
     addView(name, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
     addView(time)
-    val cross = label(18f, muted).apply {
+    cross.apply {
       this.text = "✕"
-      contentDescription = "Close"
       gravity = Gravity.CENTER
       setOnClickListener { close() }
     }
@@ -67,7 +67,8 @@ class CountdownCard(context: Context, close: () -> Unit) : LinearLayout(context)
     setTextColor(color)
   }
 
-  fun show(app: String, seconds: Long, expression: String) {
+  fun show(app: String, seconds: Long, expression: String, closes: String, close: String) {
+    cross.contentDescription = close
     face.setImageResource(
       when (expression) {
         "red" -> R.drawable.face_red
@@ -77,7 +78,6 @@ class CountdownCard(context: Context, close: () -> Unit) : LinearLayout(context)
     )
     val left = "%d:%02d".format(seconds / 60, seconds % 60)
     if (time.text.toString() != left) time.text = left
-    val closing = "$app closes in"
-    if (name.text.toString() != closing) name.text = closing
+    if (name.text.toString() != closes) name.text = closes
   }
 }

@@ -6,6 +6,7 @@ use gpui_kit::{
     RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 
+use super::drawing;
 use super::motion::{mix, turning};
 use super::theme::{Paint, Paints, greyed, hex, icon, live, paint, tokens};
 use crate::catalogue::State;
@@ -258,6 +259,8 @@ pub struct BaseSegmented {
     preview: Option<State>,
     disabled: bool,
     on_pick: Option<Change<usize>>,
+    /// A drawing before the words of an option.
+    pictures: Vec<Option<&'static str>>,
 }
 
 impl BaseSegmented {
@@ -274,7 +277,14 @@ impl BaseSegmented {
             preview: None,
             disabled: false,
             on_pick: None,
+            pictures: Vec::new(),
         }
+    }
+
+    /// An SVG drawing before each option's words, or none.
+    pub fn pictures(mut self, pictures: impl IntoIterator<Item = Option<&'static str>>) -> Self {
+        self.pictures = pictures.into_iter().collect();
+        self
     }
 
     pub fn chosen(mut self, index: usize) -> Self {
@@ -342,6 +352,7 @@ impl RenderOnce for BaseSegmented {
         let chosen = self.chosen;
         let barred = self.barred;
         let on_pick = self.on_pick;
+        let pictures = self.pictures;
         let segments = self
             .options
             .into_iter()
@@ -407,7 +418,14 @@ impl RenderOnce for BaseSegmented {
                     element
                 };
                 let off = disabled || barred.get(index).copied().unwrap_or(false);
-                let element = paint(element, paints, held, off).child(label);
+                let picture = pictures.get(index).copied().flatten().map(|svg| {
+                    let id = format!("flag-{}-{index}", id);
+                    div().debug_selector(move || id).child(drawing(svg, 20.))
+                });
+                let element = paint(element, paints, held, off)
+                    .gap_2()
+                    .children(picture)
+                    .child(label);
                 match &on_pick {
                     Some(pick) if !off => {
                         let pick = pick.clone();

@@ -1,0 +1,574 @@
+_version: 1
+
+language:
+  title: Language
+  system: System
+
+field:
+  name: Name
+  search_apps: Search apps
+  block_message: Shown on the block screen
+  device_name: Device name
+
+common:
+  labelled: "%{label}: %{value}"
+  cancel: Cancel
+  save: Save
+  back: Back
+  next: Next
+  create: Create
+  delete: Delete
+  edit: Edit
+  remove: Remove
+  lock: Lock
+  relock: Relock
+  set: Set
+  other: Other
+  custom: Custom
+  from: From
+  to: to
+  groups: Groups
+  profiles: Profiles
+  focus: Focus
+  home: Home
+  settings: Settings
+
+day:
+  mon: Mon
+  tue: Tue
+  wed: Wed
+  thu: Thu
+  fri: Fri
+  sat: Sat
+  sun: Sun
+
+day_letter:
+  mon: M
+  tue: T
+  wed: W
+  thu: T
+  fri: F
+  sat: S
+  sun: S
+
+profile:
+  step_type: "Type"
+  step_named: "Name and icon"
+  step_blocking: "Blocking"
+  step_unlock: "Unlock"
+  step_review: "Review"
+  schedule: "Schedule"
+  schedule_about: "Locked at set hours of the days you choose."
+  daily: "Daily time"
+  daily_about: "Open until the day's time is used up, then locked until midnight."
+  warning_none: "None"
+  start_work: "Work"
+  start_study: "Study"
+  start_sleep: "Sleep"
+  week_days: "Mon to Fri"
+  every_day: "Every day"
+  by_time: "%{days}, by time used"
+  only_lock_now: "Only with \"Lock now\""
+  hours: "%{days} %{from} to %{to}"
+  close: "close"
+  minimize: "minimize"
+  no_warning: "no warning"
+  min_warning: "%{n} min warning"
+  a_day: "%{time} a day"
+  confirm_within: "confirm within %{time}"
+  confirm_any: "confirm any time"
+  wait_then: "wait %{n} min then %{confirm}"
+  scan_barcode: "scan the registered barcode"
+  tap_nfc: "tap the registered NFC tag"
+  enter_code: "enter the printed code"
+  emergency_way: "emergency unlock (%{wait} wait, %{open} open)"
+  no_way_out: "no way out before the end"
+  one_hour: "1 hour"
+  minutes: "%{n} min"
+  new_name: "Profile"
+  nothing_edited: "Nothing is being edited"
+  choose_confirm: "Choose the time to confirm within"
+  choose_day: "Choose at least one day"
+  daily_each: "Give each group a daily time"
+  like_12: "Write times like 9:00 AM"
+  like_24: "Write times like 09:00"
+  need_name: "Give the profile a name"
+  need_group: "Choose at least one group"
+  name_label: "Profile name"
+  icon: "Icon"
+  start_from: "Or start from one of these:"
+  other_length: "Other: %{time}"
+  custom_length: "Custom: %{time}"
+  roll_hour: "Roll to the hour."
+  new_group: "New group"
+  rule_close: "Close"
+  rule_minimize: "Minimize"
+  advanced_of: "Advanced settings of %{name}"
+  an_open_app: "An open app"
+  warn_first: "Warn first"
+  advanced: "Advanced"
+  daily_all: "Daily time, all its apps"
+  each_app: "A day, for each app:"
+  days_counted: "Days the time is counted"
+  hide_wheels: "Hide wheels"
+  pick_time: "Pick time"
+  remove_hours: "Remove these hours"
+  no_hours: "No hours: this profile locks only with \"Lock now\"."
+  add_hours: "Add hours"
+  message_heading: "Message on the block screen"
+  message_label: "Block message"
+  frozen: "Frozen while it is locked."
+  used_up: "These only end a \"Lock now\". A used-up time stays locked until midnight: only the emergency unlock opens it."
+  by_waiting: "Unlock by waiting, then confirming"
+  wait: "Wait"
+  wait_note: "How long you wait after asking, before you can confirm."
+  five_minutes: "5 minutes"
+  until_end: "Until the lock ends"
+  confirm_for: "After the wait, you can confirm for"
+  confirm_note: "How long the Confirm button stays. Miss it and you wait again. Confirmed, the profile is Unlockable: still locked until you pick 5, 15 or 30 minutes, or unlock for good."
+  by_barcode: "Unlock by scanning the barcode"
+  by_nfc: "Unlock by tapping the NFC tag"
+  register_first: "%{name}: register it in Settings first."
+  emergency_weekly: "Emergency unlock (once a week)"
+  emergency_wait: "Emergency wait"
+  then_opens: "Then everything opens for"
+  message_is: "Message: %{message}"
+  nothing_opens: "While it is locked, nothing will open these apps."
+  lost_object: "Losing the object can stop you from unlocking."
+  new_title: "New profile"
+  stricter_only: "It is locked: it can only be made stricter."
+  how_much: "How much each group may be used"
+  how_locks: "How each group locks"
+  delete_title: "Delete %{name}?"
+  groups_stay: "Its groups stay."
+  open: "Open"
+  running: "Running"
+  not_running: "Not running"
+  about: "What to lock, when, and how to get out."
+  none_yet: "No profile yet"
+  ready: "Work, Study and Sleep are ready."
+setup:
+  step_of: "Step %{n} of %{total} ·"
+  start_now: "Start now"
+  view_list: "List"
+  view_grid: "Grid"
+  view_icons: "Icons only"
+  open_now: "open now"
+  app_open_now: "%{name}, open now"
+  chosen:
+    one: "%{n} chosen"
+    other: "%{n} chosen"
+  looking: "Looking for your apps..."
+  no_app: "No app found."
+  apps: "Apps"
+  to: "To"
+  when: "When"
+  stricter_only: "Locked: only stricter changes."
+  wait_confirm: "Wait, then confirm"
+  printed_code: "Printed code"
+  barcode: "Barcode"
+  nfc_tag: "NFC tag"
+  emergency: "Emergency unlock"
+  how_to_unlock: "How to unlock"
+  wait_time: "Wait time"
+  emergency_hour: "Emergency unlock after 1 hour, once a week"
+  lose_object: "Lose the object and you can only wait."
+  frozen: "Locked: settings are frozen."
+
+home:
+  waiting: Waiting
+  confirm_now: Confirm now
+  unlockable: Unlockable
+  used_up: Time used up
+  locked: Locked
+  new_profile: New profile
+  about: What is running and what is not.
+  open_focus: Open focus
+  focus_named: "Focus: %{name}"
+  first_profile: Set up my first profile
+  empty_title: Nothing to lock yet
+  empty_text: A profile says which apps to lock, when, and how to get out.
+  turn_on: Turn it on
+  blocking_off: Blocking is off
+  blocking_off_about: AFE lock cannot see which app is open.
+  running: "Running · %{n}"
+  not_running: "Not running · %{n}"
+  nothing_locked: Nothing is locked
+  apps_free: Your apps are free right now.
+  free_at: Free at %{time}
+  open_until: Open until %{time}
+  open: Open
+  open_for: Open for
+  lock_ends_in: Lock ends in
+  off_until_relock: Off until you relock it
+  choose_next_lock: You choose at the next lock
+  next: "Next: %{at}"
+  counting: Counting today's time
+  starts_on_lock: Starts when you press Lock
+  todays_time: Today's time
+  of_today: of %{n} min today
+  of_today_in: "of %{n} min today · %{name}"
+  no_way_out: "No way out: it ends by itself."
+  stop: Stop
+  scan_barcode: Scan the barcode
+  tap_tag: Tap the NFC tag
+  unlock_ask: Unlock...
+  stop_ask: Stop...
+  emergency: Emergency
+  used_back_on: "Used: back on %{when}"
+  confirm_in: Confirm in %{time}
+  emergency_wait: "Emergency unlock: confirm when the wait is over."
+  confirm_before_end: Confirm before the lock ends
+  confirm_within: Confirm within %{time}
+  confirm: Confirm
+  stop_now: Stop now
+  unlock_for_good: Unlock for good
+  unlockable_about: "Unlockable: still locked. Pick how long to open it."
+  other_time: "Other: %{time}"
+  lock_ask: Lock %{name}?
+  lock_text: You can only leave by its unlock methods.
+  choose_how_long: Choose how long
+  lock_for_ask: Lock %{name} for %{time}?
+  lock_long_text: Longer than a day. You can only leave by its unlock methods.
+focus:
+  step:
+    name: Name and icon
+    time: Time
+    rules: Rules
+    review: Review
+  kind_timer: Timer %{n} min
+  kind_pomodoro: "Pomodoro %{work}/%{pause} × %{rounds}"
+  timer: Timer
+  pomodoro: Pomodoro
+  stopwatch: Stopwatch
+  this_device: This device
+  other_devices: Other devices
+  both: Both
+  apps_closed: Open apps are closed
+  apps_minimized: Open apps are minimized
+  stops_after: stops after a %{n} min wait
+  stops_any_time: stops any time
+  need_name: Give the Focus a name
+  need_group: Choose at least one group
+  name: Focus name
+  icon: Icon
+  for: For
+  work: Work
+  break: Break
+  rounds: Rounds
+  stopwatch_about: Counts up until you stop it. It can always be stopped.
+  close_them: Close them
+  minimize_them: Minimize them
+  open_apps: Open apps
+  any_time: Any time
+  after_wait: After a %{n} min wait
+  stopping: Stopping
+  block_on: Block on
+  blocks_on: "%{rules} · blocks on: %{name}"
+  new: New Focus
+  ends_by_itself: It ends by itself.
+  locked: "Locked: %{names}"
+  start: Start
+  delete_ask: Delete %{name}?
+  groups_stay: Its groups stay.
+  no_app_found: "No app of these kinds was found: make a group and a Focus of your own."
+  about: Lock some apps for a while, starting now.
+  ready_made: Ready-made
+group:
+  step:
+    name: Name and icon
+    apps: Apps
+    review: Review
+  default_name: Group
+  need_name: Give the group a name
+  need_app: Choose at least one app
+  new: New group
+  about: Sort your distracting apps once, then lock them.
+  empty_title: No group yet
+  empty_text: For example Social, Games or Video.
+  delete_ask: Delete %{name}?
+  apps_stay: Its apps stay on your computer.
+  in_none: In no profile yet
+  used_in: In %{names}
+  name: Group name
+  icon: Icon
+  held: "A lock holds this group: no app can be taken out."
+  profile: Profile
+
+model:
+  locked_until: "Locked now, until %{until}"
+  counts_from: "Counts from %{day}"
+  counting_today: "Counting today"
+  starts: "Starts %{at}"
+  lock_now_only: "Locks only with \"Lock now\""
+  saved: "Profile saved. %{now}"
+checklist:
+  accessibility_and_convenience: "Open Accessibility & convenience, then Accessibility"
+  downloaded_apps: "Tap Downloaded apps, then AFE lock"
+  turn_it_on: "Turn it on"
+  installed_apps: "Open Accessibility, then Installed apps"
+  tap_and_turn_on: "Tap AFE lock and turn it on"
+  open_accessibility: "Open Accessibility"
+  tap_under_apps: "Tap AFE lock, under the installed or downloaded apps"
+  app_management: "Open Apps, then App management"
+  battery_usage: "Tap AFE lock, then Battery usage"
+  allow_background: "Turn on Allow background activity"
+  apps_then_lock: "Open Apps, then AFE lock"
+  tap_battery: "Tap Battery"
+  unrestricted: "Choose Unrestricted"
+  tap_open_settings: "Tap Open settings"
+  choose_allow: "Choose Allow"
+  allow_auto_launch: "Turn on Allow auto launch"
+  restart: "Restart your phone"
+  background_limits: "Open Battery, then Background usage limits"
+  never_sleeping: "Tap Never sleeping apps"
+  add_lock: "Add AFE lock"
+  tap: "Tap"
+  choose: "Choose"
+  open: "Open"
+  refuse: "Refuse"
+  turn_off: "Turn off"
+  turn_on: "Turn on"
+  permissions: "Permissions"
+  nearby: "Nearby devices"
+  asked_nothing: "Android asks nothing? Tap Permissions, then Nearby devices, then Allow."
+  dont_allow: "Don't allow"
+  asked_nothing_general: "Android asks nothing? In Settings, open Apps, AFE lock, Permissions, then allow Nearby devices."
+  names_differ: "Names may differ on your phone."
+  allow: "Allow"
+  greyed_out: "Greyed out? In AFE lock's App info, tap ⋮, then Allow restricted settings"
+  see_app: "See the app in front"
+  see_app_why: "The accessibility permission tells AFE lock which app is open, so it can leave a locked one."
+  battery: "No battery limit"
+  battery_why: "So your phone does not stop AFE lock."
+  startup: "Starts by itself"
+  startup_why_samsung: "So locks come back after a restart. Keep AFE lock among Never sleeping apps."
+  startup_why: "So locks come back after a restart. Keep Allow auto launch on."
+  restart_once: "Restart your phone once: AFE lock then sees whether it comes back by itself."
+  restarted_without: "Your phone did not let AFE lock start. Turn the setting on, then restart again."
+  open_settings: "Open settings"
+  your_phone: "your phone"
+  show_steps: "Show the steps for %{phone}"
+  general_steps: "These are general steps: the menus of your phone may differ."
+  not_holding: "Locks do not hold yet"
+  may_stop: "Your phone may still stop locks"
+  all_set: "All set"
+  get_ready: "Get AFE lock ready"
+  later: "Later"
+shell:
+  done: "Done"
+  all: "All"
+  phone: "Phone"
+  computer: "Computer"
+  paired_with: "Paired with %{name}"
+  paired_text: "Your profiles, groups and locks are now shared."
+  start_it: "Start it"
+  not_running: "AFE lock is not running"
+  not_running_text: "Nothing can be locked or changed until its service runs."
+need:
+  off_said: "off"
+  unchecked_said: "not checked yet"
+  on_said: "on"
+  "on": "On"
+  "off": "Off"
+  unchecked: "Not checked yet"
+  check_said: "check"
+cards:
+  min_left: "%{n} min left"
+  emergency: "Emergency: %{wait} min wait, %{open} min open"
+lock:
+  stop: "Stop"
+  start_focus: "Start focus"
+  stops_in: "Stops in 4:12"
+  focusing: "Focusing"
+  ready: "Ready"
+  timer: "Timer"
+  pomodoro: "Pomodoro"
+  stopwatch: "Stopwatch"
+  free: "free"
+  not_now: "Not now."
+  is_locked: "%{app} is locked"
+  unlock_app: "Unlock %{app}"
+  back_to_work: "Back to work"
+  then_confirm: "Then confirm to unlock."
+  unlock: "Unlock..."
+  close_warning: "Close the warning"
+  soon: "Locking soon"
+  save_work: "Save your work"
+  free_at: "free at %{time}"
+layout:
+  waiting_for: "Waiting for %{device}"
+  all_icons: "All icons from %{device}"
+  getting_icons: "Getting icons from %{device}"
+  checking: "Checking..."
+  newest: "You have the newest version"
+  version_out: "Version %{version} is out"
+  installing: "Downloading and installing %{version}..."
+  installed: "%{version} is installed"
+  changed: "Changed"
+base:
+  more_actions: "More actions"
+  choose: "Choose..."
+  hours: "h"
+  minutes: "min"
+  tone_locked: "Locked"
+  tone_open: "Open"
+  tone_warning: "Warning"
+  tone_error: "Error"
+editor:
+  discard_title: "Discard changes?"
+  discard_text: "What you changed is not saved."
+  discard: "Discard"
+settings:
+  no_dialog: "The file dialog could not be opened: %{why}"
+  rename: "Rename"
+  remove_text: "Its apps leave your groups here. No lock is lifted."
+  remove_gone: "Removed from here: %{gone}. The other device keeps them, and pairing again brings them back. No lock is lifted."
+  remove_title: "Remove %{name}?"
+  sharing_slow: "Sharing is slow: paired devices cannot reach each other over your Wi-Fi."
+  turn_on: "Turn on"
+  turn_off: "Turn off"
+  sharing_fast: "Paired devices share directly over your Wi-Fi."
+  wifi_help: "How to turn it on and off"
+  wifi_sharing: "Wi-Fi sharing"
+  devices: "Devices"
+  devices_text: "Paired devices share profiles, groups and locks."
+  pair_computer: "Pair with a computer"
+  pair_steps: "On your phone, open Settings and tap \"Pair with a computer\"."
+  code_once: "The code works once, for 5 minutes."
+  pair_phone: "Pair a phone"
+  check_updates: "Check for updates"
+  try_again: "Try again"
+  open_obtainium: "Open Obtainium"
+  update_to: "Update to %{version}"
+  restart: "Restart AFE lock"
+  mode_system: "System"
+  mode_light: "Light"
+  mode_dark: "Dark"
+  export: "Export..."
+  import: "Import..."
+  what_is_needed: "What AFE lock needs"
+  this_phone: "This phone"
+  barcode: "Barcode"
+  nfc: "NFC tag"
+  replace: "Replace"
+  register: "Register"
+  registered: "registered"
+  none_yet: "none yet"
+  object_line: "%{name}: %{state}"
+  objects: "Unlock objects"
+  objects_text: "Put them out of reach: unlocking needs a walk to them."
+  hours_24: "24 hour"
+  hours_12: "12 hour (AM, PM)"
+  colours: "Colours"
+  hours: "Hours"
+  backup: "Backup"
+  backup_text: "Everything you set up, in one file. Importing is refused during a lock."
+  about: "Colours and your data."
+
+error:
+  unknown: this item no longer exists
+  no_group: a profile or session needs at least one group
+  no_app: a group needs at least one app
+  unknown_icon: this is not one of the icons
+  group_in_use: a profile uses this group
+  locked: this cannot be made looser while a lock runs
+  no_free_hour: an app would have no free hour in the week
+  no_duration: the duration must end
+  daily_range: a daily time is from 1 minute to 24 hours
+  group_without_daily: give each group a daily time
+  daily_in_schedule: a schedule profile has no daily times
+  hours_in_daily: a daily time profile has no hours
+  used_up: a used-up daily time stays locked until midnight
+  warning_too_long: a warning is at most 10 minutes
+  interval_no_end: the interval does not end after it starts
+  needs_confirmation: "longer than 24 hours: confirm first"
+  not_locked: nothing is locked
+  method_not_allowed: this unlock method is not enabled
+  wrong_key: this is not the registered key
+  random_tag: "this tag gives a new number each time: choose another"
+  not_yet: the wait is not over
+  too_late: "the time to confirm has passed: ask again"
+  emergency_used: the emergency unlock was used in the last 7 days
+  not_a_backup: this is not an AFE lock backup, or it is damaged
+  newer_backup: this backup comes from a newer version
+  damaged: the saved data is damaged
+  extension_off: turn on the Window Calls GNOME extension first (install it from extensions.gnome.org, then enable it in the Extensions app)
+  phone_off: turn on AFE lock's accessibility permission first (Settings, Accessibility, Installed apps, AFE lock)
+  damaged_copy: "The saved data was damaged, so its copy was used. Kept: %{files}"
+  damaged_empty: "The saved data could not be read: nothing is set up. Kept: %{files}"
+  unsaved: Your data could not be saved (%{error}). Locks hold, and it is tried again.
+  name_group: Give the group a name
+  used_by: Used by the profile %{names}
+  one_phone: "Remove %{name} first: one phone is paired at a time"
+  one_computer: "Remove %{name} first: one computer is paired at a time"
+  no_code: No code could be made
+  not_a_code: This is not a code from AFE lock
+  own_code: This is this device's own code
+  pair_unreachable: "Pairing failed: the computer could not be reached. Is it online?"
+  pair_old_code: "Pairing failed: this code no longer works. Ask for a new one."
+  pair_unpaired: "%{name} no longer shares with this device"
+  pair_taken: "Pairing failed: %{name} is already paired with another phone"
+  not_understood: "the service does not understand: %{error}"
+  no_answer: AFE lock's service does not answer
+  not_written: It could not be written
+  write_failed: "It could not be written: %{error}"
+  not_read: It could not be read
+  read_failed: "It could not be read: %{error}"
+  no_backup: The backup could not be made
+  update_failed: "It could not be updated: %{error}"
+  check_failed: "Could not check: %{why}"
+  no_release_answer: no answer
+  camera_barcode: Allow the camera to scan a barcode
+  camera_code: Allow the camera to scan the code
+  no_nfc: This phone has no NFC
+  nfc_off: Turn on NFC first
+view:
+  tonight: Tonight
+  today: Today
+  tomorrow: Tomorrow
+  left: "%{time} left"
+  at: At %{hour}
+  focusing: Focusing
+  break_round: Break, round %{round} of %{rounds}
+  work_round: Work, round %{round} of %{rounds}
+  until_stopped: until the session is stopped
+  update: Update
+  updating: Updating...
+  restart: Restart
+  get_new_versions: Get new versions from %{url}
+service:
+  stopped: Stopped
+  locked_again: Locked again
+  group_saved: Group saved
+  focus_saved: Focus saved
+  backup_imported: Backup imported
+  backup_written: Backup written
+  registered: Registered
+  making_code: Making the code...
+  pairing: Pairing...
+  not_saved_yet: Done, but it could not be saved yet
+  computer: Computer
+  phone: Phone
+tray:
+  open: Open %{app}
+phone:
+  "on": AFE lock is on
+  locked: "Locked: %{apps}"
+  nothing_locked: Nothing is locked
+  channel: What is locked
+  closes_in: "%{app} closes in"
+  close: Close
+  scan_code: Scan the code on your computer
+  scan_barcode: Scan the barcode
+  hold_tag: Hold the tag to the back of the phone.
+ready:
+  social: Social
+  games: Games
+  video: Video
+  shopping: Shopping
+  messaging: Messaging
+  news: News
+  work: Pomodoro Work
+  study: Pomodoro Study
+  wind_down: Wind down

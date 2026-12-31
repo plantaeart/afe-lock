@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use afe_lock_core::Method;
+use afe_lock_core::{LANGUAGES, Language, Method, tr};
 use gpui_kit::assets::IconName;
 use gpui_kit::{
     Context, FontWeight, InteractiveElement as _, ParentElement as _, PathPromptOptions,
@@ -24,6 +24,19 @@ use crate::complex::{
 use crate::design::{Mode, PALETTES, is_dark, palette};
 
 const MODES: [Mode; 3] = [Mode::System, Mode::Light, Mode::Dark];
+
+/// The flag beside a language's name; drawn, as flag emoji do not show everywhere.
+fn flag(language: Language) -> Option<&'static str> {
+    match language {
+        Language::System => None,
+        Language::English => Some(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 30"><path fill="#012169" d="M0 5h30v20H0z"/><path stroke="#fff" stroke-width="4" d="M0 5l30 20M30 5L0 25"/><path stroke="#c8102e" stroke-width="1.5" d="M0 5l30 20M30 5L0 25"/><path stroke="#fff" stroke-width="7" d="M15 5v20M0 15h30"/><path stroke="#c8102e" stroke-width="4" d="M15 5v20M0 15h30"/></svg>"##,
+        ),
+        Language::French => Some(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 30"><path fill="#0055a4" d="M0 5h10v20H0z"/><path fill="#fff" d="M10 5h10v20H10z"/><path fill="#ef4135" d="M20 5h10v20H20z"/></svg>"##,
+        ),
+    }
+}
 
 impl<B: Backend> Screens<B> {
     /// Asks where to write the backup, then writes it.
@@ -51,7 +64,7 @@ impl<B: Backend> Screens<B> {
     }
 
     fn no_dialog(&mut self, why: &str, cx: &mut Context<Self>) {
-        self.error = Some(format!("The file dialog could not be opened: {why}").into());
+        self.error = Some(tr!("settings.no_dialog", why = why).into());
         cx.notify();
     }
 
@@ -99,7 +112,7 @@ impl<B: Backend> Screens<B> {
             .child(icon(kind_mark(device.platform), 28.));
         let card = ComplexCard::new(("device", index));
         if self.renaming.as_ref() == Some(&id) {
-            let save = BaseButton::new("rename-save", "Save")
+            let save = BaseButton::new("rename-save", tr!("common.save"))
                 .primary()
                 .on_click(cx.listener(move |this, _, window, cx| {
                     let name = Self::typed(&this.fields.rename, cx);
@@ -107,18 +120,21 @@ impl<B: Backend> Screens<B> {
                     let id = id.clone();
                     this.run(Action::Rename { id, name }, window, cx);
                 }));
-            let cancel = BaseButton::new("rename-cancel", "Cancel")
+            let cancel = BaseButton::new("rename-cancel", tr!("common.cancel"))
                 .way_back()
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.renaming = None;
                     cx.notify();
                 }));
             return card
-                .child(BaseInput::new(&self.fields.rename, "Device name"))
+                .child(BaseInput::new(
+                    &self.fields.rename,
+                    tr!("field.device_name"),
+                ))
                 .child(div().flex().justify_end().gap_2().child(cancel).child(save));
         }
         let (renamed, shown) = (id.clone(), name.clone());
-        let rename = BaseButton::new(("rename", index), "Rename")
+        let rename = BaseButton::new(("rename", index), tr!("settings.rename"))
             .edit()
             .icon(IconName::Pencil)
             .on_click(cx.listener(move |this, _, window, cx| {
@@ -129,21 +145,18 @@ impl<B: Backend> Screens<B> {
             }));
         let gone = self.model.unpairing.join(", ");
         let text = if gone.is_empty() {
-            "Its apps leave your groups here. No lock is lifted.".to_owned()
+            tr!("settings.remove_text").to_owned()
         } else {
-            format!(
-                "Removed from here: {gone}. The other device keeps them, and pairing again \
-                 brings them back. No lock is lifted."
-            )
+            tr!("settings.remove_gone", gone = gone)
         };
-        let remove = BaseButton::new(("unpair", index), "Remove")
+        let remove = BaseButton::new(("unpair", index), tr!("common.remove"))
             .danger()
             .icon(IconName::Trash)
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.question = Some(Question {
-                    title: format!("Remove {name}?").into(),
+                    title: tr!("settings.remove_title", name = name).into(),
                     text: text.clone().into(),
-                    action: "Remove".into(),
+                    action: tr!("common.remove").into(),
                     danger: true,
                     then: Then::Run(Box::new(Action::Unpair(id.clone()))),
                 });
@@ -189,26 +202,18 @@ impl<B: Backend> Screens<B> {
         let network = (paired && self.model.phone && asked).then(|| {
             let off = self.model.local_off;
             let (selector, said, button) = if off {
-                let allow = BaseButton::new("allow-local", "Turn on")
+                let allow = BaseButton::new("allow-local", tr!("settings.turn_on"))
                     .secondary()
                     .on_click(self.on(Action::AllowLocalNetwork, cx));
-                (
-                    "slow-sharing",
-                    "Sharing is slow: paired devices cannot reach each other over your Wi-Fi.",
-                    allow,
-                )
+                ("slow-sharing", tr!("settings.sharing_slow"), allow)
             } else {
-                let stop = BaseButton::new("stop-local", "Turn off")
+                let stop = BaseButton::new("stop-local", tr!("settings.turn_off"))
                     .danger()
                     .on_click(self.on(Action::StopLocalNetwork, cx));
-                (
-                    "fast-sharing",
-                    "Paired devices share directly over your Wi-Fi.",
-                    stop,
-                )
+                ("fast-sharing", tr!("settings.sharing_fast"), stop)
             };
             let open = self.menu == Some(("wifi-help", 0));
-            let name = "How to turn it on and off";
+            let name = tr!("settings.wifi_help");
             let help = BaseIconButton::new("wifi-help", IconName::CircleQuestionMark, name)
                 .on(open)
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -220,30 +225,27 @@ impl<B: Backend> Screens<B> {
             } else {
                 Vec::new()
             };
-            let status = ComplexStatus::new("Wi-Fi sharing", !off, said, button);
+            let status = ComplexStatus::new(tr!("settings.wifi_sharing"), !off, said, button);
             div()
                 .debug_selector(move || selector.into())
                 .child(status.help(help, explained))
         });
-        let section = ComplexSection::new("Devices")
-            .child("Paired devices share profiles, groups and locks.")
+        let section = ComplexSection::new(tr!("settings.devices"))
+            .child(tr!("settings.devices_text"))
             .children(cards)
             .children(network);
         if paired {
             section
         } else if self.model.phone {
-            let scan = BaseButton::new("pair-computer", "Pair with a computer")
+            let scan = BaseButton::new("pair-computer", tr!("settings.pair_computer"))
                 .secondary()
                 .on_click(self.on(Action::ScanCode, cx));
             section.child(div().flex().child(scan))
         } else if let Some(code) = &self.model.code {
-            let cancel = BaseButton::new("cancel-pair", "Cancel")
+            let cancel = BaseButton::new("cancel-pair", tr!("common.cancel"))
                 .secondary()
                 .on_click(self.on(Action::CancelPair, cx));
-            let steps = [
-                "On your phone, open Settings and tap \"Pair with a computer\".",
-                "The code works once, for 5 minutes.",
-            ];
+            let steps = [tr!("settings.pair_steps"), tr!("settings.code_once")];
             let card = div()
                 .debug_selector(|| "pairing-card".into())
                 .flex()
@@ -254,14 +256,14 @@ impl<B: Backend> Screens<B> {
                 .child(
                     div()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child("Pair a phone"),
+                        .child(tr!("settings.pair_phone")),
                 )
                 .child(BaseQr::new(code.clone()))
                 .children(steps.map(|step| note(step, cx).text_center()))
                 .child(cancel);
             section.child(ComplexCard::new("pairing").child(card))
         } else {
-            let pair = BaseButton::new("pair-phone", "Pair a phone")
+            let pair = BaseButton::new("pair-phone", tr!("settings.pair_phone"))
                 .secondary()
                 .on_click(self.on(Action::Pair, cx));
             section.child(div().flex().child(pair))
@@ -278,14 +280,14 @@ impl<B: Backend> Screens<B> {
                 .on_click(self.on(Action::CheckUpdate, cx))
         };
         let action = match &update {
-            None | Some(Update::Latest) => Some(check("Check for updates", cx)),
-            Some(Update::Checking) => Some(check("Check for updates", cx).loading()),
-            Some(Update::Failed(_)) => Some(check("Try again", cx)),
+            None | Some(Update::Latest) => Some(check(tr!("settings.check_updates"), cx)),
+            Some(Update::Checking) => Some(check(tr!("settings.check_updates"), cx).loading()),
+            Some(Update::Failed(_)) => Some(check(tr!("settings.try_again"), cx)),
             Some(Update::Out(version)) => {
                 let label = if self.model.phone {
-                    "Open Obtainium".to_owned()
+                    tr!("settings.open_obtainium").to_owned()
                 } else {
-                    format!("Update to {version}")
+                    tr!("settings.update_to", version = version)
                 };
                 let button = BaseButton::new("update", label)
                     .primary()
@@ -294,7 +296,7 @@ impl<B: Backend> Screens<B> {
             }
             Some(Update::Busy(_)) => None,
             Some(Update::Done(_)) => {
-                let button = BaseButton::new("update-restart", "Restart AFE lock").primary();
+                let button = BaseButton::new("update-restart", tr!("settings.restart")).primary();
                 Some(button.on_click(self.on(Action::Restart, cx)))
             }
         };
@@ -322,24 +324,31 @@ impl<B: Backend> Screens<B> {
                     }))
             })
             .collect();
-        let modes = BaseSegmented::new("mode", ["System", "Light", "Dark"])
-            .chosen(MODES.iter().position(|&m| m == look.mode).unwrap_or(0))
-            .on_pick(cx.listener(|this, index: &usize, window, cx| {
-                let mut look = this.model.look;
-                look.mode = MODES.get(*index).copied().unwrap_or_default();
-                this.run(Action::SetLook(look), window, cx);
-            }));
-        let export = BaseButton::new("export", "Export...")
+        let modes = BaseSegmented::new(
+            "mode",
+            [
+                tr!("settings.mode_system"),
+                tr!("settings.mode_light"),
+                tr!("settings.mode_dark"),
+            ],
+        )
+        .chosen(MODES.iter().position(|&m| m == look.mode).unwrap_or(0))
+        .on_pick(cx.listener(|this, index: &usize, window, cx| {
+            let mut look = this.model.look;
+            look.mode = MODES.get(*index).copied().unwrap_or_default();
+            this.run(Action::SetLook(look), window, cx);
+        }));
+        let export = BaseButton::new("export", tr!("settings.export"))
             .secondary()
             .icon(IconName::Upload)
             .on_click(cx.listener(|this, _, window, cx| this.export(window, cx)));
-        let import = BaseButton::new("import", "Import...")
+        let import = BaseButton::new("import", tr!("settings.import"))
             .secondary()
             .icon(IconName::Download)
             .on_click(cx.listener(|this, _, window, cx| this.import(window, cx)));
         let error = self.error_line(cx);
         let permissions = self.model.phone.then(|| {
-            let open = BaseButton::new("what-is-needed", "What AFE lock needs")
+            let open = BaseButton::new("what-is-needed", tr!("settings.what_is_needed"))
                 .secondary()
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.checklist = true;
@@ -347,21 +356,30 @@ impl<B: Backend> Screens<B> {
                 }));
             let marks = ComplexNeedMarks(self.need_states());
             let row = div().flex().flex_wrap().items_center().gap_3();
-            ComplexSection::new("This phone").child(row.child(open).child(marks))
+            ComplexSection::new(tr!("settings.this_phone")).child(row.child(open).child(marks))
         });
         let objects = self.model.phone.then(|| {
             let rows = [
                 (
                     Method::Barcode,
-                    "Barcode",
+                    tr!("settings.barcode"),
                     "register-barcode",
                     "remove-barcode",
                 ),
-                (Method::Nfc, "NFC tag", "register-nfc", "remove-nfc"),
+                (
+                    Method::Nfc,
+                    tr!("settings.nfc"),
+                    "register-nfc",
+                    "remove-nfc",
+                ),
             ]
             .map(|(method, name, register, remove)| {
                 let known = self.model.keys.contains(&method);
-                let label = if known { "Replace" } else { "Register" };
+                let label = if known {
+                    tr!("settings.replace")
+                } else {
+                    tr!("settings.register")
+                };
                 let read = Action::ReadKey {
                     method,
                     target: None,
@@ -370,31 +388,55 @@ impl<B: Backend> Screens<B> {
                     .secondary()
                     .on_click(self.on(read, cx));
                 let remove = known.then(|| {
-                    BaseButton::new(remove, "Remove")
+                    BaseButton::new(remove, tr!("common.remove"))
                         .quiet()
                         .on_click(self.on(Action::RemoveKey(method), cx))
                 });
-                let state = if known { "registered" } else { "none yet" };
+                let state = if known {
+                    tr!("settings.registered")
+                } else {
+                    tr!("settings.none_yet")
+                };
                 div()
                     .flex()
                     .items_center()
                     .justify_between()
                     .gap_2()
-                    .child(format!("{name}: {state}"))
+                    .child(tr!("settings.object_line", name = name, state = state))
                     .child(div().flex().gap_2().child(register).children(remove))
             });
-            ComplexSection::new("Unlock objects")
-                .child("Put them out of reach: unlocking needs a walk to them.")
+            ComplexSection::new(tr!("settings.objects"))
+                .child(tr!("settings.objects_text"))
                 .children(rows)
         });
         let devices = self.devices_section(cx);
-        let hours = BaseSegmented::new("hours", ["24 hour", "12 hour (AM, PM)"])
-            .chosen(usize::from(self.model.twelve))
-            .on_pick(cx.listener(|this, index: &usize, window, cx| {
-                let twelve = *index == 1;
-                this.run(Action::SetHours { twelve }, window, cx);
-            }));
+        let hours = BaseSegmented::new(
+            "hours",
+            [tr!("settings.hours_24"), tr!("settings.hours_12")],
+        )
+        .chosen(usize::from(self.model.twelve))
+        .on_pick(cx.listener(|this, index: &usize, window, cx| {
+            let twelve = *index == 1;
+            this.run(Action::SetHours { twelve }, window, cx);
+        }));
         let version = self.version_card(cx);
+        // Each language is named in itself; "System" follows the device.
+        let names = LANGUAGES.iter().map(|l| l.2);
+        let flags = LANGUAGES.iter().map(|l| flag(l.0));
+        let chosen = LANGUAGES.iter().position(|l| l.0 == self.model.language);
+        let language = BaseSegmented::new(
+            "language",
+            std::iter::once(tr!("language.system")).chain(names),
+        )
+        .pictures(std::iter::once(None).chain(flags))
+        .chosen(chosen.map_or(0, |at| at + 1))
+        .on_pick(cx.listener(|this, index: &usize, window, cx| {
+            let language = index
+                .checked_sub(1)
+                .and_then(|at| LANGUAGES.get(at))
+                .map_or(Language::System, |l| l.0);
+            this.run(Action::SetLanguage(language), window, cx);
+        }));
         let body = div()
             .flex()
             .flex_col()
@@ -403,20 +445,22 @@ impl<B: Backend> Screens<B> {
             .child(devices)
             .children(objects)
             .child(
-                ComplexSection::new("Colours")
+                ComplexSection::new(tr!("settings.colours"))
                     .child(div().flex().flex_wrap().gap_1().children(swatches))
                     .child(modes),
             )
-            .child(ComplexSection::new("Hours").child(div().flex().child(hours)))
+            .child(ComplexSection::new(tr!("language.title")).child(div().flex().child(language)))
+            .child(ComplexSection::new(tr!("settings.hours")).child(div().flex().child(hours)))
             .child(
-                ComplexSection::new("Backup")
-                    .child(
-                        "Everything you set up, in one file. Importing is refused during a lock.",
-                    )
+                ComplexSection::new(tr!("settings.backup"))
+                    .child(tr!("settings.backup_text"))
                     .child(div().flex().gap_2().child(export).child(import))
                     .children(error),
             )
             .child(version);
-        Page::new(Self::header("Settings", "Colours and your data."), body)
+        Page::new(
+            Self::header(tr!("common.settings"), tr!("settings.about")),
+            body,
+        )
     }
 }

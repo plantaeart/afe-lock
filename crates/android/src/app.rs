@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use afe_lock_app::backend::Remote;
 use afe_lock_app::view::{free_words, twelve};
-use afe_lock_core::{AppKind, Method, RELEASES, Target, Tick, newer};
+use afe_lock_core::{AppKind, Method, RELEASES, Target, Tick, newer, tr};
 use afe_lock_desktop::{Answer, Entry, Host, Link, Node, Reach, Request, Response, Service};
 use afe_lock_ui::base;
 use afe_lock_ui::design::Look;
@@ -31,7 +31,7 @@ use tauri::Manager as _;
 use tauri::plugin::PluginHandle;
 use tauri_plugin_gpui::{GpuiConfig, GpuiOptions, GpuiWindowExt as _, on_back, set_back_enabled};
 
-use crate::{Phone, Read, Seen, Trouble, look, take_key};
+use crate::{Phone, Read, Seen, Trouble, look, notice, take_key};
 
 /// The service of this process: the accessibility service and the screens share it.
 static SERVICE: Mutex<Option<Service<Phone>>> = Mutex::new(None);
@@ -249,8 +249,18 @@ fn answer(call: Call) -> Value {
             }
             // Said as the block screen says it, with the hours the user chose.
             let free = free_words(orders.free_at, twelve(service.settings()));
+            // Kotlin has no words of its own: they go with the orders.
+            let notice = notice(&orders.locked, &free);
+            let closes = orders
+                .countdown
+                .as_ref()
+                .map(|warned| tr!("phone.closes_in", app = warned.name));
             let mut answer = serde_json::to_value(orders).unwrap_or_default();
-            answer["free"] = free.into();
+            answer["notice"] = notice;
+            if let Some(closes) = closes {
+                answer["countdown"]["closes"] = closes.into();
+                answer["countdown"]["close"] = tr!("phone.close").into();
+            }
             answer
         }
         Call::Picture { name } => {
@@ -326,7 +336,7 @@ fn join(answer: Value) -> Value {
             _ => return Value::Null,
         }
     } else if answer.get("trouble").is_some() {
-        "Allow the camera to scan the code".into()
+        tr!("error.camera_code").into()
     } else {
         return Value::Null;
     };
@@ -342,7 +352,7 @@ fn scene(name: &str, window: &mut Window, cx: &mut Context<Stage>) -> AnyView {
             .phone(&[])
             .blocked(Notice {
                 name: "Calculator".into(),
-                free: "free at 18:30".into(),
+                free: tr!("lock.free_at", time = "18:30"),
                 message: Some("Back to the report.".into()),
                 unlockable: true,
             }),
@@ -477,7 +487,7 @@ fn import(answer: Value) -> Value {
     let text = match Inside.call(&Request::Import(backup.to_owned())) {
         Some(Ok(Response::Done(text))) => text.unwrap_or_default(),
         Some(Err(refusal)) => said(refusal),
-        _ => "It could not be read".into(),
+        _ => tr!("error.not_read").into(),
     };
     json!({ "text": text })
 }
@@ -531,7 +541,7 @@ impl Backend for Pocket {
                     let found = url
                         .filter(|url| !url.is_empty())
                         .map(|url| newer(url, env!("CARGO_PKG_VERSION")))
-                        .ok_or_else(|| "no answer".to_owned());
+                        .ok_or_else(|| tr!("error.no_release_answer").to_owned());
                     let mut screen = locked(&SCREEN);
                     screen.update = Some(Update::checked(screen.update.take(), found));
                     Value::Null
@@ -552,9 +562,13 @@ impl Backend for Pocket {
             }
             Action::Export(_) => {
                 let Some(Ok(Response::Done(Some(backup)))) = Inside.call(&Request::Export) else {
-                    return Err("The backup could not be made".into());
+                    return Err(tr!("error.no_backup").into());
                 };
-                let payload = json!({ "content": backup });
+                let payload = json!({
+                    "content": backup,
+                    "written": tr!("service.backup_written"),
+                    "failed": tr!("error.not_written"),
+                });
                 native(&self.app, "save", payload, |answer| answer);
             }
             Action::Import(_) => native(&self.app, "open", Value::Null, import),
@@ -562,12 +576,17 @@ impl Backend for Pocket {
                 let payload = json!({
                     "nfc": false,
                     "local": true,
-                    "prompt": "Scan the code on your computer",
+                    "prompt": tr!("phone.scan_code"),
                 });
                 native(&self.app, "read", payload, join);
             }
             Action::ReadKey { method, target } => {
-                let payload = json!({ "nfc": method == Method::Nfc });
+                let payload = json!({
+                    "nfc": method == Method::Nfc,
+                    "prompt": tr!("phone.scan_barcode"),
+                    "hold": tr!("phone.hold_tag"),
+                    "cancel": tr!("common.cancel"),
+                });
                 native(&self.app, "read", payload, move |answer| {
                     read(answer, method, target)
                 });
@@ -613,6 +632,7 @@ fn back(screens: Entity<Screens<Pocket>>, window: AnyWindowHandle, app: tauri::A
 
 #[tauri::mobile_entry_point]
 pub fn run() {
+    afe_lock_app::tell_language();
     // This runs on a thread of its own, started with the first screen. Set up at once, the
     // app could land on a screen Android is replacing: it would be blank, or crash.
     let (settled, said) = &SETTLED;

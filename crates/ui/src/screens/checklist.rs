@@ -5,6 +5,8 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, div, px,
 };
 
+use afe_lock_core::tr;
+
 use super::{Action, Backend, Brand, Permission, Screens};
 use crate::base::{BaseButton, BaseProgressRing, hex, hue, note, tokens};
 use crate::complex::{ComplexNeed, HowTo, NeedState};
@@ -14,84 +16,89 @@ use crate::design::Hue;
 pub fn steps(brand: Brand, permission: Permission, android: u32) -> (Vec<&'static str>, bool) {
     let mut steps = match (brand, permission) {
         (Brand::OnePlus, Permission::Accessibility) => vec![
-            "Open Accessibility & convenience, then Accessibility",
-            "Tap Downloaded apps, then AFE lock",
-            "Turn it on",
+            tr!("checklist.accessibility_and_convenience"),
+            tr!("checklist.downloaded_apps"),
+            tr!("checklist.turn_it_on"),
         ],
         (Brand::Samsung, Permission::Accessibility) => vec![
-            "Open Accessibility, then Installed apps",
-            "Tap AFE lock and turn it on",
+            tr!("checklist.installed_apps"),
+            tr!("checklist.tap_and_turn_on"),
         ],
         (Brand::Other, Permission::Accessibility) => vec![
-            "Open Accessibility",
-            "Tap AFE lock, under the installed or downloaded apps",
-            "Turn it on",
+            tr!("checklist.open_accessibility"),
+            tr!("checklist.tap_under_apps"),
+            tr!("checklist.turn_it_on"),
         ],
         (Brand::OnePlus, Permission::Battery) => vec![
-            "Open Apps, then App management",
-            "Tap AFE lock, then Battery usage",
-            "Turn on Allow background activity",
+            tr!("checklist.app_management"),
+            tr!("checklist.battery_usage"),
+            tr!("checklist.allow_background"),
         ],
         (Brand::Samsung, Permission::Battery) => vec![
-            "Open Apps, then AFE lock",
-            "Tap Battery",
-            "Choose Unrestricted",
+            tr!("checklist.apps_then_lock"),
+            tr!("checklist.tap_battery"),
+            tr!("checklist.unrestricted"),
         ],
-        (Brand::Other, Permission::Battery) => vec!["Tap Open settings", "Choose Allow"],
+        (Brand::Other, Permission::Battery) => vec![
+            tr!("checklist.tap_open_settings"),
+            tr!("checklist.choose_allow"),
+        ],
         (Brand::OnePlus, Permission::Startup) => vec![
-            "Open Apps, then App management",
-            "Tap AFE lock, then Battery usage",
-            "Turn on Allow auto launch",
-            "Restart your phone",
+            tr!("checklist.app_management"),
+            tr!("checklist.battery_usage"),
+            tr!("checklist.allow_auto_launch"),
+            tr!("checklist.restart"),
         ],
         (Brand::Samsung, Permission::Startup) => vec![
-            "Open Battery, then Background usage limits",
-            "Tap Never sleeping apps",
-            "Add AFE lock",
-            "Restart your phone",
+            tr!("checklist.background_limits"),
+            tr!("checklist.never_sleeping"),
+            tr!("checklist.add_lock"),
+            tr!("checklist.restart"),
         ],
         // No other brand is asked for it.
         (Brand::Other, Permission::Startup) => Vec::new(),
     };
     // Since Android 13, an app installed by hand is first refused this.
     if permission == Permission::Accessibility && android >= 33 {
-        steps.push("Greyed out? In AFE lock's App info, tap ⋮, then Allow restricted settings");
+        steps.push(tr!("checklist.greyed_out"));
     }
     (steps, brand == Brand::Other)
 }
 
 /// How to turn the local network on and off on this brand: general words where not tried.
 pub fn network_steps(brand: Brand) -> [HowTo; 2] {
-    let (asked_nothing, off, off_note): (_, &[_], _) = match brand {
+    let (asked_nothing, off, off_note) = match brand {
         Brand::OnePlus | Brand::Samsung => (
-            "Android asks nothing? Tap Permissions, then Nearby devices, then Allow.",
-            &[
-                ("Tap", "Turn off"),
-                ("Tap", "Permissions"),
-                ("Tap", "Nearby devices"),
-                ("Choose", "Don't allow"),
+            tr!("checklist.asked_nothing"),
+            vec![
+                (tr!("checklist.tap"), tr!("checklist.turn_off")),
+                (tr!("checklist.tap"), tr!("checklist.permissions")),
+                (tr!("checklist.tap"), tr!("checklist.nearby")),
+                (tr!("checklist.choose"), tr!("checklist.dont_allow")),
             ],
             None,
         ),
         Brand::Other => (
-            "Android asks nothing? In Settings, open Apps, AFE lock, Permissions, then allow \
-             Nearby devices.",
-            &[
-                ("Tap", "Turn off"),
-                ("Open", "Permissions"),
-                ("Refuse", "Nearby devices"),
+            tr!("checklist.asked_nothing_general"),
+            vec![
+                (tr!("checklist.tap"), tr!("checklist.turn_off")),
+                (tr!("checklist.open"), tr!("checklist.permissions")),
+                (tr!("checklist.refuse"), tr!("checklist.nearby")),
             ],
-            Some("Names may differ on your phone."),
+            Some(tr!("checklist.names_differ")),
         ),
     };
     [
         HowTo {
-            title: "Turn on",
-            steps: &[("Tap", "Turn on"), ("Tap", "Allow")],
+            title: tr!("checklist.turn_on"),
+            steps: vec![
+                (tr!("checklist.tap"), tr!("checklist.turn_on")),
+                (tr!("checklist.tap"), tr!("checklist.allow")),
+            ],
             note: Some(asked_nothing),
         },
         HowTo {
-            title: "Turn off",
+            title: tr!("checklist.turn_off"),
             steps: off,
             note: off_note,
         },
@@ -101,18 +108,14 @@ pub fn network_steps(brand: Brand) -> [HowTo; 2] {
 /// Its name and why it is asked.
 fn words(brand: Brand, permission: Permission) -> (&'static str, &'static str) {
     match permission {
-        Permission::Accessibility => (
-            "See the app in front",
-            "The accessibility permission tells AFE lock which app is open, so it can leave a \
-             locked one.",
-        ),
-        Permission::Battery => ("No battery limit", "So your phone does not stop AFE lock."),
+        Permission::Accessibility => (tr!("checklist.see_app"), tr!("checklist.see_app_why")),
+        Permission::Battery => (tr!("checklist.battery"), tr!("checklist.battery_why")),
         Permission::Startup => (
-            "Starts by itself",
+            tr!("checklist.startup"),
             if brand == Brand::Samsung {
-                "So locks come back after a restart. Keep AFE lock among Never sleeping apps."
+                tr!("checklist.startup_why_samsung")
             } else {
-                "So locks come back after a restart. Keep Allow auto launch on."
+                tr!("checklist.startup_why")
             },
         ),
     }
@@ -121,14 +124,8 @@ fn words(brand: Brand, permission: Permission) -> (&'static str, &'static str) {
 /// What the restart says of an item no app can read, and its name for the tests.
 fn restart_note(state: NeedState) -> Option<(&'static str, &'static str)> {
     match state {
-        NeedState::ToCheck => Some((
-            "restart-to-check",
-            "Restart your phone once: AFE lock then sees whether it comes back by itself.",
-        )),
-        NeedState::Off => Some((
-            "restarted-without",
-            "Your phone did not let AFE lock start. Turn the setting on, then restart again.",
-        )),
+        NeedState::ToCheck => Some(("restart-to-check", tr!("checklist.restart_once"))),
+        NeedState::Off => Some(("restarted-without", tr!("checklist.restarted_without"))),
         NeedState::On => None,
     }
 }
@@ -193,7 +190,7 @@ impl<B: Backend> Screens<B> {
                 if open != Some(permission) {
                     return row;
                 }
-                let settings = BaseButton::new("open-settings", "Open settings")
+                let settings = BaseButton::new("open-settings", tr!("checklist.open_settings"))
                     .primary()
                     .wide()
                     .on_click(self.on(Action::Allow(permission), cx));
@@ -211,15 +208,16 @@ impl<B: Backend> Screens<B> {
                     let phone = match brand {
                         Brand::OnePlus => "OnePlus",
                         Brand::Samsung => "Samsung",
-                        Brand::Other => "your phone",
+                        Brand::Other => tr!("checklist.your_phone"),
                     };
-                    let show = BaseButton::new("show-steps", format!("Show the steps for {phone}"))
-                        .quiet()
-                        .wide()
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.need = Some((permission, true));
-                            cx.notify();
-                        }));
+                    let show =
+                        BaseButton::new("show-steps", tr!("checklist.show_steps", phone = phone))
+                            .quiet()
+                            .wide()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.need = Some((permission, true));
+                                cx.notify();
+                            }));
                     row.child(show)
                 }
             })
@@ -242,10 +240,9 @@ impl<B: Backend> Screens<B> {
             .gap_2()
             .children(lines)
             .children(general.then(|| {
-                div().debug_selector(|| "general-steps".into()).child(note(
-                    "These are general steps: the menus of your phone may differ.",
-                    cx,
-                ))
+                div()
+                    .debug_selector(|| "general-steps".into())
+                    .child(note(tr!("checklist.general_steps"), cx))
             }))
     }
 
@@ -258,11 +255,11 @@ impl<B: Backend> Screens<B> {
             .count();
         let count = format!("{on}/{}", needs.len());
         let state = if self.model.missing.contains(&Permission::Accessibility) {
-            "Locks do not hold yet"
+            tr!("checklist.not_holding")
         } else if on < needs.len() {
-            "Your phone may still stop locks"
+            tr!("checklist.may_stop")
         } else {
-            "All set"
+            tr!("checklist.all_set")
         };
         // A few needs: their ratio is exact as f32.
         let part = on as f32 / needs.len() as f32;
@@ -273,14 +270,14 @@ impl<B: Backend> Screens<B> {
             div()
                 .flex()
                 .flex_col()
-                .child(crate::base::heading("Get AFE lock ready"))
+                .child(crate::base::heading(tr!("checklist.get_ready")))
                 .child(note(state, cx)),
         );
         let rows = self.need_rows(cx);
         let leave = if on < needs.len() {
-            BaseButton::new("later", "Later").quiet()
+            BaseButton::new("later", tr!("checklist.later")).quiet()
         } else {
-            BaseButton::new("later", "Done").primary()
+            BaseButton::new("later", tr!("shell.done")).primary()
         };
         let leave = leave
             .wide()

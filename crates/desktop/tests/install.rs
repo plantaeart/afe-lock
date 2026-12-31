@@ -161,3 +161,11 @@ fn test_t_desk_030_uninstalling_removes_what_was_added_and_keeps_the_data() {
     // A second time changes nothing.
     uninstall(&sim.home).unwrap();
 }
+
+#[test]
+fn test_t_desk_075_the_menu_entry_is_described_in_french_too() {
+    let sim = Sim::installed();
+    let entry = fs::read_to_string(sim.root.join(ENTRY)).unwrap();
+    assert!(entry.contains("\nComment=Block distracting apps\n"));
+    assert!(entry.contains("\nComment[fr]=Bloque les applis"));
+}

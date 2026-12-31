@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use afe_lock_core::tr;
 use gpui_kit::assets::IconName;
 
 /// One side of a palette, as `0xRRGGBB`.
@@ -453,10 +454,10 @@ impl Tone {
 
     pub fn word(self) -> &'static str {
         match self {
-            Tone::Locked => "Locked",
-            Tone::Open => "Open",
-            Tone::Warning => "Warning",
-            Tone::Error => "Error",
+            Tone::Locked => tr!("base.tone_locked"),
+            Tone::Open => tr!("base.tone_open"),
+            Tone::Warning => tr!("base.tone_warning"),
+            Tone::Error => tr!("base.tone_error"),
         }
     }
 

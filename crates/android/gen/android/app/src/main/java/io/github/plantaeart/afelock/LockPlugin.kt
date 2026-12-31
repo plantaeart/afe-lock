@@ -39,6 +39,11 @@ class Told {
   /** The code read pairs with a computer: the local network is asked for first. */
   var local: Boolean = false
   var prompt: String? = null
+  /** What the NFC dialog says, and what to say once a backup is saved or is not. */
+  var hold: String? = null
+  var cancel: String? = null
+  var written: String? = null
+  var failed: String? = null
   var color: Int = 0
   var dark: Boolean = false
 }
@@ -143,7 +148,8 @@ class LockPlugin(private val first: Activity) : Plugin(first) {
           it.write(backup.toByteArray())
         }
       }
-      answer.put("text", if (written.isSuccess) "Backup written" else "It could not be written")
+      val told = invoke.parseArgs(Told::class.java)
+      answer.put("text", if (written.isSuccess) told.written else told.failed)
     }
     backup = ""
     invoke.resolve(answer)
@@ -207,7 +213,7 @@ class LockPlugin(private val first: Activity) : Plugin(first) {
 
   private fun scan(invoke: Invoke) {
     val options = ScanOptions()
-      .setPrompt(invoke.parseArgs(Told::class.java).prompt ?: "Scan the barcode")
+      .setPrompt(invoke.parseArgs(Told::class.java).prompt.orEmpty())
       .setBeepEnabled(false)
       .setOrientationLocked(false)
     startActivityForResult(invoke, ScanContract().createIntent(activity, options), "scanned")
@@ -227,6 +233,7 @@ class LockPlugin(private val first: Activity) : Plugin(first) {
       invoke.resolve(JSObject().put("trouble", if (adapter == null) "no_nfc" else "nfc_off"))
       return
     }
+    val told = invoke.parseArgs(Told::class.java)
     activity.runOnUiThread {
       var dialog: AlertDialog? = null
       var done = false
@@ -238,8 +245,10 @@ class LockPlugin(private val first: Activity) : Plugin(first) {
         invoke.resolve(answer)
       }
       dialog = AlertDialog.Builder(activity)
-        .setMessage("Hold the tag to the back of the phone.")
-        .setNegativeButton("Cancel") { _, _ -> finish(JSObject()) }
+        .setMessage(told.hold.orEmpty())
+        .setNegativeButton(told.cancel ?: activity.getString(android.R.string.cancel)) { _, _ ->
+          finish(JSObject())
+        }
         .setOnCancelListener { finish(JSObject()) }
         .show()
       val kinds = NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_NFC_B or

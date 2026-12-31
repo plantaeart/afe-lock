@@ -1,0 +1,574 @@
+_version: 1
+
+language:
+  title: Langue
+  system: Système
+
+field:
+  name: Nom
+  search_apps: Chercher une appli
+  block_message: Affiché sur l'écran de blocage
+  device_name: Nom de l'appareil
+
+common:
+  labelled: "%{label} : %{value}"
+  cancel: Annuler
+  save: Enregistrer
+  back: Retour
+  next: Suivant
+  create: Créer
+  delete: Supprimer
+  edit: Modifier
+  remove: Retirer
+  lock: Bloquer
+  relock: Rebloquer
+  set: Valider
+  other: Autre
+  custom: Perso
+  from: De
+  to: à
+  groups: Groupes
+  profiles: Profils
+  focus: Focus
+  home: Accueil
+  settings: Réglages
+
+day:
+  mon: lun.
+  tue: mar.
+  wed: mer.
+  thu: jeu.
+  fri: ven.
+  sat: sam.
+  sun: dim.
+
+day_letter:
+  mon: L
+  tue: M
+  wed: M
+  thu: J
+  fri: V
+  sat: S
+  sun: D
+
+profile:
+  step_type: "Type"
+  step_named: "Nom et icône"
+  step_blocking: "Blocage"
+  step_unlock: "Déblocage"
+  step_review: "Résumé"
+  schedule: "Horaires"
+  schedule_about: "Bloqué aux heures fixées, les jours que tu choisis."
+  daily: "Temps par jour"
+  daily_about: "Ouvert jusqu'à épuiser le temps du jour, puis bloqué jusqu'à minuit."
+  warning_none: "Aucun"
+  start_work: "Travail"
+  start_study: "Études"
+  start_sleep: "Sommeil"
+  week_days: "Lun. à ven."
+  every_day: "Tous les jours"
+  by_time: "%{days}, selon le temps utilisé"
+  only_lock_now: "Seulement avec \"Bloquer maintenant\""
+  hours: "%{days} %{from} à %{to}"
+  close: "fermer"
+  minimize: "réduire"
+  no_warning: "sans alerte"
+  min_warning: "alerte %{n} min avant"
+  a_day: "%{time} par jour"
+  confirm_within: "confirmer sous %{time}"
+  confirm_any: "confirmer quand tu veux"
+  wait_then: "attendre %{n} min puis %{confirm}"
+  scan_barcode: "scanner le code-barres enregistré"
+  tap_nfc: "toucher le tag NFC enregistré"
+  enter_code: "saisir le code imprimé"
+  emergency_way: "déblocage d'urgence (%{wait} d'attente, %{open} d'ouverture)"
+  no_way_out: "aucune sortie avant la fin"
+  one_hour: "1 heure"
+  minutes: "%{n} min"
+  new_name: "Profil"
+  nothing_edited: "Rien n'est en cours de modification"
+  choose_confirm: "Choisis le délai pour confirmer"
+  choose_day: "Choisis au moins un jour"
+  daily_each: "Donne un temps par jour à chaque groupe"
+  like_12: "Écris les heures comme 9:00 AM"
+  like_24: "Écris les heures comme 09:00"
+  need_name: "Donne un nom au profil"
+  need_group: "Choisis au moins un groupe"
+  name_label: "Nom du profil"
+  icon: "Icône"
+  start_from: "Ou pars de l'un de ceux-ci :"
+  other_length: "Autre : %{time}"
+  custom_length: "Perso : %{time}"
+  roll_hour: "Fais défiler jusqu'à l'heure."
+  new_group: "Nouveau groupe"
+  rule_close: "Fermer"
+  rule_minimize: "Réduire"
+  advanced_of: "Réglages avancés de %{name}"
+  an_open_app: "Une appli ouverte"
+  warn_first: "Alerter avant"
+  advanced: "Avancé"
+  daily_all: "Temps par jour, toutes ses applis"
+  each_app: "Par jour, pour chaque appli :"
+  days_counted: "Jours où le temps est compté"
+  hide_wheels: "Masquer les molettes"
+  pick_time: "Choisir l'heure"
+  remove_hours: "Retirer ces horaires"
+  no_hours: "Aucun horaire : ce profil ne bloque qu'avec \"Bloquer maintenant\"."
+  add_hours: "Ajouter des horaires"
+  message_heading: "Message sur l'écran de blocage"
+  message_label: "Message de blocage"
+  frozen: "Figé tant qu'il est bloqué."
+  used_up: "Ils ne finissent qu'un \"Bloquer maintenant\". Un temps épuisé reste bloqué jusqu'à minuit : seul le déblocage d'urgence l'ouvre."
+  by_waiting: "Débloquer en attendant, puis en confirmant"
+  wait: "Attente"
+  wait_note: "Combien de temps tu attends après ta demande, avant de pouvoir confirmer."
+  five_minutes: "5 minutes"
+  until_end: "Jusqu'à la fin du blocage"
+  confirm_for: "Après l'attente, tu peux confirmer pendant"
+  confirm_note: "Combien de temps le bouton Confirmer reste. Rate-le et tu attends de nouveau. Une fois confirmé, le profil est Déblocable : encore bloqué jusqu'à ce que tu choisisses 5, 15 ou 30 minutes, ou que tu le débloques pour de bon."
+  by_barcode: "Débloquer en scannant le code-barres"
+  by_nfc: "Débloquer en touchant le tag NFC"
+  register_first: "%{name} : enregistre-le d'abord dans les Réglages."
+  emergency_weekly: "Déblocage d'urgence (une fois par semaine)"
+  emergency_wait: "Attente d'urgence"
+  then_opens: "Puis tout s'ouvre pendant"
+  message_is: "Message : %{message}"
+  nothing_opens: "Tant qu'il est bloqué, rien n'ouvrira ces applis."
+  lost_object: "Si tu perds l'objet, tu risques de ne plus pouvoir débloquer."
+  new_title: "Nouveau profil"
+  stricter_only: "Il est bloqué : tu peux seulement le rendre plus strict."
+  how_much: "Temps permis pour chaque groupe"
+  how_locks: "Comment chaque groupe se bloque"
+  delete_title: "Supprimer %{name} ?"
+  groups_stay: "Ses groupes restent."
+  open: "Ouvert"
+  running: "En cours"
+  not_running: "Pas en cours"
+  about: "Quoi bloquer, quand, et comment en sortir."
+  none_yet: "Pas encore de profil"
+  ready: "Travail, Études et Sommeil sont prêts."
+setup:
+  step_of: "Étape %{n} sur %{total} ·"
+  start_now: "Démarrer"
+  view_list: "Liste"
+  view_grid: "Grille"
+  view_icons: "Icônes seules"
+  open_now: "ouverte"
+  app_open_now: "%{name}, ouverte"
+  chosen:
+    one: "%{n} choisie"
+    other: "%{n} choisies"
+  looking: "Recherche de tes applis..."
+  no_app: "Aucune appli trouvée."
+  apps: "Applis"
+  to: "À"
+  when: "Quand"
+  stricter_only: "Bloqué : seulement plus strict."
+  wait_confirm: "Attendre, puis confirmer"
+  printed_code: "Code imprimé"
+  barcode: "Code-barres"
+  nfc_tag: "Tag NFC"
+  emergency: "Déblocage d'urgence"
+  how_to_unlock: "Comment débloquer"
+  wait_time: "Temps d'attente"
+  emergency_hour: "Déblocage d'urgence après 1 heure, une fois par semaine"
+  lose_object: "Perds l'objet et il ne reste qu'à attendre."
+  frozen: "Bloqué : les réglages sont figés."
+
+home:
+  waiting: En attente
+  confirm_now: À confirmer
+  unlockable: Débloquable
+  used_up: Temps écoulé
+  locked: Bloqué
+  new_profile: Nouveau profil
+  about: Ce qui tourne et ce qui ne tourne pas.
+  open_focus: Ouvrir le focus
+  focus_named: "Focus : %{name}"
+  first_profile: Créer mon premier profil
+  empty_title: Rien à bloquer pour l'instant
+  empty_text: Un profil dit quelles applis bloquer, quand, et comment en sortir.
+  turn_on: L'activer
+  blocking_off: Le blocage est désactivé
+  blocking_off_about: AFE lock ne voit pas quelle appli est ouverte.
+  running: "En cours · %{n}"
+  not_running: "À l'arrêt · %{n}"
+  nothing_locked: Rien n'est bloqué
+  apps_free: Tes applis sont libres pour le moment.
+  free_at: Libre à %{time}
+  open_until: Ouvert jusqu'à %{time}
+  open: Ouvert
+  open_for: Ouvert encore
+  lock_ends_in: Fin dans
+  off_until_relock: Désactivé jusqu'au reblocage
+  choose_next_lock: Tu choisiras au prochain blocage
+  next: "Prochain : %{at}"
+  counting: Compte le temps du jour
+  starts_on_lock: Démarre quand tu appuies sur Bloquer
+  todays_time: Temps du jour
+  of_today: sur %{n} min aujourd'hui
+  of_today_in: "sur %{n} min aujourd'hui · %{name}"
+  no_way_out: "Pas de sortie : ça se termine tout seul."
+  stop: Arrêter
+  scan_barcode: Scanner le code-barres
+  tap_tag: Approcher le tag NFC
+  unlock_ask: Débloquer...
+  stop_ask: Arrêter...
+  emergency: Urgence
+  used_back_on: "Utilisée : de retour %{when}"
+  confirm_in: Confirmer dans %{time}
+  emergency_wait: "Déblocage d'urgence : confirme à la fin de l'attente."
+  confirm_before_end: Confirme avant la fin du blocage
+  confirm_within: Confirme dans les %{time}
+  confirm: Confirmer
+  stop_now: Arrêter maintenant
+  unlock_for_good: Débloquer pour de bon
+  unlockable_about: "Débloquable : encore bloqué. Choisis combien de temps l'ouvrir."
+  other_time: "Autre : %{time}"
+  lock_ask: Bloquer %{name} ?
+  lock_text: Tu ne pourras sortir que par ses méthodes de déblocage.
+  choose_how_long: Choisis une durée
+  lock_for_ask: Bloquer %{name} pendant %{time} ?
+  lock_long_text: Plus d'un jour. Tu ne pourras sortir que par ses méthodes de déblocage.
+focus:
+  step:
+    name: Nom et icône
+    time: Durée
+    rules: Règles
+    review: Résumé
+  kind_timer: Minuteur %{n} min
+  kind_pomodoro: "Pomodoro %{work}/%{pause} × %{rounds}"
+  timer: Minuteur
+  pomodoro: Pomodoro
+  stopwatch: Chrono
+  this_device: Cet appareil
+  other_devices: Autres appareils
+  both: Les deux
+  apps_closed: Les applis ouvertes sont fermées
+  apps_minimized: Les applis ouvertes sont réduites
+  stops_after: arrêt après %{n} min d'attente
+  stops_any_time: arrêt à tout moment
+  need_name: Donne un nom au Focus
+  need_group: Choisis au moins un groupe
+  name: Nom du Focus
+  icon: Icône
+  for: Pendant
+  work: Travail
+  break: Pause
+  rounds: Cycles
+  stopwatch_about: Compte jusqu'à ce que tu l'arrêtes. Tu peux toujours l'arrêter.
+  close_them: Les fermer
+  minimize_them: Les réduire
+  open_apps: Applis ouvertes
+  any_time: À tout moment
+  after_wait: Après %{n} min d'attente
+  stopping: Arrêt
+  block_on: Bloquer sur
+  blocks_on: "%{rules} · bloque sur : %{name}"
+  new: Nouveau Focus
+  ends_by_itself: Ça se termine tout seul.
+  locked: "Bloqué : %{names}"
+  start: Démarrer
+  delete_ask: Supprimer %{name} ?
+  groups_stay: Ses groupes restent.
+  no_app_found: "Aucune appli de ce genre trouvée : crée ton propre groupe et ton Focus."
+  about: Bloque des applis pour un moment, dès maintenant.
+  ready_made: Prêts à l'emploi
+group:
+  step:
+    name: Nom et icône
+    apps: Applis
+    review: Résumé
+  default_name: Groupe
+  need_name: Donne un nom au groupe
+  need_app: Choisis au moins une appli
+  new: Nouveau groupe
+  about: Range tes applis distrayantes une fois, puis bloque-les.
+  empty_title: Aucun groupe pour l'instant
+  empty_text: Par exemple Réseaux sociaux, Jeux ou Vidéo.
+  delete_ask: Supprimer %{name} ?
+  apps_stay: Ses applis restent sur ton ordinateur.
+  in_none: Dans aucun profil
+  used_in: Dans %{names}
+  name: Nom du groupe
+  icon: Icône
+  held: "Un blocage retient ce groupe : aucune appli ne peut être retirée."
+  profile: Profil
+
+model:
+  locked_until: "Bloqué, jusqu'à %{until}"
+  counts_from: "Compte à partir de %{day}"
+  counting_today: "Compte dès aujourd'hui"
+  starts: "Commence %{at}"
+  lock_now_only: "Bloque seulement avec « Bloquer »"
+  saved: "Profil enregistré. %{now}"
+checklist:
+  accessibility_and_convenience: "Ouvre Accessibilité et commodité, puis Accessibilité"
+  downloaded_apps: "Touche Applications téléchargées, puis AFE lock"
+  turn_it_on: "Active-le"
+  installed_apps: "Ouvre Accessibilité, puis Applications installées"
+  tap_and_turn_on: "Touche AFE lock et active-le"
+  open_accessibility: "Ouvre Accessibilité"
+  tap_under_apps: "Touche AFE lock, parmi les applis installées ou téléchargées"
+  app_management: "Ouvre Applications, puis Gestion des applis"
+  battery_usage: "Touche AFE lock, puis Utilisation de la batterie"
+  allow_background: "Active Autoriser l'activité en arrière-plan"
+  apps_then_lock: "Ouvre Applications, puis AFE lock"
+  tap_battery: "Touche Batterie"
+  unrestricted: "Choisis Non restreinte"
+  tap_open_settings: "Touche Ouvrir les réglages"
+  choose_allow: "Choisis Autoriser"
+  allow_auto_launch: "Active Autoriser le lancement auto"
+  restart: "Redémarre ton téléphone"
+  background_limits: "Ouvre Batterie, puis Limites d'utilisation en arrière-plan"
+  never_sleeping: "Touche Applis jamais en veille"
+  add_lock: "Ajoute AFE lock"
+  tap: "Touche"
+  choose: "Choisis"
+  open: "Ouvre"
+  refuse: "Refuse"
+  turn_off: "Désactiver"
+  turn_on: "Activer"
+  permissions: "Autorisations"
+  nearby: "Appareils à proximité"
+  asked_nothing: "Android ne demande rien ? Touche Autorisations, puis Appareils à proximité, puis Autoriser."
+  dont_allow: "Ne pas autoriser"
+  asked_nothing_general: "Android ne demande rien ? Dans Réglages, ouvre Applications, AFE lock, Autorisations, puis autorise Appareils à proximité."
+  names_differ: "Les noms peuvent être différents sur ton téléphone."
+  allow: "Autoriser"
+  greyed_out: "Grisé ? Dans les infos de l'appli AFE lock, touche ⋮, puis Autoriser les paramètres restreints"
+  see_app: "Voir l'appli à l'écran"
+  see_app_why: "L'autorisation d'accessibilité indique à AFE lock quelle appli est ouverte, pour quitter une appli bloquée."
+  battery: "Aucune limite de batterie"
+  battery_why: "Pour que ton téléphone n'arrête pas AFE lock."
+  startup: "Démarre tout seul"
+  startup_why_samsung: "Pour que les blocages reviennent après un redémarrage. Garde AFE lock dans les applis jamais en veille."
+  startup_why: "Pour que les blocages reviennent après un redémarrage. Laisse Autoriser le lancement auto activé."
+  restart_once: "Redémarre ton téléphone une fois : AFE lock verra alors s'il revient tout seul."
+  restarted_without: "Ton téléphone n'a pas laissé AFE lock démarrer. Active le réglage, puis redémarre."
+  open_settings: "Ouvrir les réglages"
+  your_phone: "ton téléphone"
+  show_steps: "Voir les étapes pour %{phone}"
+  general_steps: "Ces étapes sont générales : les menus de ton téléphone peuvent être différents."
+  not_holding: "Les blocages ne tiennent pas encore"
+  may_stop: "Ton téléphone peut encore arrêter les blocages"
+  all_set: "Tout est prêt"
+  get_ready: "Prépare AFE lock"
+  later: "Plus tard"
+shell:
+  done: "OK"
+  all: "Tout"
+  phone: "Téléphone"
+  computer: "Ordinateur"
+  paired_with: "Associé à %{name}"
+  paired_text: "Tes profils, groupes et blocages sont maintenant partagés."
+  start_it: "Démarrer"
+  not_running: "AFE lock n'est pas lancé"
+  not_running_text: "Rien ne peut être bloqué ni modifié tant que son service n'est pas lancé."
+need:
+  off_said: "désactivé"
+  unchecked_said: "pas encore vérifié"
+  on_said: "activé"
+  "on": "Activé"
+  "off": "Désactivé"
+  unchecked: "Pas encore vérifié"
+  check_said: "à vérifier"
+cards:
+  min_left: "reste %{n} min"
+  emergency: "Urgence : %{wait} min d'attente, %{open} min ouvert"
+lock:
+  stop: "Arrêter"
+  start_focus: "Démarrer"
+  stops_in: "Arrêt dans 4:12"
+  focusing: "Concentration"
+  ready: "Prêt"
+  timer: "Minuteur"
+  pomodoro: "Pomodoro"
+  stopwatch: "Chrono"
+  free: "libre"
+  not_now: "Pas maintenant."
+  is_locked: "%{app} est bloquée"
+  unlock_app: "Débloquer %{app}"
+  back_to_work: "Retour au travail"
+  then_confirm: "Confirme ensuite pour débloquer."
+  unlock: "Débloquer..."
+  close_warning: "Fermer l'alerte"
+  soon: "Blocage imminent"
+  save_work: "Enregistre ton travail"
+  free_at: "libre à %{time}"
+layout:
+  waiting_for: "En attente de %{device}"
+  all_icons: "Toutes les icônes de %{device}"
+  getting_icons: "Réception des icônes de %{device}"
+  checking: "Vérification..."
+  newest: "Tu as la dernière version"
+  version_out: "La version %{version} est sortie"
+  installing: "Téléchargement et installation de %{version}..."
+  installed: "La version %{version} est installée"
+  changed: "Modifié"
+base:
+  more_actions: "Plus d'actions"
+  choose: "Choisir..."
+  hours: "h"
+  minutes: "min"
+  tone_locked: "Bloqué"
+  tone_open: "Ouvert"
+  tone_warning: "Attention"
+  tone_error: "Erreur"
+editor:
+  discard_title: "Abandonner les changements ?"
+  discard_text: "Tes changements ne sont pas enregistrés."
+  discard: "Abandonner"
+settings:
+  no_dialog: "La fenêtre de fichiers n'a pas pu s'ouvrir : %{why}"
+  rename: "Renommer"
+  remove_text: "Ses applis quittent tes groupes ici. Aucun blocage n'est levé."
+  remove_gone: "Retiré d'ici : %{gone}. L'autre appareil les garde, et une nouvelle association les ramène. Aucun blocage n'est levé."
+  remove_title: "Retirer %{name} ?"
+  sharing_slow: "Partage lent : les appareils associés ne se joignent pas via ton Wi-Fi."
+  turn_on: "Activer"
+  turn_off: "Désactiver"
+  sharing_fast: "Les appareils associés partagent directement via ton Wi-Fi."
+  wifi_help: "Comment l'activer et le désactiver"
+  wifi_sharing: "Partage Wi-Fi"
+  devices: "Appareils"
+  devices_text: "Les appareils associés partagent profils, groupes et blocages."
+  pair_computer: "Associer à un ordinateur"
+  pair_steps: "Sur ton téléphone, ouvre Réglages et touche « Associer à un ordinateur »."
+  code_once: "Le code sert une seule fois, pendant 5 minutes."
+  pair_phone: "Associer un téléphone"
+  check_updates: "Rechercher une mise à jour"
+  try_again: "Réessayer"
+  open_obtainium: "Ouvrir Obtainium"
+  update_to: "Passer à %{version}"
+  restart: "Relancer AFE lock"
+  mode_system: "Système"
+  mode_light: "Clair"
+  mode_dark: "Sombre"
+  export: "Exporter..."
+  import: "Importer..."
+  what_is_needed: "Ce qu'il faut à AFE lock"
+  this_phone: "Ce téléphone"
+  barcode: "Code-barres"
+  nfc: "Puce NFC"
+  replace: "Remplacer"
+  register: "Enregistrer"
+  registered: "enregistré"
+  none_yet: "aucun"
+  object_line: "%{name} : %{state}"
+  objects: "Objets de déblocage"
+  objects_text: "Mets-les hors de portée : pour débloquer, il faudra aller les chercher."
+  hours_24: "24 heures"
+  hours_12: "12 heures (AM, PM)"
+  colours: "Couleurs"
+  hours: "Heures"
+  backup: "Sauvegarde"
+  backup_text: "Tous tes réglages dans un fichier. Impossible d'importer pendant un blocage."
+  about: "Couleurs et données."
+
+error:
+  unknown: cet élément n'existe plus
+  no_group: un profil ou une session demande au moins un groupe
+  no_app: un groupe demande au moins une appli
+  unknown_icon: ce n'est pas l'une des icônes
+  group_in_use: un profil utilise ce groupe
+  locked: impossible d'assouplir pendant un blocage
+  no_free_hour: une appli n'aurait aucune heure libre dans la semaine
+  no_duration: la durée doit avoir une fin
+  daily_range: un temps par jour va de 1 minute à 24 heures
+  group_without_daily: donne un temps par jour à chaque groupe
+  daily_in_schedule: un profil horaire n'a pas de temps par jour
+  hours_in_daily: un profil à temps par jour n'a pas d'heures
+  used_up: un temps par jour épuisé reste bloqué jusqu'à minuit
+  warning_too_long: un avertissement dure 10 minutes au plus
+  interval_no_end: la plage ne finit pas après son début
+  needs_confirmation: "plus de 24 heures : confirme d'abord"
+  not_locked: rien n'est bloqué
+  method_not_allowed: ce moyen de déblocage n'est pas activé
+  wrong_key: ce n'est pas la clé enregistrée
+  random_tag: "ce tag donne un nouveau numéro à chaque fois : choisis-en un autre"
+  not_yet: l'attente n'est pas finie
+  too_late: "le délai pour confirmer est passé : redemande"
+  emergency_used: le déblocage d'urgence a servi ces 7 derniers jours
+  not_a_backup: ce n'est pas une sauvegarde AFE lock, ou elle est abîmée
+  newer_backup: cette sauvegarde vient d'une version plus récente
+  damaged: les données enregistrées sont abîmées
+  extension_off: active d'abord l'extension GNOME Window Calls (installe-la depuis extensions.gnome.org, puis active-la dans l'appli Extensions)
+  phone_off: active d'abord l'autorisation d'accessibilité d'AFE lock (Paramètres, Accessibilité, Applications installées, AFE lock)
+  damaged_copy: "Les données enregistrées étaient abîmées, leur copie a été utilisée. Conservé : %{files}"
+  damaged_empty: "Les données enregistrées sont illisibles : rien n'est configuré. Conservé : %{files}"
+  unsaved: Tes données n'ont pas pu être enregistrées (%{error}). Les blocages tiennent, et on réessaie.
+  name_group: Donne un nom au groupe
+  used_by: Utilisé par le profil %{names}
+  one_phone: "Retire d'abord %{name} : un seul téléphone est associé à la fois"
+  one_computer: "Retire d'abord %{name} : un seul ordinateur est associé à la fois"
+  no_code: Impossible de créer un code
+  not_a_code: Ce n'est pas un code d'AFE lock
+  own_code: C'est le code de cet appareil
+  pair_unreachable: "Association échouée : ordinateur injoignable. Est-il en ligne ?"
+  pair_old_code: "Association échouée : ce code ne marche plus. Demandes-en un nouveau."
+  pair_unpaired: "%{name} ne partage plus avec cet appareil"
+  pair_taken: "Association échouée : %{name} est déjà associé à un autre téléphone"
+  not_understood: "le service ne comprend pas : %{error}"
+  no_answer: le service d'AFE lock ne répond pas
+  not_written: Écriture impossible
+  write_failed: "Écriture impossible : %{error}"
+  not_read: Lecture impossible
+  read_failed: "Lecture impossible : %{error}"
+  no_backup: Impossible de créer la sauvegarde
+  update_failed: "Mise à jour impossible : %{error}"
+  check_failed: "Vérification impossible : %{why}"
+  no_release_answer: pas de réponse
+  camera_barcode: Autorise la caméra pour scanner un code-barres
+  camera_code: Autorise la caméra pour scanner le code
+  no_nfc: Ce téléphone n'a pas le NFC
+  nfc_off: Active d'abord le NFC
+view:
+  tonight: Ce soir
+  today: Aujourd'hui
+  tomorrow: Demain
+  left: "%{time} restantes"
+  at: À %{hour}
+  focusing: Concentration
+  break_round: Pause, tour %{round} sur %{rounds}
+  work_round: Travail, tour %{round} sur %{rounds}
+  until_stopped: jusqu'à l'arrêt de la session
+  update: Mettre à jour
+  updating: Mise à jour...
+  restart: Redémarrer
+  get_new_versions: Les nouvelles versions sont sur %{url}
+service:
+  stopped: Arrêté
+  locked_again: Bloqué de nouveau
+  group_saved: Groupe enregistré
+  focus_saved: Focus enregistré
+  backup_imported: Sauvegarde importée
+  backup_written: Sauvegarde écrite
+  registered: Enregistré
+  making_code: Création du code...
+  pairing: Association...
+  not_saved_yet: Fait, mais pas encore enregistré
+  computer: Ordinateur
+  phone: Téléphone
+tray:
+  open: Ouvrir %{app}
+phone:
+  "on": AFE lock est actif
+  locked: "Bloqué : %{apps}"
+  nothing_locked: Rien n'est bloqué
+  channel: Ce qui est bloqué
+  closes_in: "%{app} ferme dans"
+  close: Fermer
+  scan_code: Scanne le code sur ton ordinateur
+  scan_barcode: Scanne le code-barres
+  hold_tag: Place le tag au dos du téléphone.
+ready:
+  social: Réseaux
+  games: Jeux
+  video: Vidéo
+  shopping: Achats
+  messaging: Messagerie
+  news: Actus
+  work: Pomodoro Travail
+  study: Pomodoro Études
+  wind_down: Détente du soir

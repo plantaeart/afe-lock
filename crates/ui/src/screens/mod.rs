@@ -14,17 +14,17 @@ mod settings;
 
 use std::time::Duration;
 
-use afe_lock_core::{Id, Platform};
+use afe_lock_core::{Id, Platform, tr, words};
 use gpui_kit::assets::IconName;
 use gpui_kit::{
     AnyElement, App, ClickEvent, Context, ElementId, Entity, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, ScrollHandle, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Task, Window, WindowAppearance, div, px,
+    Styled as _, Subscription, Task, Window, WindowAppearance, div, px,
 };
 
 use crate::base::{
     self, BaseButton, BaseDialog, BaseDuration, BaseFold, BaseLift, BaseMenu, BaseSegmented,
-    BaseTile, BaseToast, TextState, app_icon, appear, hex, icon_tile, tokens,
+    BaseTile, BaseToast, TextEvent, TextState, app_icon, appear, hex, icon_tile, tokens,
 };
 use crate::complex::{
     AppFace, ComplexActions, ComplexBottomBar, ComplexCard, ComplexEmptyState, ComplexPageHeader,
@@ -60,28 +60,30 @@ impl Section {
     ];
 }
 
-const NAV: [NavItem; 5] = [
-    NavItem {
-        icon: IconName::House,
-        name: "Home",
-    },
-    NavItem {
-        icon: IconName::Folder,
-        name: "Groups",
-    },
-    NavItem {
-        icon: IconName::CalendarClock,
-        name: "Profiles",
-    },
-    NavItem {
-        icon: IconName::Clock,
-        name: "Focus",
-    },
-    NavItem {
-        icon: IconName::Settings,
-        name: "Settings",
-    },
-];
+fn nav() -> [NavItem; 5] {
+    [
+        NavItem {
+            icon: IconName::House,
+            name: tr!("common.home"),
+        },
+        NavItem {
+            icon: IconName::Folder,
+            name: tr!("common.groups"),
+        },
+        NavItem {
+            icon: IconName::CalendarClock,
+            name: tr!("common.profiles"),
+        },
+        NavItem {
+            icon: IconName::Clock,
+            name: tr!("common.focus"),
+        },
+        NavItem {
+            icon: IconName::Settings,
+            name: tr!("common.settings"),
+        },
+    ]
+}
 
 /// The small mark that says whose app it is.
 fn kind_mark(platform: Platform) -> IconName {
@@ -180,6 +182,12 @@ pub struct Screens<B: Backend> {
     paired: Option<String>,
     /// The hour being picked on a phone.
     wheel: Option<profiles::HourPick>,
+    unfolded: Option<profiles::Unfolded>,
+    /// The page it was unfolded on: another one starts with nothing unfolded.
+    unfolded_on: u64,
+    /// Escape and Enter fold it, wherever the focus is; held while the screens are.
+    #[allow(dead_code)]
+    keys: Subscription,
     /// Home's two lists as last drawn, to fold what leaves them.
     running_folds: Folding,
     idle_folds: Folding,
@@ -193,11 +201,11 @@ impl<B: Backend> Screens<B> {
     pub fn new(backend: B, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut field = |placeholder: &'static str| base::text_state(window, cx, placeholder, "");
         let fields = Fields {
-            name: field("Name"),
-            search: field("Search apps"),
-            message: field("Shown on the block screen"),
+            name: field(""),
+            search: field(""),
+            message: field(""),
             times: std::array::from_fn(|_| (field("09:00"), field("17:00"))),
-            rename: field("Device name"),
+            rename: field(""),
         };
         // What is typed filters and checks: redraw with it.
         cx.observe(&fields.search, |_, _, cx| cx.notify()).detach();
@@ -226,6 +234,25 @@ impl<B: Backend> Screens<B> {
             }
         })
         .detach();
+        for (interval, (from, to)) in fields.times.iter().enumerate() {
+            for (part, field) in [from, to].into_iter().enumerate() {
+                Self::hour_rules(field, interval, part, window, cx);
+            }
+        }
+        let view = cx.weak_entity();
+        let keys = cx.intercept_keystrokes(move |event, _, cx| {
+            let key = &event.keystroke;
+            if matches!(key.key.as_str(), "escape" | "enter") && !key.modifiers.modified() {
+                // A window that is closing has nothing to fold.
+                view.update(cx, |this: &mut Self, cx| {
+                    if this.question.is_none() && this.unfolded.take().is_some() {
+                        cx.stop_propagation();
+                        cx.notify();
+                    }
+                })
+                .ok();
+            }
+        });
         let ticking = Some(Self::every_second(window, cx));
         let checking = Self::every_6_hours(cx);
         let mut screens = Screens {
@@ -252,6 +279,9 @@ impl<B: Backend> Screens<B> {
             renaming: None,
             paired: None,
             wheel: None,
+            unfolded: None,
+            unfolded_on: 0,
+            keys,
             running_folds: Folding::default(),
             idle_folds: Folding::default(),
             profile_folds: (Folding::default(), Folding::default()),
@@ -262,7 +292,71 @@ impl<B: Backend> Screens<B> {
         };
         screens.watch_synced(cx);
         screens.check_update();
+        screens.refuse_impossible_hours(cx);
+        screens.speak(window, cx);
         screens
+    }
+
+    /// Says everything in the chosen language, the words held by the fields too.
+    fn speak(&self, window: &mut Window, cx: &mut Context<Self>) {
+        words::speak(self.model.language);
+        for (field, placeholder) in [
+            (&self.fields.name, tr!("field.name")),
+            (&self.fields.search, tr!("field.search_apps")),
+            (&self.fields.message, tr!("field.block_message")),
+            (&self.fields.rename, tr!("field.device_name")),
+        ] {
+            field.update(cx, |field, cx| {
+                field.set_placeholder(placeholder, window, cx)
+            });
+        }
+    }
+
+    /// The hour fields take only what an hour of the chosen clock can come from.
+    fn refuse_impossible_hours(&self, cx: &mut Context<Self>) {
+        let twelve = self.model.twelve;
+        for field in self.fields.times.iter().flat_map(|(from, to)| [from, to]) {
+            field.update(cx, |field, cx| {
+                field.set_validator(move |text, _| hour_possible(text, twelve), cx);
+            });
+        }
+    }
+
+    /// An hour typed at the end of its field takes its colon, and turns its unfolded wheels.
+    fn hour_rules(
+        field: &Entity<TextState>,
+        interval: usize,
+        part: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut last = String::new();
+        cx.subscribe_in(field, window, move |this, field, event, window, cx| {
+            if !matches!(event, TextEvent::Change) {
+                return;
+            }
+            let mut typed = field.read(cx).value().to_string();
+            let at_end = field.read(cx).cursor() == typed.len();
+            let deleted = last.len() == typed.len() + 1 && last.starts_with(&typed);
+            if at_end && !deleted {
+                let masked = mask_hour(&typed, this.model.twelve);
+                if masked != typed {
+                    typed = masked;
+                    Self::set(field, &typed, window, cx);
+                }
+            }
+            if let Some(profiles::Unfolded::Hours {
+                interval: open,
+                ends,
+            }) = &this.unfolded
+                && *open == interval
+                && let Some(at) = parse_hour(&typed)
+            {
+                ends[part].set(at, cx);
+            }
+            last = typed;
+        })
+        .detach();
     }
 
     /// Asks whether a newer release is out (S-UI-005 R14).
@@ -390,6 +484,14 @@ impl<B: Backend> Screens<B> {
         if look != self.model.look {
             base::apply(self.model.look, self.model.phone, dark_window(window), cx);
         }
+        if before.twelve != self.model.twelve {
+            self.refuse_impossible_hours(cx);
+        }
+        if before.language != self.model.language {
+            self.speak(window, cx);
+            // Every window of this program, not this view alone.
+            cx.refresh_windows();
+        }
         self.watch_synced(cx);
         cx.notify();
     }
@@ -401,6 +503,13 @@ impl<B: Backend> Screens<B> {
             self.toast = None;
         }
         self.refresh(window, cx);
+    }
+
+    /// A number for the page or step shown.
+    fn page_number(&self) -> u64 {
+        let section = Section::ALL.iter().position(|&s| s == self.section);
+        let step = self.stepper().map_or(0, |at| at.step + 1);
+        (section.unwrap_or(0) * 10 + step) as u64
     }
 
     /// The section, and the step of what is being edited.
@@ -420,6 +529,7 @@ impl<B: Backend> Screens<B> {
         self.error = None;
         self.renaming = None;
         self.wheel = None;
+        self.unfolded = None;
         // A newer release is what Settings was opened for, or at least news there.
         let update = self.model.update.as_ref();
         self.to_end = section == Section::Settings && update.and_then(Update::version).is_some();
@@ -599,12 +709,15 @@ impl<B: Backend> Screens<B> {
         const KINDS: [Option<Platform>; 3] = [None, Some(Platform::Phone), Some(Platform::Desktop)];
         (!self.model.devices.is_empty()).then(|| {
             let chosen = KINDS.iter().position(|&k| k == self.kind).unwrap_or(0);
-            let bar = BaseSegmented::new("kind-filter", ["All", "Phone", "Computer"])
-                .chosen(chosen)
-                .on_pick(cx.listener(|this, index: &usize, _, cx| {
-                    this.kind = KINDS.get(*index).copied().flatten();
-                    cx.notify();
-                }));
+            let bar = BaseSegmented::new(
+                "kind-filter",
+                [tr!("shell.all"), tr!("shell.phone"), tr!("shell.computer")],
+            )
+            .chosen(chosen)
+            .on_pick(cx.listener(|this, index: &usize, _, cx| {
+                this.kind = KINDS.get(*index).copied().flatten();
+                cx.notify();
+            }));
             div().flex().child(bar).into_any_element()
         })
     }
@@ -709,9 +822,9 @@ impl<B: Backend> Screens<B> {
         });
         let dialog = BaseDialog::new(
             "paired",
-            format!("Paired with {name}"),
-            "Your profiles, groups and locks are now shared.",
-            "Done",
+            tr!("shell.paired_with", name = name),
+            tr!("shell.paired_text"),
+            tr!("shell.done"),
         )
         .alone()
         .child(div().flex().justify_center().child(face(Face::Happy, 96.)))
@@ -751,7 +864,7 @@ impl<B: Backend> Screens<B> {
 
     /// All there is to show while no service answers.
     fn offline(&self, cx: &mut Context<Self>) -> gpui_kit::Div {
-        let start = BaseButton::new("start-service", "Start it")
+        let start = BaseButton::new("start-service", tr!("shell.start_it"))
             .primary()
             .on_click(self.on(Action::StartService, cx));
         let c = tokens(cx).c;
@@ -764,11 +877,8 @@ impl<B: Backend> Screens<B> {
             .text_color(hex(c.text))
             .text_size(px(15.))
             .child(
-                ComplexEmptyState::new(
-                    "AFE lock is not running",
-                    "Nothing can be locked or changed until its service runs.",
-                )
-                .action(start),
+                ComplexEmptyState::new(tr!("shell.not_running"), tr!("shell.not_running_text"))
+                    .action(start),
             )
     }
 
@@ -834,6 +944,12 @@ impl<B: Backend> Render for Screens<B> {
             .iter()
             .position(|&s| s == self.section)
             .unwrap_or(0);
+        // A number for what is shown: another page or step moves in, scrolled to its top,
+        // with nothing unfolded.
+        let shown = self.page_number();
+        if self.unfolded_on != shown {
+            self.unfolded = None;
+        }
         // Settings is marked while a newer release is not in use.
         let newer = self.model.update.as_ref().and_then(Update::version);
         let marked = newer.and_then(|_| Section::ALL.iter().position(|&s| s == Section::Settings));
@@ -846,13 +962,13 @@ impl<B: Backend> Render for Screens<B> {
             // A phone's editor has the whole height: it is left by its own buttons.
             let editing = self.model.phone && self.editor().is_some();
             let bar = (!editing).then(|| {
-                ComplexBottomBar::new("nav-bottom", &NAV, current)
+                ComplexBottomBar::new("nav-bottom", &nav(), current)
                     .badge(marked)
                     .on_pick(pick)
             });
             (None, bar)
         } else {
-            let bar = ComplexSideBar::new("nav-side", &NAV, current)
+            let bar = ComplexSideBar::new("nav-side", &nav(), current)
                 .icons_only(layout == Tier::Tablet)
                 .badge(marked)
                 .on_pick(pick);
@@ -872,19 +988,23 @@ impl<B: Backend> Render for Screens<B> {
         };
         // A phone with the permission off says it on Home, with the way to turn it on.
         let off = self.model.phone && self.model.missing.contains(&Permission::Accessibility);
+        // Without its first letter: the service may have capitalised it.
+        let phone_off = tr!("error.phone_off");
+        let phone_off = phone_off
+            .char_indices()
+            .nth(1)
+            .map_or(phone_off, |(at, _)| &phone_off[at..]);
         let notices: Vec<_> = self
             .model
             .notices
             .iter()
-            .filter(|text| !(off && text.contains("accessibility permission")))
+            .filter(|text| !(off && text.contains(phone_off)))
             .enumerate()
             .map(|(index, text)| {
                 ComplexCard::new(("notice", index))
                     .child(div().text_color(hex(c.danger)).child(text.clone()))
             })
             .collect();
-        // A number for what is shown: another page or step moves in, scrolled to its top.
-        let shown = (current * 10 + self.stepper().map_or(0, |at| at.step + 1)) as u64;
         let body = appear(
             ElementId::NamedInteger("page".into(), shown),
             Motion::Page,

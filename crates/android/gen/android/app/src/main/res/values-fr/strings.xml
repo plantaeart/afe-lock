@@ -1,0 +1,3 @@
+<resources>
+    <string name="block_service_description">Couvre une appli bloquée avec son écran de blocage, puis revient à l\'écran d\'accueil. De ce qui est affiché, elle lit seulement quelle appli est au premier plan.</string>
+</resources>

@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use afe_lock_core::tr;
 use gpui_kit::assets::IconName;
 use gpui_kit::{
     App, ClickEvent, FontFeatures, FontWeight, InteractiveElement as _, IntoElement,
@@ -81,7 +82,14 @@ impl ComplexFocusTimer {
 impl RenderOnce for ComplexFocusTimer {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let c = tokens(cx).c;
-        let button = BaseButton::new(self.id, if self.running { "Stop" } else { "Start focus" });
+        let button = BaseButton::new(
+            self.id,
+            if self.running {
+                tr!("lock.stop")
+            } else {
+                tr!("lock.start_focus")
+            },
+        );
         let button = if self.running {
             button.secondary()
         } else {
@@ -98,11 +106,11 @@ impl RenderOnce for ComplexFocusTimer {
         };
         let status = self.status.unwrap_or_else(|| {
             SharedString::from(if self.stopping {
-                "Stops in 4:12"
+                tr!("lock.stops_in")
             } else if self.running {
-                "Focusing"
+                tr!("lock.focusing")
             } else {
-                "Ready"
+                tr!("lock.ready")
             })
         });
         let id = self.id;
@@ -120,9 +128,16 @@ impl RenderOnce for ComplexFocusTimer {
             .border_color(hex(c.border).opacity(0.45))
             .bg(hex(c.surface))
             .child(
-                BaseSegmented::new(self.id, ["Timer", "Pomodoro", "Stopwatch"])
-                    .chosen(self.mode)
-                    .disabled(self.running),
+                BaseSegmented::new(
+                    self.id,
+                    [
+                        tr!("lock.timer"),
+                        tr!("lock.pomodoro"),
+                        tr!("lock.stopwatch"),
+                    ],
+                )
+                .chosen(self.mode)
+                .disabled(self.running),
             )
             .child(
                 BaseProgressRing::new("timer", self.part, self.time)
@@ -183,7 +198,16 @@ impl ComplexPhoneBlock {
 impl RenderOnce for ComplexPhoneBlock {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let c = tokens(cx).c;
-        let free = match self.free.strip_prefix("free at ") {
+        // The words around the hour in "free at 17:00".
+        let (before, after) = tr!("lock.free_at")
+            .split_once("%{time}")
+            .unwrap_or_default();
+        let hour = self
+            .free
+            .strip_prefix(before)
+            .and_then(|rest| rest.strip_suffix(after))
+            .filter(|_| !before.is_empty());
+        let free = match hour {
             Some(time) => {
                 let inside = div()
                     .flex()
@@ -195,7 +219,7 @@ impl RenderOnce for ComplexPhoneBlock {
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(SharedString::from(time.to_owned())),
                     )
-                    .child(note("free", cx));
+                    .child(note(tr!("lock.free"), cx));
                 let ring = BaseProgressRing::new("block-free", self.part, self.free.clone())
                     .running(true)
                     .sized(128.)
@@ -222,9 +246,9 @@ impl RenderOnce for ComplexPhoneBlock {
                 div()
                     .text_2xl()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child("Not now."),
+                    .child(tr!("lock.not_now")),
             )
-            .child(note(format!("{} is locked", self.app), cx))
+            .child(note(tr!("lock.is_locked", app = self.app), cx))
             .children(self.message.map(|message| {
                 // The phone's font has no italics: the marks say it is a quote.
                 div()
@@ -234,7 +258,7 @@ impl RenderOnce for ComplexPhoneBlock {
             }))
             .child(free);
         let unlock = self.on_unlock.map(|handler| {
-            BaseButton::new(("blocked", 1_usize), format!("Unlock {}", self.app))
+            BaseButton::new(("blocked", 1_usize), tr!("lock.unlock_app", app = self.app))
                 .quiet()
                 .wide()
                 .icon(IconName::LockOpen)
@@ -246,7 +270,7 @@ impl RenderOnce for ComplexPhoneBlock {
             .gap_2()
             .p_4()
             .child(
-                BaseButton::new(("blocked", 0_usize), "Back to work")
+                BaseButton::new(("blocked", 0_usize), tr!("lock.back_to_work"))
                     .primary()
                     .wide()
                     .on_click(self.on_back),
@@ -362,7 +386,7 @@ impl RenderOnce for ComplexBlockScreen {
                 .items_center()
                 .gap_2()
                 .child(BaseProgressRing::new("waiting", 0.4, left).running(true))
-                .child(note("Then confirm to unlock.", cx))
+                .child(note(tr!("lock.then_confirm"), cx))
         });
         let error = self.error.map(|text| {
             div()
@@ -391,7 +415,7 @@ impl RenderOnce for ComplexBlockScreen {
                 div()
                     .text_xl()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(format!("{} is locked", self.app)),
+                    .child(tr!("lock.is_locked", app = self.app)),
             )
             .child(
                 div()
@@ -405,7 +429,7 @@ impl RenderOnce for ComplexBlockScreen {
             .children(waiting)
             .children(error)
             .child({
-                let back = BaseButton::new((self.id, 0_usize), "Back to work")
+                let back = BaseButton::new((self.id, 0_usize), tr!("lock.back_to_work"))
                     .primary()
                     .wide();
                 match self.on_back {
@@ -414,7 +438,7 @@ impl RenderOnce for ComplexBlockScreen {
                 }
             })
             .children(self.unlockable.then(|| {
-                let unlock = BaseButton::new((self.id, 1_usize), "Unlock...")
+                let unlock = BaseButton::new((self.id, 1_usize), tr!("lock.unlock"))
                     .quiet()
                     .wide();
                 match self.on_unlock {
@@ -493,7 +517,8 @@ impl RenderOnce for ComplexLockWarning {
                 .child(div().min_w_0().truncate().child(name))
                 .child(chip)
         });
-        let close = BaseIconButton::new("warning-close", IconName::Close, "Close the warning");
+        let close =
+            BaseIconButton::new("warning-close", IconName::Close, tr!("lock.close_warning"));
         let close = match self.on_close {
             Some(handler) => close.on_click(handler),
             None => close,
@@ -531,9 +556,9 @@ impl RenderOnce for ComplexLockWarning {
                             div()
                                 .text_size(px(15.))
                                 .font_weight(FontWeight::BOLD)
-                                .child("Locking soon"),
+                                .child(tr!("lock.soon")),
                         )
-                        .child(div().text_color(hex(c.muted)).child("Save your work"))
+                        .child(div().text_color(hex(c.muted)).child(tr!("lock.save_work")))
                         .children(rows),
                 ),
             )

@@ -11,7 +11,7 @@ use crate::base::{
 use crate::catalogue::State;
 use crate::design::{Palette, Tone};
 use crate::face::{Face, face};
-use afe_lock_core::Update;
+use afe_lock_core::{Update, tr};
 
 type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
@@ -138,11 +138,11 @@ impl RenderOnce for ComplexSyncBar {
         let c = tokens(cx).c;
         let done = !self.waiting && self.got >= self.total;
         let (selector, said) = if self.waiting {
-            ("waiting", format!("Waiting for {}", self.device))
+            ("waiting", tr!("layout.waiting_for", device = self.device))
         } else if done {
-            ("synced", format!("All icons from {}", self.device))
+            ("synced", tr!("layout.all_icons", device = self.device))
         } else {
-            ("syncing", format!("Getting icons from {}", self.device))
+            ("syncing", tr!("layout.getting_icons", device = self.device))
         };
         let count = format!("{}/{}", self.got, self.total);
         let part = self.got as f32 / self.total.max(1) as f32;
@@ -230,21 +230,24 @@ impl RenderOnce for ComplexVersion {
         // The guard's face says it too, from across the room.
         let (guard, said) = match &self.update {
             None => (Face::Happy, None),
-            Some(Update::Checking) => (Face::Thinking, Some(("Checking...".into(), c.muted))),
+            Some(Update::Checking) => (
+                Face::Thinking,
+                Some((tr!("layout.checking").into(), c.muted)),
+            ),
             Some(Update::Latest) => {
-                let said = "You have the newest version".into();
+                let said = tr!("layout.newest").into();
                 (Face::Happy, Some((said, c.success)))
             }
             Some(Update::Out(version)) => {
-                let said = format!("Version {version} is out");
+                let said = tr!("layout.version_out", version = version);
                 (Face::Surprised, Some((said, c.accent)))
             }
             Some(Update::Busy(version)) => {
-                let said = format!("Downloading and installing {version}...");
+                let said = tr!("layout.installing", version = version);
                 (Face::Focused, Some((said, c.muted)))
             }
             Some(Update::Done(version)) => {
-                let said = format!("{version} is installed");
+                let said = tr!("layout.installed", version = version);
                 (Face::Party, Some((said, c.success)))
             }
             Some(Update::Failed(why)) => (Face::Frown, Some((why.clone(), c.danger))),
@@ -376,7 +379,7 @@ impl RenderOnce for ComplexSection {
                         .border_color(hex(c.accent))
                         .text_color(hex(c.accent))
                         .text_xs()
-                        .child("Changed")
+                        .child(tr!("layout.changed"))
                 });
                 div()
                     .flex()

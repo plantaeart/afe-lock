@@ -36,7 +36,7 @@ impl<S: System + Send + 'static> Served<S> {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .handle(request),
-            Err(error) => Err(format!("the service does not understand: {error}")),
+            Err(error) => Err(afe_lock_core::tr!("error.not_understood", error = error)),
         };
         // Plain data with string keys: serializing cannot fail.
         serde_json::to_string(&answer).unwrap_or_default()

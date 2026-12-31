@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use afe_lock_core::tr;
 use gpui_kit::assets::IconName;
 use gpui_kit::{
     AnyElement, App, Background, ClickEvent, Div, ElementId, FontWeight, Hsla,
@@ -548,7 +549,7 @@ impl RenderOnce for ComplexTimeLine {
             .flex_none()
             .text_sm()
             .font_weight(FontWeight::BOLD)
-            .child(format!("{} min left", self.left));
+            .child(tr!("cards.min_left", n = self.left));
         let left = if nearly { left.text_color(color) } else { left };
         let id = ElementId::Name(format!("time-{}", self.name).into());
         let row = quiet()
@@ -717,7 +718,7 @@ impl RenderOnce for ComplexProfileRow {
                     )
                     .child(note(self.about, cx).text_xs())
                     .children(self.emergency.map(|(wait, open)| {
-                        let said = format!("Emergency: {wait} min wait, {open} min open");
+                        let said = tr!("cards.emergency", wait = wait, open = open);
                         div()
                             .debug_selector(move || format!("emergency-{wait}-{open}"))
                             .flex()
@@ -848,6 +849,8 @@ pub struct ComplexRuleRow {
     apps: Vec<AppFace>,
     controls: Vec<(SharedString, AnyElement)>,
     switch: Option<(SharedString, AnyElement)>,
+    /// Across the whole card, under the choices.
+    panel: Option<AnyElement>,
     more: Option<AnyElement>,
 }
 
@@ -859,8 +862,14 @@ impl ComplexRuleRow {
             apps: Vec::new(),
             controls: Vec::new(),
             switch: None,
+            panel: None,
             more: None,
         }
+    }
+
+    pub fn panel(mut self, panel: Option<AnyElement>) -> Self {
+        self.panel = panel;
+        self
     }
 
     /// A labelled switch in the head, such as "Advanced".
@@ -923,6 +932,7 @@ impl RenderOnce for ComplexRuleRow {
         card(cx)
             .child(head)
             .child(div().flex().flex_wrap().gap_4().children(controls))
+            .children(self.panel)
             .children(self.more)
     }
 }

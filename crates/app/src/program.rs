@@ -131,6 +131,7 @@ fn done(result: Result<(), String>, said: &str) -> ExitCode {
 }
 
 pub fn run(args: impl Iterator<Item = String>) -> ExitCode {
+    crate::tell_language();
     let args: Vec<String> = args.collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args[..] {

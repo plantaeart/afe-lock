@@ -33,7 +33,7 @@ pub use desk::*;
 #[cfg(target_os = "linux")]
 pub use linux::{Linux, reduced_motion};
 #[cfg(target_os = "linux")]
-pub use tray::{Tray, show_tray};
+pub use tray::{Tray, show_tray, tray_label};
 
 /// The time as the core wants it.
 #[cfg(target_os = "linux")]

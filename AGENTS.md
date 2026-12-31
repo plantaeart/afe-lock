@@ -9,6 +9,7 @@ App blocker for Linux, Windows and Android. Read `docs/plan.md` for scope and ph
 - `crates/app` (`afe-lock-app`): the program: the window, the background service (`afe-lock service`) with the warning and block windows, and the `install`/`uninstall` commands.
 - `crates/android` (`afe-lock-android`): the phone app (Tauri): the phone behind the same `System` trait and service, the same screens; Kotlin in `gen/android/app/src/main/java/`.
 - `crates/ui` (`afe-lock-ui`): components and their gallery (`just gallery`, `just shots`).
+- Words shown to the user live in `crates/core/locales/<language>.yml` and are read with `tr!` (S-UI-006); `vendor/gpui-component` is the library with French added.
 - `assets/mascot/`: the guard's expressions, the app's mascot. Reuse one before drawing another.
 - `specs/`: what the app does (skill `afe-spec`).
 - `.agents/skills`: installed skills (`skills-lock.json`). Never edit them here.

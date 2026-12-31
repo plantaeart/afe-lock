@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use afe_lock_core::{
     App as Listed, Devices, Gate, Method, Mode, OnOpen, READY, Ready, Session, Target, next_name,
+    tr,
 };
 use gpui_kit::assets::IconName;
 use gpui_kit::{
@@ -17,7 +18,14 @@ use crate::complex::{
     AppFace, ComplexFocusCard, ComplexFocusTimer, ComplexIconPicker, ComplexSection,
 };
 
-pub(super) const STEPS: [&str; 5] = ["Name and icon", "Groups", "Time", "Rules", "Review"];
+/// Keys of the words table, translated where the steps are drawn.
+pub(super) const STEPS: [&str; 5] = [
+    "focus.step.name",
+    "common.groups",
+    "focus.step.time",
+    "focus.step.rules",
+    "focus.step.review",
+];
 const REVIEW: usize = STEPS.len() - 1;
 const TIMERS: [u32; 5] = [15, 25, 45, 60, 90];
 const WORKS: [u32; 2] = [25, 50];
@@ -57,31 +65,36 @@ fn length(mode: Mode) -> (String, String) {
 
 fn kind(mode: Mode) -> String {
     match mode {
-        Mode::Timer { minutes } => format!("Timer {minutes} min"),
+        Mode::Timer { minutes } => tr!("focus.kind_timer", n = minutes),
         Mode::Pomodoro {
             work,
             short_break,
             rounds,
             ..
-        } => format!("Pomodoro {work}/{short_break} × {rounds}"),
-        Mode::Stopwatch => "Stopwatch".to_owned(),
+        } => tr!(
+            "focus.kind_pomodoro",
+            work = work,
+            pause = short_break,
+            rounds = rounds
+        ),
+        Mode::Stopwatch => tr!("focus.stopwatch").to_owned(),
     }
 }
 
 const WHERE: [(Devices, &str); 3] = [
-    (Devices::This, "This device"),
-    (Devices::Other, "Other devices"),
-    (Devices::Both, "Both"),
+    (Devices::This, "focus.this_device"),
+    (Devices::Other, "focus.other_devices"),
+    (Devices::Both, "focus.both"),
 ];
 
 fn rules(session: &Session) -> String {
     let open = match session.on_open {
-        OnOpen::Close => "Open apps are closed",
-        OnOpen::Fold => "Open apps are minimized",
+        OnOpen::Close => tr!("focus.apps_closed"),
+        OnOpen::Fold => tr!("focus.apps_minimized"),
     };
     let stop = match &session.stop {
-        Some(gate) => format!("stops after a {} min wait", gate.wait_minutes),
-        None => "stops any time".to_owned(),
+        Some(gate) => tr!("focus.stops_after", n = gate.wait_minutes),
+        None => tr!("focus.stops_any_time").to_owned(),
     };
     format!("{open} · {stop}")
 }
@@ -100,7 +113,10 @@ impl<B: Backend> Screens<B> {
     pub(super) fn new_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let session = Session {
             id: self.backend.new_id("session"),
-            name: next_name("Focus", self.model.saved.iter().map(|s| s.name.as_str())),
+            name: next_name(
+                tr!("common.focus"),
+                self.model.saved.iter().map(|s| s.name.as_str()),
+            ),
             icon: "headphones".into(),
             mode: Mode::Timer { minutes: 25 },
             groups: BTreeSet::new(),
@@ -159,9 +175,9 @@ impl<B: Backend> Screens<B> {
         let form = self.focus.as_ref()?;
         match step {
             0 if Self::typed(&self.fields.name, cx).is_empty() => {
-                Some("Give the Focus a name".into())
+                Some(tr!("focus.need_name").into())
             }
-            1 if form.session.groups.is_empty() => Some("Choose at least one group".into()),
+            1 if form.session.groups.is_empty() => Some(tr!("focus.need_group").into()),
             _ => None,
         }
     }
@@ -209,7 +225,7 @@ impl<B: Backend> Screens<B> {
             .items_center()
             .gap_3()
             .child(icon_tile(&form.session.icon, 56., cx))
-            .child(BaseInput::new(&self.fields.name, "Focus name"));
+            .child(BaseInput::new(&self.fields.name, tr!("focus.name")));
         let icons = ComplexIconPicker::new(
             "focus-icon",
             &afe_lock_core::ICONS,
@@ -223,14 +239,19 @@ impl<B: Backend> Screens<B> {
         }));
         vec![
             named.into_any_element(),
-            subheading("Icon").into_any_element(),
+            subheading(tr!("focus.icon")).into_any_element(),
             icons.into_any_element(),
         ]
     }
 
     fn focus_time_part(&self, form: &FocusForm, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mode = form.session.mode;
-        let tabs = BaseSegmented::new("focus-mode", ["Timer", "Pomodoro", "Stopwatch"])
+        let words = [
+            tr!("focus.timer"),
+            tr!("focus.pomodoro"),
+            tr!("focus.stopwatch"),
+        ];
+        let tabs = BaseSegmented::new("focus-mode", words)
             .chosen(tab(mode))
             .on_pick(cx.listener(|this, index: &usize, _, cx| {
                 let picked = *index;
@@ -270,7 +291,7 @@ impl<B: Backend> Screens<B> {
         let mut parts = vec![tabs.into_any_element()];
         match mode {
             Mode::Timer { minutes } => parts.push(labelled(
-                "For",
+                tr!("focus.for"),
                 pick(
                     "timer",
                     &TIMERS,
@@ -291,7 +312,7 @@ impl<B: Backend> Screens<B> {
                 ..
             } => parts.extend([
                 labelled(
-                    "Work",
+                    tr!("focus.work"),
                     pick(
                         "work",
                         &WORKS,
@@ -306,7 +327,7 @@ impl<B: Backend> Screens<B> {
                     ),
                 ),
                 labelled(
-                    "Break",
+                    tr!("focus.break"),
                     pick(
                         "break",
                         &BREAKS,
@@ -321,7 +342,7 @@ impl<B: Backend> Screens<B> {
                     ),
                 ),
                 labelled(
-                    "Rounds",
+                    tr!("focus.rounds"),
                     pick(
                         "rounds",
                         &ROUNDS,
@@ -336,16 +357,16 @@ impl<B: Backend> Screens<B> {
                     ),
                 ),
             ]),
-            Mode::Stopwatch => parts.push(
-                note("Counts up until you stop it. It can always be stopped.", cx)
-                    .into_any_element(),
-            ),
+            Mode::Stopwatch => {
+                parts.push(note(tr!("focus.stopwatch_about"), cx).into_any_element())
+            }
         }
         parts
     }
 
     fn focus_rules_part(&self, form: &FocusForm, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let open = BaseSegmented::new("focus-open", ["Close them", "Minimize them"])
+        let words = [tr!("focus.close_them"), tr!("focus.minimize_them")];
+        let open = BaseSegmented::new("focus-open", words)
             .chosen(usize::from(form.session.on_open == OnOpen::Fold))
             .on_pick(cx.listener(|this, index: &usize, _, cx| {
                 let fold = *index == 1;
@@ -354,9 +375,13 @@ impl<B: Backend> Screens<B> {
                     cx,
                 );
             }));
-        let mut parts = vec![labelled("Open apps", open)];
+        let mut parts = vec![labelled(tr!("focus.open_apps"), open)];
         if form.session.mode != Mode::Stopwatch {
-            let stop = BaseSegmented::new("focus-stop", ["Any time", "After a 5 min wait"])
+            let words = [
+                tr!("focus.any_time").to_owned(),
+                tr!("focus.after_wait", n = STOP_WAIT),
+            ];
+            let stop = BaseSegmented::new("focus-stop", words)
                 .chosen(usize::from(form.session.stop.is_some()))
                 .on_pick(cx.listener(|this, index: &usize, _, cx| {
                     let gate = (*index == 1).then(|| Gate {
@@ -366,18 +391,18 @@ impl<B: Backend> Screens<B> {
                     });
                     this.change_focus(|s| s.stop = gate, cx);
                 }));
-            parts.push(labelled("Stopping", stop));
+            parts.push(labelled(tr!("focus.stopping"), stop));
         }
         if !self.model.devices.is_empty() {
             let chosen = WHERE.iter().position(|w| w.0 == form.session.devices);
-            let devices = BaseSegmented::new("focus-where", WHERE.map(|w| w.1))
+            let devices = BaseSegmented::new("focus-where", WHERE.map(|w| tr!(w.1)))
                 .chosen(chosen.unwrap_or(0))
                 .on_pick(cx.listener(|this, index: &usize, _, cx| {
                     if let Some(&(devices, _)) = WHERE.get(*index) {
                         this.change_focus(|s| s.devices = devices, cx);
                     }
                 }));
-            parts.push(labelled("Block on", devices));
+            parts.push(labelled(tr!("focus.block_on"), devices));
         }
         parts
     }
@@ -405,28 +430,34 @@ impl<B: Backend> Screens<B> {
         if !self.model.devices.is_empty()
             && let Some((_, name)) = WHERE.iter().find(|w| w.0 == session.devices)
         {
-            said = format!("{said} · blocks on: {name}");
+            said = tr!("focus.blocks_on", rules = said, name = tr!(*name));
         }
         let rule = vec![said.into_any_element()];
         let renamed = session.name != before.name || session.icon != before.icon;
         [
-            ("Name and icon", "edit-name", "changed-name", renamed, name),
             (
-                "Groups",
+                tr!("focus.step.name"),
+                "edit-name",
+                "changed-name",
+                renamed,
+                name,
+            ),
+            (
+                tr!("common.groups"),
                 "edit-groups",
                 "changed-groups",
                 session.groups != before.groups,
                 groups,
             ),
             (
-                "Time",
+                tr!("focus.step.time"),
                 "edit-time",
                 "changed-time",
                 session.mode != before.mode,
                 time,
             ),
             (
-                "Rules",
+                tr!("focus.step.rules"),
                 "edit-rules",
                 "changed-rules",
                 session.stop != before.stop || session.on_open != before.on_open,
@@ -443,7 +474,7 @@ impl<B: Backend> Screens<B> {
 
     fn focus_editor(&self, form: &FocusForm, cx: &mut Context<Self>) -> Page {
         let title = if form.at.new {
-            "New Focus".to_owned()
+            tr!("focus.new").to_owned()
         } else {
             form.before.name.clone()
         };
@@ -471,7 +502,7 @@ impl<B: Backend> Screens<B> {
             _ => self.focus_review(form, cx),
         };
         let body = div().flex().flex_col().gap_3().children(parts);
-        self.editor_page(title, "Focus", body, cx)
+        self.editor_page(title, tr!("common.focus"), body, cx)
     }
 
     fn running_focus(&self, running: &Running, cx: &mut Context<Self>) -> AnyElement {
@@ -487,14 +518,14 @@ impl<B: Backend> Screens<B> {
         .without_button();
         let way = self.way_out(100, Target::Session(id), &running.way, cx);
         let locked = self.group_names(&running.session.groups);
-        let done = matches!(running.way, Way::None).then(|| note("It ends by itself.", cx));
+        let done = matches!(running.way, Way::None).then(|| note(tr!("focus.ends_by_itself"), cx));
         div()
             .flex()
             .flex_col()
             .items_center()
             .gap_3()
             .child(timer)
-            .child(note(format!("Locked: {locked}"), cx))
+            .child(note(tr!("focus.locked", names = locked), cx))
             .child(way)
             .children(done)
             .into_any_element()
@@ -507,29 +538,29 @@ impl<B: Backend> Screens<B> {
         cx: &mut Context<Self>,
     ) -> ComplexFocusCard {
         let run = session.clone();
-        let start = BaseButton::new(("start-focus", index), "Start")
+        let start = BaseButton::new(("start-focus", index), tr!("focus.start"))
             .go()
             .icon(IconName::Play)
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.run(Action::Start(run.clone()), window, cx);
             }));
         let edited = session.clone();
-        let edit = BaseButton::new(("edit-focus", index), "Edit")
+        let edit = BaseButton::new(("edit-focus", index), tr!("common.edit"))
             .edit()
             .icon(IconName::Pencil)
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.edit_focus(edited.clone(), false, 0, window, cx);
             }));
         let (id, name) = (session.id.clone(), session.name.clone());
-        let delete = BaseButton::new(("delete-focus", index), "Delete")
+        let delete = BaseButton::new(("delete-focus", index), tr!("common.delete"))
             .danger()
             .icon(IconName::Trash)
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.menu = None;
                 this.question = Some(Question {
-                    title: format!("Delete {name}?").into(),
-                    text: "Its groups stay.".into(),
-                    action: "Delete".into(),
+                    title: tr!("focus.delete_ask", name = name).into(),
+                    text: tr!("focus.groups_stay").into(),
+                    action: tr!("common.delete").into(),
                     danger: true,
                     then: Then::Run(Box::new(Action::Forget(id.clone()))),
                 });
@@ -577,8 +608,7 @@ impl<B: Backend> Screens<B> {
         let ids = ready.kinds.iter().map(|kind| kind.group_id());
         let groups: BTreeSet<_> = ids.filter(|id| has(self, id)).collect();
         if groups.is_empty() {
-            let none = "No app of these kinds was found: make a group and a Focus of your own.";
-            self.error = Some(none.into());
+            self.error = Some(tr!("focus.no_app_found").into());
             cx.notify();
             return;
         }
@@ -610,14 +640,14 @@ impl<B: Backend> Screens<B> {
                 coming: a.coming,
             })
             .collect();
-        let start = BaseButton::new(("ready", index), "Start")
+        let start = BaseButton::new(("ready", index), tr!("focus.start"))
             .go()
             .icon(IconName::Play)
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.start_ready(ready, window, cx);
             }));
         let (long, unit) = length(ready.mode);
-        ComplexFocusCard::new(ready.name, ready.icon, long, unit)
+        ComplexFocusCard::new(tr!(ready.name), ready.icon, long, unit)
             .apps(faces)
             .action(start)
     }
@@ -626,11 +656,11 @@ impl<B: Backend> Screens<B> {
         if let Some(form) = &self.focus {
             return self.focus_editor(form, cx);
         }
-        let header = Self::header("Focus", "Lock some apps for a while, starting now.");
+        let header = Self::header(tr!("common.focus"), tr!("focus.about"));
         if let Some(running) = &self.model.running {
             return Page::new(header, self.running_focus(running, cx));
         }
-        let new = BaseButton::new("new-focus", "New Focus")
+        let new = BaseButton::new("new-focus", tr!("focus.new"))
             .primary()
             .icon_only(self.model.phone)
             .icon(IconName::Plus)
@@ -648,8 +678,9 @@ impl<B: Backend> Screens<B> {
             .filter(|(_, ready)| self.model.saved.iter().all(|s| s.id != ready.id))
             .map(|(index, ready)| self.ready_card(index, ready, cx))
             .collect();
-        let offered = (!offered.is_empty())
-            .then(|| ComplexSection::new("Ready-made").child(self.grid("ready", 2, offered)));
+        let offered = (!offered.is_empty()).then(|| {
+            ComplexSection::new(tr!("focus.ready_made")).child(self.grid("ready", 2, offered))
+        });
         let body = div()
             .flex()
             .flex_col()

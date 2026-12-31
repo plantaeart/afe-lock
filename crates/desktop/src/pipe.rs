@@ -35,7 +35,7 @@ fn answer<S: System>(connection: Stream, service: &Mutex<Service<S>>) -> io::Res
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .handle(request),
-        Err(error) => Err(format!("the service does not understand: {error}")),
+        Err(error) => Err(afe_lock_core::tr!("error.not_understood", error = error)),
     };
     let mut reply = serde_json::to_string(&answer)?;
     reply.push('\n');

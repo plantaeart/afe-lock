@@ -5,6 +5,27 @@ The format is [Keep a Changelog](https://keepachangelog.com); versions follow
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-31
+
+### Added
+
+- French, beside English: AFE lock follows the device's language, or the one chosen in
+  Settings, "Language". This covers every screen, the warning and block screens, the tray menu,
+  phone notifications and the menu of a text field.
+- On a computer, "Pick time" unfolds wheels for the start and end of a schedule's hours.
+- On a computer, a typed hour takes its ":" by itself: `1945` reads `19:45`, and an impossible
+  digit is refused.
+
+### Changed
+
+- On a computer, a wheel on a page is dimmed and lets the page scroll until it is clicked.
+- Wheels for a length of your own unfold in the middle of the page, and fold away by their
+  button, Escape or Enter.
+
+### Fixed
+
+- One click of a mouse wheel moves a wheel by one value, not three.
+
 ## [0.5.0] - 2026-12-31
 
 ### Added

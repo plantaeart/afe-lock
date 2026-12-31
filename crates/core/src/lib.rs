@@ -1,5 +1,7 @@
 //! All afe-lock behavior: no graphics, no system calls. Behavior is specified in `specs/`.
 
+rust_i18n::i18n!("locales", fallback = "en");
+
 mod backup;
 mod core;
 mod edit;
@@ -22,3 +24,5 @@ pub use share::Bundle;
 pub use status::{DailyTime, Opened, Phase, Status, Wait};
 pub use unlock::CONFIRM_SECONDS;
 pub use update::{RELEASES, Update, newer};
+pub mod words;
+pub use words::{LANGUAGES, Language};

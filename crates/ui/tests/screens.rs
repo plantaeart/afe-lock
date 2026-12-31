@@ -1570,3 +1570,180 @@ fn test_t_gui_116_icon_tiles_do_not_touch() {
     let next = ui.cx.debug_bounds("group-apps-1").unwrap();
     assert!(next.left() - first.right() >= px(3.), "{first:?} {next:?}");
 }
+
+/// The hours of a profile's blocking step, on a computer.
+fn blocking(profile: usize) -> Ui {
+    let mut ui = Ui::open(Section::Profiles);
+    ui.review(profile);
+    ui.click("step-3");
+    ui
+}
+
+impl Ui {
+    fn hours(&mut self) -> [String; 2] {
+        self.cx.run_until_parked();
+        self.screens
+            .update(&mut self.cx, |screens, cx| screens.hours_typed(0, cx))
+    }
+
+    fn key(&mut self, keys: &str) {
+        self.cx.simulate_keystrokes(keys);
+        self.cx.run_until_parked();
+    }
+
+    /// Types into an emptied field one character at a time, as a keyboard does.
+    fn retype(&mut self, field: &'static str, text: &str) {
+        self.click(field);
+        self.key("ctrl-a backspace");
+        for letter in text.chars() {
+            self.typed(&letter.to_string());
+        }
+    }
+
+    /// One click of a mouse wheel, downwards, over `id`.
+    fn notch(&mut self, id: &'static str) {
+        let position = self.cx.debug_bounds(id).expect(id).center();
+        self.cx.simulate_event(ScrollWheelEvent {
+            position,
+            delta: ScrollDelta::Lines(point(0., -3.)),
+            ..Default::default()
+        });
+        self.wait(1);
+    }
+
+    /// How far `id` is from the middle of the form.
+    fn off_centre(&mut self, id: &'static str) -> f32 {
+        let at = self.cx.debug_bounds(id).expect(id).center().x;
+        let form = self.cx.debug_bounds("page-end").expect("form").center().x;
+        f32::from(at - form).abs()
+    }
+
+    fn minutes_of_the_first_video_app(&mut self) -> Vec<u32> {
+        let profiles = self.model().profiles;
+        let limits = profiles.into_iter().find(|p| p.id == "limits").unwrap();
+        limits.groups["video"]
+            .app_minutes
+            .values()
+            .copied()
+            .collect()
+    }
+}
+
+#[test]
+fn test_t_gui_133_a_typed_hour_takes_its_colon() {
+    let mut ui = blocking(0);
+    for (typed, read) in [("1945", "19:45"), ("730", "07:30"), ("27", "2")] {
+        ui.retype("From", typed);
+        assert_eq!(ui.hours()[0], read, "{typed}");
+    }
+    ui.retype("From", "2230");
+    ui.key("backspace backspace backspace");
+    assert_eq!(ui.hours()[0], "22", "deleting is not undone by the colon");
+    // In the middle of a full hour: the second digit of 22:30 retyped.
+    ui.retype("From", "2230");
+    ui.key("left left left backspace");
+    ui.typed("9");
+    assert_eq!(ui.hours()[0], "2:30", "29 is no hour");
+    ui.typed("1");
+    assert_eq!(ui.hours()[0], "21:30");
+
+    ui.screens.update(&mut ui.cx, |screens, _| {
+        screens
+            .backend_mut()
+            .run(Action::SetHours { twelve: true })
+            .unwrap();
+    });
+    ui.wait(1);
+    ui.retype("From", "930p");
+    assert_eq!(ui.hours()[0], "09:30 PM");
+}
+
+#[test]
+fn test_t_gui_134_pick_time_unfolds_wheels_in_the_middle() {
+    let mut ui = blocking(0);
+    assert!(!ui.shows("from-hours"));
+    ui.click("pick-time-0");
+    assert!(ui.shows("from-hours") && ui.shows("to-hours"));
+    assert!(ui.off_centre("hour-fold") < 1.);
+
+    ui.retype("From", "1000");
+    ui.turn("from-hours", 1);
+    assert_eq!(ui.hours()[0], "11:00", "typed, then rolled");
+    ui.retype("To", "2000");
+    ui.turn("to-minutes", 1);
+    assert_eq!(ui.hours()[1], "20:01");
+
+    ui.click("pick-time-0");
+    assert!(!ui.shows("from-hours"));
+    assert_eq!(ui.hours(), ["11:00", "20:01"]);
+}
+
+#[test]
+fn test_t_gui_135_unfolded_wheels_fold_by_their_button_escape_or_enter() {
+    let mut ui = blocking(2);
+    ui.click("advanced-1");
+    ui.click("app-time-1-0-5");
+    assert!(ui.shows("app-time-1-0-hours"));
+    assert!(ui.off_centre("length-fold") < 1.);
+    ui.turn("app-time-1-0-hours", 2);
+    for fold in ["button", "escape", "enter"] {
+        match fold {
+            "button" => ui.click("app-time-1-0-5"),
+            key => ui.key(key),
+        }
+        assert!(!ui.shows("app-time-1-0-hours"), "{fold}");
+        ui.click("app-time-1-0-5");
+        assert!(ui.shows("app-time-1-0-hours"), "{fold}: open again");
+    }
+    // Another set unfolds: this one folds.
+    ui.click("rule-daily-1-5");
+    assert!(ui.shows("rule-daily-1-hours"));
+    assert!(!ui.shows("app-time-1-0-hours"));
+    ui.click("save");
+    assert_eq!(
+        ui.minutes_of_the_first_video_app(),
+        [180],
+        "kept while folded"
+    );
+}
+
+#[test]
+fn test_t_gui_145_one_click_of_the_mouse_wheel_is_one_value() {
+    let mut ui = blocking(2);
+    ui.click("advanced-1");
+    ui.click("app-time-1-0-5");
+    ui.turn("app-time-1-0-minutes", 30);
+    ui.notch("app-time-1-0-minutes");
+    ui.click("save");
+    // One hour, and on from minute 30.
+    assert_eq!(ui.minutes_of_the_first_video_app(), [91]);
+}
+
+#[test]
+fn test_t_gui_146_a_wheel_in_a_page_turns_only_once_clicked() {
+    let mut ui = blocking(2);
+    ui.click("advanced-1");
+    ui.click("app-time-1-0-5");
+    ui.notch("app-time-1-0-minutes");
+    ui.click("app-time-1-0-minutes");
+    ui.notch("app-time-1-0-minutes");
+    // Somewhere that is nothing.
+    ui.cx
+        .simulate_click(point(px(600.), px(3900.)), Modifiers::none());
+    ui.notch("app-time-1-0-minutes");
+    ui.click("save");
+    assert_eq!(ui.minutes_of_the_first_video_app(), [61], "one of three");
+}
+
+#[test]
+fn test_t_gui_136_other_pressed_again_folds_the_wheels() {
+    let mut ui = Ui::open(Section::Home);
+    ui.click("lock-now-0");
+    ui.click("lock-for-3");
+    ui.turn("lock-hours", 24);
+    ui.click("lock-for-3");
+    assert!(!ui.shows("lock-hours"));
+    ui.click("lock-1");
+    assert!(ui.model().locks.is_empty(), "25 hours kept: asked again");
+    assert!(ui.shows("question-0"));
+}

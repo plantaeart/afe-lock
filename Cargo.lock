@@ -152,7 +152,7 @@ dependencies = [
 
 [[package]]
 name = "afe-lock-android"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "afe-lock-app",
  "afe-lock-core",
@@ -174,7 +174,7 @@ dependencies = [
 
 [[package]]
 name = "afe-lock-app"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "afe-lock-core",
  "afe-lock-desktop",
@@ -183,6 +183,7 @@ dependencies = [
  "gpui-kit",
  "gpui-pre-platform",
  "serde_json",
+ "sys-locale",
  "winsafe",
  "x11rb",
  "zbus 5.19.1",
@@ -190,9 +191,10 @@ dependencies = [
 
 [[package]]
 name = "afe-lock-core"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "chrono",
+ "rust-i18n",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -200,7 +202,7 @@ dependencies = [
 
 [[package]]
 name = "afe-lock-desktop"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "afe-lock-core",
  "base64 0.22.1",
@@ -221,7 +223,7 @@ dependencies = [
 
 [[package]]
 name = "afe-lock-ui"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "afe-lock-core",
  "afe-lock-desktop",
@@ -230,6 +232,7 @@ dependencies = [
  "gpui-pre-platform",
  "image",
  "qrcode",
+ "rust-i18n-support",
 ]
 
 [[package]]
@@ -3294,8 +3297,6 @@ dependencies = [
 [[package]]
 name = "gpui-component"
 version = "0.8.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4097e161cc81e86323b439664be0cdd4f7c56148e867ed6f67fd72b966b6c2d1"
 dependencies = [
  "anyhow",
  "chrono",

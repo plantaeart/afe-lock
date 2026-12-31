@@ -1,9 +1,15 @@
 [workspace]
 resolver = "3"
 members = ["crates/android", "crates/app", "crates/core", "crates/desktop", "crates/ui"]
+exclude = ["vendor/gpui-component"]
+
+# The interface library with French added to its own words (S-UI-006); drop it when a
+# release with French fits the GPUI the phone plugin needs.
+[patch.crates-io]
+gpui-component = { path = "vendor/gpui-component" }
 
 [workspace.package]
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/plantaeart/afe-lock"

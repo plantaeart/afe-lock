@@ -56,7 +56,7 @@ pub trait System {
     fn end(&mut self, pid: u32, force: bool);
     /// What paired devices call this one.
     fn name(&self) -> String {
-        "Computer".into()
+        afe_lock_core::tr!("service.computer").into()
     }
     /// Its maker and model, as paired devices show them.
     fn about(&self) -> (String, String) {
@@ -145,10 +145,7 @@ pub enum DeskError {
 impl fmt::Display for DeskError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::ExtensionOff => f.write_str(
-                "turn on the Window Calls GNOME extension first \
-                 (install it from extensions.gnome.org, then enable it in the Extensions app)",
-            ),
+            Self::ExtensionOff => f.write_str(afe_lock_core::tr!("error.extension_off")),
             Self::Refused(refusal) => refusal.fmt(f),
         }
     }
