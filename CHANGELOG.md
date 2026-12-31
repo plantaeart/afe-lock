@@ -5,6 +5,8 @@ The format is [Keep a Changelog](https://keepachangelog.com); versions follow
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-31
+
 ### Added
 
 - Settings ends with a version card: the guard, the version and "Check for updates". The app
@@ -41,8 +43,8 @@ The format is [Keep a Changelog](https://keepachangelog.com); versions follow
   it.
 - An app added to a lock that is already running is closed at once, without a new warning.
 - On a computer, a locked app is ended without being asked to close, so it cannot stay open
-  behind an "are you sure". A browser that also runs a free web app is asked once, and folded
-  away.
+  behind an "are you sure". A browser that also runs a free web app is asked once, and
+  minimized.
 
 ## [0.4.0] - 2026-12-30
 
