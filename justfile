@@ -108,6 +108,18 @@ phone-check:
     esac
     cargo test --locked -p afe-lock-android --test device -- --ignored --nocapture
 
+# Try the app on a real phone away from your own account: `on` opens its Guest user with the test app, `off` deletes the Guest and its data
+phone-guest state:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ '{{state}}' = on ]; then
+        case "$(adb shell getprop ro.product.cpu.abi | tr -d '\r')" in
+            arm64-v8a) just android aarch64 ;;
+            *) just android x86_64 ;;
+        esac
+    fi
+    bash scripts/phone-guest.sh '{{state}}'
+
 # Every screen on made-up data, pictured on the plugged phone or `just phone`, dark and light
 phone-shots *args:
     #!/usr/bin/env bash
