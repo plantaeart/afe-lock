@@ -4,7 +4,7 @@
 PACKAGE=io.github.plantaeart.afelock.test
 ACTIVITY=io.github.plantaeart.afelock.MainActivity
 
-setup() { adbd install -r "$ROOT/crates/android/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk" >/dev/null; }
+setup() { adbd install --user current -r "$ROOT/crates/android/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk" >/dev/null; }
 teardown() {
 	open --es picture live
 	ash input keyevent KEYCODE_HOME
