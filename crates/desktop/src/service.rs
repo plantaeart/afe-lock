@@ -259,6 +259,25 @@ impl<S: System> Service<S> {
         self.desk.core()
     }
 
+    /// The Focus running here, by name.
+    pub fn focus(&self) -> Option<&str> {
+        self.core()
+            .running_sessions()
+            .next()
+            .map(|s| s.name.as_str())
+    }
+
+    /// When the first profile unlocked for a while locks again, UTC seconds.
+    pub fn open_until(&self) -> Option<i64> {
+        let core = self.core();
+        core.profiles()
+            .filter_map(|profile| match core.status(&profile.id)?.open? {
+                Opened::Until(until) => Some(until),
+                Opened::Off => None,
+            })
+            .min()
+    }
+
     /// Debug builds only: ends the lock-now of a profile.
     #[cfg(debug_assertions)]
     pub fn dev_unlock(&mut self, profile: &str) {
@@ -360,7 +379,7 @@ impl<S: System> Service<S> {
             Request::LockNow { profile, minutes } => {
                 // The window has asked about a long lock already.
                 self.desk.lock_now(&profile, minutes, true).map_err(desk)?;
-                None
+                said(tr!("service.locked"))
             }
             Request::Ask { target, emergency } => {
                 let asked = self.desk.core_mut().request(&target, emergency);
@@ -384,7 +403,7 @@ impl<S: System> Service<S> {
             Request::Open { profile, choice } => {
                 let opened = self.desk.core_mut().open(&profile, choice);
                 opened.map_err(core)?;
-                None
+                said(tr!("service.unlocked"))
             }
             Request::Relock(profile) => {
                 self.desk.core_mut().relock(&profile).map_err(core)?;
@@ -393,7 +412,7 @@ impl<S: System> Service<S> {
             Request::Rename { id, name } => {
                 self.rename(&id, &name);
                 // Saved there, with the pairing data.
-                return Ok(Response::Done(None));
+                return Ok(Response::Done(said(tr!("service.renamed"))));
             }
             Request::SaveGroup(group) => {
                 if group.name.is_empty() {
@@ -414,7 +433,7 @@ impl<S: System> Service<S> {
                     return Err(tr!("error.used_by", names = users.join(", ")));
                 }
                 self.desk.core_mut().delete_group(&id).map_err(core)?;
-                None
+                said(tr!("service.group_deleted"))
             }
             Request::SaveProfile(profile) => {
                 self.desk.save_profile(profile).map_err(desk)?;
@@ -422,15 +441,15 @@ impl<S: System> Service<S> {
             }
             Request::DeleteProfile(id) => {
                 self.desk.core_mut().delete_profile(&id).map_err(core)?;
-                None
+                said(tr!("service.profile_deleted"))
             }
             Request::Start(session) => {
                 self.desk.start_session(session, true).map_err(desk)?;
-                None
+                said(tr!("service.focus_started"))
             }
             Request::Stop(id) => {
                 self.desk.core_mut().stop_session(&id).map_err(core)?;
-                None
+                said(tr!("service.stopped"))
             }
             Request::Save(session) => {
                 self.desk.core_mut().save_session(session).map_err(core)?;
@@ -438,12 +457,19 @@ impl<S: System> Service<S> {
             }
             Request::Forget(id) => {
                 self.desk.core_mut().delete_session(&id).map_err(core)?;
-                None
+                said(tr!("service.focus_deleted"))
             }
             Request::Set { name, value } => {
-                self.store.settings.insert(name, value);
+                self.store.settings.insert(name.clone(), value);
+                // First: what is said is in the language just chosen.
                 speak(&self.store.settings);
-                None
+                match name.as_str() {
+                    "language" => said(tr!("service.language")),
+                    "hours" => said(tr!("service.hours")),
+                    "palette" | "mode" => said(tr!("service.look")),
+                    // The page shows the rest, such as the view of the apps.
+                    _ => None,
+                }
             }
             Request::Import(backup) => {
                 self.desk.core_mut().import(&backup).map_err(core)?;
@@ -457,7 +483,7 @@ impl<S: System> Service<S> {
             }
             Request::RemoveKey(method) => {
                 self.desk.core_mut().remove_key(method).map_err(core)?;
-                None
+                said(tr!("service.key_removed"))
             }
             Request::Pair => {
                 self.show_code()?;
@@ -476,7 +502,7 @@ impl<S: System> Service<S> {
             Request::Unpair(id) => {
                 self.unpair(&id);
                 // Saved there, with the pairing data.
-                return Ok(Response::Done(None));
+                return Ok(Response::Done(said(tr!("service.unpaired"))));
             }
             Request::ReadKey {
                 target,

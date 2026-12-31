@@ -319,3 +319,51 @@ fn test_t_desk_061_a_backup_names_the_apps_of_its_groups() {
     assert_eq!(known[1].name.len(), 100);
     assert!(known[1].icon.is_none(), "not what its digest says");
 }
+
+#[test]
+fn test_t_desk_076_each_change_is_answered_with_what_was_done() {
+    let mut sim = Sim::new();
+    sim.set_up();
+    let session = Session {
+        id: "f".into(),
+        name: "Deep".into(),
+        icon: "star".into(),
+        groups: ["fun".to_owned()].into(),
+        mode: Mode::Timer { minutes: 25 },
+        stop: None,
+        devices: Devices::This,
+        on_open: OnOpen::Close,
+    };
+    let set = |name: &str, value: &str| Request::Set {
+        name: name.into(),
+        value: value.into(),
+    };
+    for (request, said) in [
+        (Request::Save(session.clone()), "Focus saved"),
+        (Request::Start(session.clone()), "Focus started"),
+        (Request::Stop("f".into()), "Stopped"),
+        (Request::Forget("f".into()), "Focus deleted"),
+        (
+            Request::LockNow {
+                profile: "p".into(),
+                minutes: 30,
+            },
+            "Locked",
+        ),
+        (set("hours", "12"), "Clock changed"),
+        (set("mode", "dark"), "Colours changed"),
+        (set("language", "en"), "Language changed"),
+    ] {
+        assert_eq!(sim.ok(request).as_deref(), Some(said));
+    }
+    assert_eq!(sim.ok(set("view", "grid")), None, "the page shows it");
+    sim.pass(31 * 60);
+    assert_eq!(
+        sim.ok(Request::DeleteProfile("p".into())).as_deref(),
+        Some("Profile deleted")
+    );
+    assert_eq!(
+        sim.ok(Request::DeleteGroup("fun".into())).as_deref(),
+        Some("Group deleted")
+    );
+}

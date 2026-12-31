@@ -198,17 +198,18 @@ fn running(seen: SeenSession) -> Running {
     }
 }
 
+/// The hour of this device's day at an instant, as the user reads hours.
+pub fn hour_of(at: i64, twelve: bool) -> Option<String> {
+    let at = DateTime::from_timestamp(at, 0)?;
+    Some(hour_words(at.with_timezone(&Local).time(), twelve))
+}
+
 /// When a blocked app is free, in words.
 pub fn free_words(free_at: Option<i64>, twelve: bool) -> String {
-    free_at
-        .and_then(|at| DateTime::from_timestamp(at, 0))
-        .map_or_else(
-            || tr!("view.until_stopped").to_owned(),
-            |at| {
-                let at = at.with_timezone(&Local).time();
-                tr!("lock.free_at", time = hour_words(at, twelve))
-            },
-        )
+    free_at.and_then(|at| hour_of(at, twelve)).map_or_else(
+        || tr!("view.until_stopped").to_owned(),
+        |time| tr!("lock.free_at", time = time),
+    )
 }
 
 pub fn view(state: State) -> Model {

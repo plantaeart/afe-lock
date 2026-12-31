@@ -9,7 +9,7 @@ use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use afe_lock_app::backend::Remote;
-use afe_lock_app::view::{free_words, twelve};
+use afe_lock_app::view::{free_words, hour_of, twelve};
 use afe_lock_core::{AppKind, Method, RELEASES, Target, Tick, newer, tr};
 use afe_lock_desktop::{Answer, Entry, Host, Link, Node, Reach, Request, Response, Service};
 use afe_lock_ui::base;
@@ -248,9 +248,16 @@ fn answer(call: Call) -> Value {
                 });
             }
             // Said as the block screen says it, with the hours the user chose.
-            let free = free_words(orders.free_at, twelve(service.settings()));
+            let chosen = twelve(service.settings());
+            let free = free_words(orders.free_at, chosen);
+            let open = orders.open_until.and_then(|at| hour_of(at, chosen));
             // Kotlin has no words of its own: they go with the orders.
-            let notice = notice(&orders.locked, &free);
+            let notice = notice(
+                &orders.locked,
+                &free,
+                orders.focus.as_deref(),
+                open.as_deref(),
+            );
             let closes = orders
                 .countdown
                 .as_ref()

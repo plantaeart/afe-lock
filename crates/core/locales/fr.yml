@@ -11,6 +11,8 @@ field:
   device_name: Nom de l'appareil
 
 common:
+  dismiss: Fermer
+  clear: Effacer
   labelled: "%{label} : %{value}"
   cancel: Annuler
   save: Enregistrer
@@ -538,6 +540,18 @@ view:
   restart: Redémarrer
   get_new_versions: Les nouvelles versions sont sur %{url}
 service:
+  group_deleted: Groupe supprimé
+  profile_deleted: Profil supprimé
+  focus_deleted: Focus supprimé
+  locked: Bloqué
+  unlocked: Débloqué
+  focus_started: Focus lancé
+  language: Langue changée
+  hours: Horloge changée
+  look: Couleurs changées
+  renamed: Nom enregistré
+  unpaired: Appareil retiré
+  key_removed: Clé retirée
   stopped: Arrêté
   locked_again: Bloqué de nouveau
   group_saved: Groupe enregistré
@@ -553,6 +567,9 @@ service:
 tray:
   open: Ouvrir %{app}
 phone:
+  focus: "Focus : %{name}"
+  unlocked_until: "Débloqué jusqu'à %{hour}"
+  locks_again: Tes applis se bloquent de nouveau ensuite
   "on": AFE lock est actif
   locked: "Bloqué : %{apps}"
   nothing_locked: Rien n'est bloqué

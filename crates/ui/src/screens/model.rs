@@ -73,6 +73,12 @@ pub fn hour_words(time: NaiveTime, twelve: bool) -> String {
     time.format(format).to_string()
 }
 
+/// The hour as its field holds it: on a 12 hour clock AM or PM is picked beside it.
+pub fn hour_digits(time: NaiveTime, twelve: bool) -> String {
+    let format = if twelve { "%-I:%M" } else { "%H:%M" };
+    time.format(format).to_string()
+}
+
 /// A typed hour, on either clock: `21:00`, `9:00 pm`, `9pm`.
 pub fn parse_hour(text: &str) -> Option<NaiveTime> {
     let text = text.trim().to_ascii_uppercase().replace(' ', "");
@@ -105,9 +111,9 @@ pub fn hour_possible(text: &str, twelve: bool) -> bool {
     within(hours, if twelve { 12 } else { 23 }) && within(minutes, 59)
 }
 
-/// What an hour typed at the end of its field becomes: `19` reads `19:`, `7` reads `07:`, and
-/// on a 12 hour clock `a` or `p` ends it.
-pub fn mask_hour(typed: &str, twelve: bool) -> String {
+/// What an hour typed at the end of its field becomes: `19` reads `19:`, `7` reads `07:`. On
+/// a 12 hour clock `a` or `p` also picks AM or PM, `Some(true)` being PM.
+pub fn mask_hour(typed: &str, twelve: bool) -> (String, Option<bool>) {
     let digits = |part: &str| {
         part.chars()
             .filter(char::is_ascii_digit)
@@ -121,29 +127,29 @@ pub fn mask_hour(typed: &str, twelve: bool) -> String {
             if all.starts_with(|c| c > if twelve { '1' } else { '2' }) {
                 all.insert(0, '0');
             }
-            if all.len() < 2 {
-                return all;
+            if all.len() < 2 && (all.is_empty() || half_of(typed, twelve).is_none()) {
+                return (all, None);
             }
-            let minutes = all.split_off(2);
+            let minutes = all.split_off(all.len().min(2));
             (all, minutes)
         }
     };
+    let half = half_of(typed, twelve);
     if hours.is_empty() {
-        return typed.to_owned();
+        return (typed.to_owned(), None);
     }
-    let half = typed
-        .chars()
-        .find(|c| twelve && matches!(c, 'a' | 'A' | 'p' | 'P'));
-    let half = match half {
-        Some('a' | 'A') => " AM",
-        Some(_) => " PM",
-        None => "",
-    };
     // `9p` is nine in the evening, sharp.
-    if !half.is_empty() && minutes.is_empty() {
+    if half.is_some() && minutes.is_empty() {
         minutes.push_str("00");
     }
-    format!("{hours:0>2}:{minutes}{half}")
+    (format!("{hours:0>2}:{minutes}"), half)
+}
+
+fn half_of(typed: &str, twelve: bool) -> Option<bool> {
+    let letter = typed
+        .chars()
+        .find(|c| twelve && matches!(c, 'a' | 'A' | 'p' | 'P'))?;
+    Some(matches!(letter, 'p' | 'P'))
 }
 
 /// How a running lock can be left.

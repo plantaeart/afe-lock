@@ -23,6 +23,7 @@ pub struct ComplexPageHeader {
     about: SharedString,
     back: Option<(SharedString, Click)>,
     action: Option<AnyElement>,
+    guard: bool,
 }
 
 impl ComplexPageHeader {
@@ -32,7 +33,14 @@ impl ComplexPageHeader {
             about: about.into(),
             back: None,
             action: None,
+            guard: false,
         }
+    }
+
+    /// The guard at the end: for a phone, which has no side bar or window header to carry it.
+    pub fn guard(mut self, guard: bool) -> Self {
+        self.guard = guard;
+        self
     }
 
     pub fn back(
@@ -88,8 +96,8 @@ impl RenderOnce for ComplexPageHeader {
                             .children((!self.about.is_empty()).then(|| note(self.about, cx))),
                     ),
             )
-            // The guard is at the top right of every page, after the page's own button: the
-            // two wrap together and keep to the right.
+            // The page's button, then the guard where shown: the two wrap together and keep
+            // to the right.
             .child(
                 div()
                     .flex()
@@ -97,11 +105,11 @@ impl RenderOnce for ComplexPageHeader {
                     .gap_3()
                     .ml_auto()
                     .children(self.action)
-                    .child(
+                    .children(self.guard.then(|| {
                         div()
                             .debug_selector(|| "header-guard".into())
-                            .child(face(Face::Happy, 44.)),
-                    ),
+                            .child(face(Face::Happy, 44.))
+                    })),
             )
     }
 }

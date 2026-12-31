@@ -470,6 +470,14 @@ impl Tone {
         }
     }
 
+    /// The sign of a message of this kind.
+    pub fn sign(self) -> IconName {
+        match self {
+            Tone::Open => IconName::CircleCheck,
+            _ => self.icon(),
+        }
+    }
+
     pub fn color(self, c: Colors) -> u32 {
         match self {
             Tone::Locked => c.accent,

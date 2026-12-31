@@ -260,6 +260,14 @@
 | `T-GUI-144` | `crates/app/tests/gui/french.rs` | `S-UI-006` |
 | `T-GUI-145` | `crates/ui/tests/screens.rs` | `S-UI-004` |
 | `T-GUI-146` | `crates/ui/tests/screens.rs` | `S-UI-004` |
+| `T-GUI-147` | `crates/ui/tests/screens.rs` | `S-UI-004` |
+| `T-GUI-148` | `crates/ui/tests/screens.rs` | `S-UI-004` |
+| `T-GUI-149` | `crates/ui/tests/screens.rs` | `S-UI-001` |
+| `T-GUI-150` | `crates/ui/tests/screens.rs` | `S-UI-007` |
+| `T-GUI-151` | `crates/ui/tests/screens.rs` | `S-UI-007` |
+| `T-GUI-152` | `crates/ui/tests/screens.rs` | `S-UI-007` |
+| `T-GUI-153` | `crates/ui/tests/screens.rs` | `S-UI-007` |
+| `T-GUI-154` | `crates/ui/tests/screens.rs` | `S-UI-007` |
 | `T-AND-001` | (planned) | `S-AND-001` |
 | `T-AND-002` | (planned) | `S-AND-001` |
 | `T-AND-003` | (planned) | `S-AND-001` |
@@ -296,6 +304,7 @@
 | `T-AND-034` | `crates/android/tests/device.rs` | `S-AND-002` |
 | `T-AND-035` | (planned) | `S-AND-005` |
 | `T-AND-036` | `crates/android/tests/french.rs` | `S-UI-006` |
+| `T-AND-037` | `crates/android/tests/phone.rs` | `S-AND-005` |
 | `T-DESK-001` | `crates/desktop/tests/desk.rs` | `S-DESK-001` |
 | `T-DESK-002` | `crates/desktop/tests/desk.rs` | `S-DESK-001` |
 | `T-DESK-003` | `crates/desktop/tests/desk.rs` | `S-DESK-001` |
@@ -371,3 +380,4 @@
 | `T-DESK-073` | `crates/desktop/tests/install.rs` | `S-DESK-004` |
 | `T-DESK-074` | `crates/desktop/tests/french.rs` | `S-UI-006` |
 | `T-DESK-075` | `crates/desktop/tests/install.rs` | `S-UI-006` |
+| `T-DESK-076` | `crates/desktop/tests/service.rs` | `S-UI-007` |

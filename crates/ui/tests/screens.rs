@@ -6,12 +6,13 @@ use std::time::Duration;
 
 use afe_lock_core::{App, Devices, Mode, Platform, Session};
 use afe_lock_ui::base;
-use afe_lock_ui::design::{Look, PALETTES};
+use afe_lock_ui::design::{Look, PALETTES, Tone};
 use afe_lock_ui::screens::fake::{Fake, Scenario};
 use afe_lock_ui::screens::{
     Action, AppItem, Backend as _, Brand, Model, Notice, Opening, Permission, Screens, Section,
     Syncing, Update, network_steps,
 };
+use chrono::Timelike as _;
 use gpui_kit::{
     AppContext as _, Entity, Modifiers, ScrollDelta, ScrollWheelEvent, TestAppContext,
     VisualTestContext, point, px, size,
@@ -1073,10 +1074,11 @@ fn test_t_gui_090_a_filter_shows_the_phones_or_the_computers() {
 #[test]
 fn test_t_gui_091_every_page_shows_the_guard_at_its_top() {
     for section in Section::ALL {
-        assert!(Ui::open(section).shows("header-guard"), "{section:?}");
+        assert!(!Ui::open(section).shows("header-guard"), "{section:?}");
     }
     // On a phone it stays beside the title, also when the page's button wraps.
     let mut ui = Ui::phone();
+    assert!(ui.shows("header-guard"));
     for tab in ["nav-bottom-1", "nav-bottom-2"] {
         ui.click(tab);
         let title = ui.cx.debug_bounds("page-title").unwrap();
@@ -1321,10 +1323,16 @@ fn test_t_gui_107_the_pages_button_is_left_of_the_guard() {
         };
         ui.go(section);
         let button = ui.cx.debug_bounds(new).unwrap();
-        let guard = ui.cx.debug_bounds("header-guard").unwrap();
         let title = ui.cx.debug_bounds("page-title").unwrap();
-        assert!(button.right() <= guard.left(), "{section:?} {phone}");
-        assert!(guard.top() < title.bottom(), "the guard stays at the top");
+        assert!(button.top() < title.bottom(), "{section:?} {phone}");
+        if phone {
+            let guard = ui.cx.debug_bounds("header-guard").unwrap();
+            assert!(button.right() <= guard.left(), "{section:?}");
+            assert!(guard.top() < title.bottom(), "the guard stays at the top");
+        } else {
+            let page = ui.cx.debug_bounds("page-end").unwrap();
+            assert_eq!(button.right(), page.right(), "{section:?}");
+        }
         // A phone's button is its "+" alone.
         assert_eq!(button.size.width <= px(44.), phone, "{section:?}");
     }
@@ -1655,7 +1663,10 @@ fn test_t_gui_133_a_typed_hour_takes_its_colon() {
     });
     ui.wait(1);
     ui.retype("From", "930p");
-    assert_eq!(ui.hours()[0], "09:30 PM");
+    assert_eq!(ui.hours()[0], "09:30");
+    assert!(ui.pm()[0], "PM is chosen");
+    ui.retype("From", "930a");
+    assert!(!ui.pm()[0], "AM is chosen");
 }
 
 #[test]
@@ -1746,4 +1757,186 @@ fn test_t_gui_136_other_pressed_again_folds_the_wheels() {
     ui.click("lock-1");
     assert!(ui.model().locks.is_empty(), "25 hours kept: asked again");
     assert!(ui.shows("question-0"));
+}
+
+impl Ui {
+    fn pm(&mut self) -> [bool; 2] {
+        self.cx.run_until_parked();
+        self.screens
+            .update(&mut self.cx, |screens, _| screens.hours_pm(0))
+    }
+
+    fn ask(&mut self, action: Action) {
+        self.screens.update(&mut self.cx, |screens, _| {
+            screens.backend_mut().run(action).unwrap();
+        });
+        self.wait(1);
+    }
+
+    fn said(&mut self) -> Vec<(Tone, String)> {
+        self.cx.run_until_parked();
+        self.screens.update(&mut self.cx, |screens, _| {
+            screens
+                .toasts()
+                .map(|(tone, text)| (tone, text.to_owned()))
+                .collect()
+        })
+    }
+
+    /// Groups, where the first group is free to be deleted when `free`, and used if not.
+    fn groups_to_delete(free: bool) -> Ui {
+        let mut ui = Ui::sized(4000.);
+        if free {
+            for profile in ui.model().profiles {
+                ui.ask(Action::DeleteProfile(profile.id));
+            }
+        }
+        ui.go(Section::Groups);
+        ui
+    }
+}
+
+#[test]
+fn test_t_gui_147_a_computer_shows_the_icons_ten_to_a_line() {
+    let mut ui = Ui::sized(4000.);
+    ui.cx.simulate_resize(size(px(1080.), px(4000.)));
+    ui.go(Section::Groups);
+    ui.click("new-group");
+    let [first, tenth, eleventh] = ["group-icon-0", "group-icon-9", "group-icon-10"]
+        .map(|id| ui.cx.debug_bounds(id).expect(id));
+    let picked = ui.cx.debug_bounds("picked-icon").unwrap();
+    let page = ui.cx.debug_bounds("page-end").unwrap();
+    assert_eq!(first.top(), tenth.top(), "ten to a line");
+    assert!(eleventh.top() > first.top());
+    assert_eq!(first.left(), page.left());
+    let short = f32::from(page.right() - tenth.right()).abs();
+    assert!(short <= 1., "the line ends {short} px before the page");
+    assert_eq!(picked.size.width, px(80.));
+    // A tile's edge and padding lie around its drawn square.
+    assert_eq!(picked.left(), first.left() + px(6.));
+}
+
+#[test]
+fn test_t_gui_148_the_search_is_emptied_by_its_cross() {
+    let mut ui = Ui::open(Section::Groups);
+    ui.click("new-group");
+    ui.click("next");
+    assert!(!ui.shows("clear-search"), "nothing to empty");
+    ui.click("Search apps");
+    ui.typed("zzz");
+    assert!(!ui.shows("group-apps-0"));
+    ui.click("clear-search");
+    assert!(!ui.shows("clear-search"));
+    assert!(ui.shows("group-apps-0"), "every app again");
+}
+
+#[test]
+fn test_t_gui_149_am_and_pm_are_picked_beside_the_hour() {
+    assert!(!blocking(0).shows("half-when-0-0-1"), "24 hours");
+
+    let mut ui = Ui::sized(4000.);
+    ui.ask(Action::SetHours { twelve: true });
+    ui.go(Section::Profiles);
+    ui.review(0);
+    ui.click("step-3");
+    ui.retype("From", "730");
+    ui.click("half-when-0-0-0");
+    ui.click("half-when-0-0-1");
+    ui.click("save");
+    assert_eq!(
+        ui.model().profiles[0].weekly[0].from.to_string(),
+        "19:30:00"
+    );
+
+    let mut ui = Ui::phone();
+    ui.ask(Action::SetHours { twelve: true });
+    ui.go(Section::Profiles);
+    ui.review(0);
+    ui.click("edit-blocking");
+    let before = ui.model().profiles[0].weekly[0].to;
+    let other = if before.hour() < 12 {
+        "half-when-0-1-1"
+    } else {
+        "half-when-0-1-0"
+    };
+    ui.click(other);
+    ui.click("save");
+    let after = ui.model().profiles[0].weekly[0].to;
+    assert_eq!(after.hour(), (before.hour() + 12) % 24);
+}
+
+#[test]
+fn test_t_gui_150_each_action_says_what_it_did() {
+    let mut ui = Ui::groups_to_delete(true);
+    ui.click("delete-group-0");
+    ui.click("question-1");
+    ui.go(Section::Settings);
+    ui.click("hours-1");
+    let said = ui.said();
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert_eq!(said[0], (Tone::Open, "Group deleted".into()));
+    assert_eq!(said[1], (Tone::Open, "Clock changed".into()));
+}
+
+#[test]
+fn test_t_gui_151_a_refusal_is_said_and_kept_where_it_was_asked() {
+    let mut ui = Ui::groups_to_delete(false);
+    ui.click("delete-group-0");
+    ui.click("question-1");
+    let said = ui.said();
+    let kept = ui
+        .screens
+        .update(&mut ui.cx, |screens, _| screens.error().map(str::to_owned));
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].0, Tone::Error);
+    assert_eq!(kept, Some(said[0].1.clone()));
+}
+
+#[test]
+fn test_t_gui_152_each_kind_of_message_has_its_sign_and_colour() {
+    let kinds = [Tone::Open, Tone::Warning, Tone::Error];
+    let colors = PALETTES[0].dark;
+    for (at, kind) in kinds.into_iter().enumerate() {
+        for other in &kinds[at + 1..] {
+            assert_ne!(kind.sign(), other.sign());
+            assert_ne!(kind.color(colors), other.color(colors));
+        }
+    }
+}
+
+#[test]
+fn test_t_gui_153_three_messages_at_most_stay_on_a_phone() {
+    let mut ui = Ui::phone();
+    ui.go(Section::Settings);
+    for id in ["hours-1", "hours-0", "hours-1", "hours-0"] {
+        ui.click(id);
+    }
+    let said = ui.said();
+    assert_eq!(said.len(), 3, "{said:?}");
+    let stack = ui.cx.debug_bounds("toast").unwrap();
+    let bar = ui.cx.debug_bounds("nav-bottom-0").unwrap();
+    assert!(stack.bottom() <= bar.top(), "{stack:?} over {bar:?}");
+    assert!(
+        stack.left() >= px(0.) && stack.right() <= px(360.),
+        "{stack:?}"
+    );
+}
+
+#[test]
+fn test_t_gui_154_a_message_empties_its_line_and_goes() {
+    let mut ui = Ui::groups_to_delete(false);
+    ui.click("delete-group-0");
+    ui.click("question-1");
+    ui.go(Section::Settings);
+    ui.click("hours-1");
+    assert_eq!(ui.said().len(), 2);
+    ui.wait(4);
+    let said = ui.said();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].0, Tone::Error);
+    let toast = ui.cx.debug_bounds("toast-0").unwrap();
+    let line = ui.cx.debug_bounds("toast-line-0").unwrap();
+    assert!(line.size.width < toast.size.width / 2., "{line:?}");
+    ui.click("toast-close-0");
+    assert!(ui.said().is_empty());
 }

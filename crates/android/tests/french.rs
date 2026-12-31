@@ -26,9 +26,9 @@ fn test_t_and_036_the_notification_is_french_once_french_is_chosen() {
         value: "fr".into(),
     };
     service.handle(french).unwrap();
-    let locked = notice(&["Jeu".into()], "libre à 18:00");
+    let locked = notice(&["Jeu".into()], "libre à 18:00", None, None);
     assert_eq!(locked["title"], "Bloqué : Jeu");
     assert_eq!(locked["text"], "Libre à 18:00");
-    assert_eq!(notice(&[], "")["text"], "Rien n'est bloqué");
+    assert_eq!(notice(&[], "", None, None)["text"], "Rien n'est bloqué");
     let _ = fs::remove_dir_all(&folder);
 }

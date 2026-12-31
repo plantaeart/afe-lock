@@ -132,6 +132,19 @@ impl Sim {
         }));
     }
 
+    /// The face and title the notification would show for these orders.
+    fn notice(&self, orders: &Orders) -> (String, String) {
+        let open = orders.open_until.map(|_| "15:20");
+        let words = notice(
+            &orders.locked,
+            "free at 15:00",
+            orders.focus.as_deref(),
+            open,
+        );
+        let word = |key| words[key].as_str().unwrap().to_owned();
+        (word("face"), word("title"))
+    }
+
     fn lock(&mut self) {
         self.ok(Request::LockNow {
             profile: "p".into(),
@@ -459,4 +472,56 @@ fn t_and_017_a_tag_with_a_random_number_is_not_registered() {
     let said = sim.read(Method::Nfc, None, code("08a1b2c3")).unwrap();
     assert!(said.contains("new number"), "{said}");
     assert!(sim.state().keys.is_empty());
+}
+
+#[test]
+fn test_t_and_037_the_notification_shows_the_face_of_the_state() {
+    let mut sim = Sim::new();
+    let free = sim.look();
+    assert_eq!(sim.notice(&free), ("happy".into(), "AFE lock is on".into()));
+
+    sim.set_up(&[GAME], at_once());
+    let mut profile = sim.state().profiles[0].profile.clone();
+    profile.unlock.gate.methods = [Method::Wait].into();
+    profile.unlock.gate.wait_minutes = 1;
+    sim.ok(Request::SaveProfile(profile));
+    sim.lock();
+    let locked = sim.look();
+    let said = sim.notice(&locked);
+    assert_eq!(said, ("locked".into(), "Locked: game".into()));
+
+    sim.ok(Request::Start(Session {
+        id: "f".into(),
+        name: "Deep".into(),
+        icon: "star".into(),
+        groups: ["fun".to_owned()].into(),
+        mode: Mode::Timer { minutes: 5 },
+        stop: None,
+        devices: Devices::This,
+        on_open: OnOpen::Close,
+    }));
+    let focused = sim.look();
+    assert_eq!(
+        sim.notice(&focused),
+        ("focused".into(), "Focus: Deep".into())
+    );
+
+    // Both end; then the profile is locked again, unlocked by waiting and opened.
+    sim.pass(31 * 60);
+    sim.lock();
+    let target = Target::Profile("p".into());
+    sim.ok(Request::Ask {
+        target: target.clone(),
+        emergency: false,
+    });
+    sim.pass(5 * 60);
+    sim.ok(Request::Confirm { target });
+    sim.ok(Request::Open {
+        profile: "p".into(),
+        choice: Choice::Minutes(15),
+    });
+    let opened = sim.look();
+    let (face, title) = sim.notice(&opened);
+    assert_eq!(face, "open", "{title}");
+    assert!(title.starts_with("Unlocked until "), "{title}");
 }

@@ -569,9 +569,14 @@ pub struct ComplexIntervalEditor {
     on_day: Option<Pick>,
     /// Told which time was tapped: 0 for the first, 1 for the second.
     on_time: Option<Pick>,
+    /// On a 12 hour clock, whether PM is picked for each time.
+    halves: Option<[bool; 2]>,
+    on_half: Option<PickHalf>,
     /// After the two times.
     after: Option<AnyElement>,
 }
+
+type PickHalf = Rc<dyn Fn(&(usize, bool), &mut Window, &mut App)>;
 
 impl ComplexIntervalEditor {
     /// Without card or heading: the page around it already has both.
@@ -600,6 +605,8 @@ impl ComplexIntervalEditor {
             fields: None,
             on_day: None,
             on_time: None,
+            halves: None,
+            on_half: None,
             after: None,
         }
     }
@@ -649,6 +656,21 @@ impl ComplexIntervalEditor {
         self
     }
 
+    /// AM and PM beside each time, `true` being PM.
+    pub fn halves(mut self, pm: [bool; 2]) -> Self {
+        self.halves = Some(pm);
+        self
+    }
+
+    /// Told which time's AM or PM was pressed.
+    pub fn on_half(
+        mut self,
+        handler: impl Fn(&(usize, bool), &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_half = Some(Rc::new(handler));
+        self
+    }
+
     pub fn on_time(mut self, handler: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_time = Some(Rc::new(handler));
         self
@@ -664,6 +686,19 @@ impl RenderOnce for ComplexIntervalEditor {
         let days = match self.on_day {
             Some(pick) => days.on_pick(move |i, window, cx| pick(i, window, cx)),
             None => days,
+        };
+        let half = |part: usize| {
+            let pm = self.halves?[part];
+            let picks = BaseSegmented::new(format!("half-{}-{part}", self.id), ["AM", "PM"])
+                .chosen(usize::from(pm))
+                .disabled(self.locked || self.frozen_times);
+            Some(match &self.on_half {
+                Some(on) => {
+                    let on = on.clone();
+                    picks.on_pick(move |&i, window, cx| on(&(part, i == 1), window, cx))
+                }
+                None => picks,
+            })
         };
         let time = |part: usize, text: SharedString| {
             let button = BaseButton::new((self.id, part + 10), text)
@@ -699,9 +734,23 @@ impl RenderOnce for ComplexIntervalEditor {
             .items_center()
             .gap_2()
             .child(tr!("common.from"))
-            .child(from)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .child(from)
+                    .children(half(0)),
+            )
             .child(tr!("common.to"))
-            .child(to)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .child(to)
+                    .children(half(1)),
+            )
             .children(self.after);
         let card = if self.bare {
             div().flex().flex_col().gap_3()

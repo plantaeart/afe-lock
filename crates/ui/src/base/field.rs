@@ -11,6 +11,7 @@ use gpui_kit::{
     div, point, px,
 };
 
+use super::button::BaseIconButton;
 use super::theme::{Paint, Paints, greyed, hex, icon, live, paint, tokens};
 use crate::catalogue::State;
 use crate::design::control_height;
@@ -196,6 +197,7 @@ pub struct BaseInput {
     disabled: bool,
     narrow: bool,
     error: Option<SharedString>,
+    clear: Option<&'static str>,
 }
 
 impl BaseInput {
@@ -207,7 +209,14 @@ impl BaseInput {
             disabled: false,
             narrow: false,
             error: None,
+            clear: None,
         }
+    }
+
+    /// While something is typed, a "×" at its end empties it; `id` names that button.
+    pub fn clearable(mut self, id: &'static str) -> Self {
+        self.clear = Some(id);
+        self
     }
 
     /// For a few characters, such as a time.
@@ -259,6 +268,18 @@ impl RenderOnce for BaseInput {
             .absolute()
             .size_full()
         });
+        let typed = !self.state.read(cx).value().is_empty();
+        let clear = self.clear.filter(|_| typed && !disabled).map(|id| {
+            let state = self.state.clone();
+            BaseIconButton::new(id, IconName::X, tr!("common.clear"))
+                .inside()
+                .on_click(move |_, window, cx| {
+                    state.update(cx, |state, cx| {
+                        state.set_value("", window, cx);
+                        state.focus(window, cx);
+                    });
+                })
+        });
         let state = self.state.clone();
         let field = div()
             .debug_selector(move || selector.to_string())
@@ -292,15 +313,18 @@ impl RenderOnce for BaseInput {
                     .then(|| slid(&self.state)),
             )
             .child(
-                LibraryInput::new(&self.state)
-                    .appearance(false)
-                    // The whole box takes a hold or a double tap, not only the line of text.
-                    .size_full()
-                    .py_0()
-                    .line_height(px(if tokens.touch { 28. } else { 20. }))
-                    .aria_label(self.name)
-                    .disabled(disabled),
+                div().flex_1().min_w_0().h_full().child(
+                    LibraryInput::new(&self.state)
+                        .appearance(false)
+                        // The whole box takes a hold or a double tap, not only the line of text.
+                        .size_full()
+                        .py_0()
+                        .line_height(px(if tokens.touch { 28. } else { 20. }))
+                        .aria_label(self.name)
+                        .disabled(disabled),
+                ),
             )
+            .children(clear.map(|clear| div().pr(px(1.)).child(clear)))
             .children(watched);
         div()
             .flex()

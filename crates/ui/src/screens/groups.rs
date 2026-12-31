@@ -9,10 +9,10 @@ use gpui_kit::{
 
 use super::editor::Stepper;
 use super::{Action, Backend, Page, Question, Screens, Section, Then, kind_mark};
-use crate::base::{BaseButton, BaseInput, icon_tile, note, subheading};
+use crate::base::{BaseButton, BaseInput, note, subheading};
 use crate::complex::{
     AppFace, AppView, ComplexAppPicker, ComplexEmptyState, ComplexGroupRow, ComplexIconPicker,
-    PickApp,
+    PickApp, picked_icon,
 };
 
 /// Keys of the words table, translated where the steps are drawn.
@@ -228,7 +228,7 @@ impl<B: Backend> Screens<B> {
             .flex()
             .items_center()
             .gap_3()
-            .child(icon_tile(&form.group.icon, 56., cx))
+            .child(picked_icon(&form.group.icon, self.model.phone, cx))
             .child(BaseInput::new(&self.fields.name, tr!("group.name")));
         let icons = ComplexIconPicker::new("group-icon", &ICONS, form.group.icon.clone());
         let icons =
@@ -302,7 +302,8 @@ impl<B: Backend> Screens<B> {
                 }
                 cx.notify();
             }));
-        let search_box = BaseInput::new(&self.fields.search, tr!("field.search_apps"));
+        let search_box =
+            BaseInput::new(&self.fields.search, tr!("field.search_apps")).clearable("clear-search");
         let mut parts = vec![search_box.into_any_element()];
         parts.extend(self.filter_bar(cx));
         parts.push(picker.into_any_element());

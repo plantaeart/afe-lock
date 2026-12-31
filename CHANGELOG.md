@@ -5,6 +5,23 @@ The format is [Keep a Changelog](https://keepachangelog.com); versions follow
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-31
+
+### Added
+
+- A short message after each action (save, delete, lock, unlock, Focus, settings, pairing,
+  keys) and after a refusal, with a line that empties as its time runs out.
+- A "×" in the app search that empties it.
+- On the phone, the notification shows the guard's face for the state: nothing locked, locked,
+  a running Focus, or unlocked for a while.
+
+### Changed
+
+- On a computer, the icons to pick stand ten to a line across the page, and the picked one is
+  bigger, in line with them.
+- On a 12 hour clock, AM and PM are two buttons beside each hour of a schedule.
+- On a computer, pages no longer show the guard at the top right; phones keep it.
+
 ## [0.6.0] - 2026-12-31
 
 ### Added
