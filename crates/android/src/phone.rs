@@ -36,6 +36,10 @@ pub struct Orders {
     pub locked: Vec<String>,
     /// When the last of them is free, UTC seconds; `None` when only stopping ends it.
     pub free_at: Option<i64>,
+    /// The Focus running, by name.
+    pub focus: Option<String>,
+    /// When a profile unlocked for a while locks again, UTC seconds.
+    pub open_until: Option<i64>,
 }
 
 /// The countdown as Android draws it.
@@ -166,22 +170,40 @@ pub enum Read {
     Trouble(Trouble),
 }
 
-/// The words of the app's one notification: what is locked, and when it is free.
-pub fn notice(locked: &[String], free: &str) -> Value {
-    let (title, text) = if locked.is_empty() {
+/// The words and the guard's face of the app's one notification: a running Focus first,
+/// then what is locked, then a profile unlocked until `open`, and else that all is free.
+pub fn notice(locked: &[String], free: &str, focus: Option<&str>, open: Option<&str>) -> Value {
+    let free = || {
+        let mut letters = free.chars();
+        letters
+            .next()
+            .map(|first| first.to_uppercase().chain(letters).collect::<String>())
+            .unwrap_or_default()
+    };
+    let apps = locked.join(", ");
+    let (face, title, text) = if let Some(name) = focus {
+        let text = if apps.is_empty() {
+            free()
+        } else {
+            tr!("phone.locked", apps = apps)
+        };
+        ("focused", tr!("phone.focus", name = name), text)
+    } else if !locked.is_empty() {
+        ("locked", tr!("phone.locked", apps = apps), free())
+    } else if let Some(hour) = open {
         (
+            "open",
+            tr!("phone.unlocked_until", hour = hour),
+            tr!("phone.locks_again").to_owned(),
+        )
+    } else {
+        (
+            "happy",
             tr!("phone.on").to_owned(),
             tr!("phone.nothing_locked").to_owned(),
         )
-    } else {
-        let mut letters = free.chars();
-        let text = letters
-            .next()
-            .map(|first| first.to_uppercase().chain(letters).collect())
-            .unwrap_or_default();
-        (tr!("phone.locked", apps = locked.join(", ")), text)
     };
-    json!({ "title": title, "text": text, "channel": tr!("phone.channel") })
+    json!({ "face": face, "title": title, "text": text, "channel": tr!("phone.channel") })
 }
 
 /// An object was read: without a target it is registered, with one it unlocks. What there
@@ -284,6 +306,8 @@ pub fn look(service: &mut Service<Phone>, seen: Seen, tick: Tick) -> Orders {
     Orders {
         locked,
         free_at,
+        focus: service.focus().map(str::to_owned),
+        open_until: service.open_until(),
         blocked: leave.as_deref().and_then(|app| service.blocked(app)),
         leave,
         countdown: report

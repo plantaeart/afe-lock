@@ -11,6 +11,8 @@ field:
   device_name: Device name
 
 common:
+  dismiss: Close
+  clear: Clear
   labelled: "%{label}: %{value}"
   cancel: Cancel
   save: Save
@@ -538,6 +540,18 @@ view:
   restart: Restart
   get_new_versions: Get new versions from %{url}
 service:
+  group_deleted: Group deleted
+  profile_deleted: Profile deleted
+  focus_deleted: Focus deleted
+  locked: Locked
+  unlocked: Unlocked
+  focus_started: Focus started
+  language: Language changed
+  hours: Clock changed
+  look: Colours changed
+  renamed: Name saved
+  unpaired: Device removed
+  key_removed: Key removed
   stopped: Stopped
   locked_again: Locked again
   group_saved: Group saved
@@ -553,6 +567,9 @@ service:
 tray:
   open: Open %{app}
 phone:
+  focus: "Focus: %{name}"
+  unlocked_until: "Unlocked until %{hour}"
+  locks_again: Your apps lock again then
   "on": AFE lock is on
   locked: "Locked: %{apps}"
   nothing_locked: Nothing is locked

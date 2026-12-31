@@ -129,8 +129,7 @@ impl<B: Backend> Screens<B> {
                 if let Some(stepper) = self.stepper_mut() {
                     stepper.go(step);
                 }
-                self.error = Some(why.into());
-                cx.notify();
+                self.refuse(why.into(), cx);
                 return false;
             }
         }

@@ -651,7 +651,10 @@ impl Backend for Fake {
     fn run(&mut self, action: Action) -> Result<Option<String>, String> {
         let refused = |refusal| Err(said(refusal));
         match action {
-            Action::LockNow { profile, minutes } => self.lock(&profile, minutes),
+            Action::LockNow { profile, minutes } => {
+                self.lock(&profile, minutes);
+                return Ok(Some(tr!("service.locked").into()));
+            }
             Action::Ask { target, emergency } => {
                 if let (true, Target::Profile(id)) = (emergency, &target) {
                     self.urgent.insert(id.clone());
@@ -671,7 +674,10 @@ impl Backend for Fake {
                     return Ok(Some(tr!("service.stopped").into()));
                 }
             },
-            Action::Open { profile, choice } => self.open(&profile, choice),
+            Action::Open { profile, choice } => {
+                self.open(&profile, choice);
+                return Ok(Some(tr!("service.unlocked").into()));
+            }
             Action::Relock(id) => {
                 self.relock(&id);
                 return Ok(Some(tr!("service.locked_again").into()));
@@ -682,11 +688,17 @@ impl Backend for Fake {
                 {
                     device.name = name.trim().to_owned();
                 }
+                return Ok(Some(tr!("service.renamed").into()));
             }
-            Action::SetLanguage(language) => self.model.language = language,
+            Action::SetLanguage(language) => {
+                self.model.language = language;
+                words::speak(language);
+                return Ok(Some(tr!("service.language").into()));
+            }
             Action::SetHours { twelve } => {
                 self.model.twelve = twelve;
                 self.schedule();
+                return Ok(Some(tr!("service.hours").into()));
             }
             Action::SaveGroup(group) => {
                 if group.name.is_empty() {
@@ -713,6 +725,7 @@ impl Backend for Fake {
                     return Err(tr!("error.used_by", names = users.join(", ")));
                 }
                 self.model.groups.retain(|g| g.id != id);
+                return Ok(Some(tr!("service.group_deleted").into()));
             }
             Action::SaveProfile(profile) => {
                 if profile.groups.is_empty() {
@@ -729,6 +742,7 @@ impl Backend for Fake {
             Action::DeleteProfile(id) => {
                 self.model.profiles.retain(|p| p.id != id);
                 self.schedule();
+                return Ok(Some(tr!("service.profile_deleted").into()));
             }
             Action::Start(session) => {
                 self.focused = 0;
@@ -750,8 +764,12 @@ impl Backend for Fake {
                     way,
                 });
                 self.clock();
+                return Ok(Some(tr!("service.focus_started").into()));
             }
-            Action::Stop(_) => self.model.running = None,
+            Action::Stop(_) => {
+                self.model.running = None;
+                return Ok(Some(tr!("service.stopped").into()));
+            }
             Action::Save(session) => {
                 match self.model.saved.iter_mut().find(|s| s.id == session.id) {
                     Some(old) => *old = session,
@@ -759,8 +777,14 @@ impl Backend for Fake {
                 }
                 return Ok(Some(tr!("service.focus_saved").into()));
             }
-            Action::Forget(id) => self.model.saved.retain(|s| s.id != id),
-            Action::SetLook(look) => self.model.look = look,
+            Action::Forget(id) => {
+                self.model.saved.retain(|s| s.id != id);
+                return Ok(Some(tr!("service.focus_deleted").into()));
+            }
+            Action::SetLook(look) => {
+                self.model.look = look;
+                return Ok(Some(tr!("service.look").into()));
+            }
             Action::SetView(view) => self.model.view = view,
             Action::Export(_) => return Ok(Some("Backup written (not really: preview)".into())),
             // The made-up service is always there.
@@ -772,6 +796,7 @@ impl Backend for Fake {
             }
             Action::RemoveKey(method) => {
                 self.model.keys.remove(&method);
+                return Ok(Some(tr!("service.key_removed").into()));
             }
             Action::Pair => self.model.code = Some(CODE.into()),
             Action::CancelPair => self.model.code = None,
@@ -779,6 +804,7 @@ impl Backend for Fake {
             Action::Unpair(id) => {
                 self.model.devices.retain(|device| device.id != id);
                 self.model.apps.retain(|app| app.device.is_none());
+                return Ok(Some(tr!("service.unpaired").into()));
             }
             Action::Allow(permission) => self.model.missing.retain(|&p| p != permission),
             Action::AllowLocalNetwork => self.model.local_off = false,

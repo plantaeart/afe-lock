@@ -200,7 +200,7 @@ impl Device {
     pub fn switch_service(&self, on: bool) {
         let runs = || {
             let state = self.shell("dumpsys accessibility");
-            state.contains("label=AFE lock,") && state.contains("Crashed services:{}")
+            state.contains("label=AFE lock TEST,") && state.contains("Crashed services:{}")
         };
         self.set_service(on);
         // Android may leave it marked as crashed after the kill of an earlier install,
@@ -236,7 +236,7 @@ impl Device {
             self.reaches(10, || {
                 !self
                     .shell("dumpsys accessibility")
-                    .contains("label=AFE lock,")
+                    .contains("label=AFE lock TEST,")
             });
             sleep(Duration::from_secs(3));
         }

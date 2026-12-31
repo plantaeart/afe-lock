@@ -18,10 +18,10 @@ The rules are in `specs/spec-template.yaml`; the method is the `afe-spec` skill.
 | AND | 0 | 5 | 0 | 0 | 0 | 5 |
 | SYNC | 0 | 1 | 1 | 0 | 0 | 2 |
 | HARD | 0 | 0 | 0 | 0 | 0 | 0 |
-| UI | 0 | 1 | 5 | 0 | 0 | 6 |
+| UI | 0 | 1 | 6 | 0 | 0 | 7 |
 | OPS | 0 | 0 | 0 | 0 | 0 | 0 |
 
-Test codes in test names: UNIT 111, GUI 145, AND 4, DESK 75.
+Test codes in test names: UNIT 111, GUI 153, AND 5, DESK 76.
 
 ## CORE
 
@@ -91,3 +91,4 @@ Screens, palettes, messages, accessibility.
 | `S-UI-004` | Groups and profiles | implemented, high | Groups of apps with an icon, made in three steps, and profiles that say how each group locks. |
 | `S-UI-005` | Focus and settings | approved, normal | Start and follow focus sessions; choose the colours; export and import a backup. |
 | `S-UI-006` | Languages | implemented, normal | The app speaks English or French, follows the device by default, and is chosen in Settings; a new language is one file of words. |
+| `S-UI-007` | Messages that say what happened | implemented | A short message says what each action did, or why it was refused, and goes by itself. |

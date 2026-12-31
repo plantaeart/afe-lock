@@ -1,11 +1,12 @@
 use afe_lock_core::tr;
+use gpui_kit::assets::IconName;
 use gpui_kit::{
     AnyElement, AnyView, App, AppContext as _, ClickEvent, Context, ElementId,
     InteractiveElement as _, IntoElement, ParentElement, Render, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, div, px,
+    StatefulInteractiveElement as _, Styled as _, Window, div, px, relative,
 };
 
-use super::button::{BaseButton, Click};
+use super::button::{BaseButton, BaseIconButton, Click};
 use super::theme::{heading, hex, icon, note, tokens};
 use crate::catalogue::State;
 use crate::design::Tone;
@@ -193,6 +194,11 @@ impl RenderOnce for BaseDialog {
 pub struct BaseToast {
     tone: Tone,
     text: SharedString,
+    /// Its place among the messages shown, the oldest first.
+    place: usize,
+    /// What is left of its time, from 1 to 0.
+    left: f32,
+    on_close: Option<Click>,
 }
 
 impl BaseToast {
@@ -200,7 +206,30 @@ impl BaseToast {
         BaseToast {
             tone,
             text: text.into(),
+            place: 0,
+            left: 1.,
+            on_close: None,
         }
+    }
+
+    pub fn place(mut self, place: usize) -> Self {
+        self.place = place;
+        self
+    }
+
+    /// The part of its time left, drawn as a line at its bottom.
+    pub fn left(mut self, left: f32) -> Self {
+        self.left = left.clamp(0., 1.);
+        self
+    }
+
+    /// Gives it a "×" that takes it away.
+    pub fn on_close(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_close = Some(Box::new(handler));
+        self
     }
 }
 
@@ -208,8 +237,24 @@ impl RenderOnce for BaseToast {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let c = tokens(cx).c;
         let color = hex(self.tone.color(c));
+        let place = self.place;
+        let close = self.on_close.map(|close| {
+            BaseIconButton::new(("toast-close", place), IconName::X, tr!("common.dismiss"))
+                .inside()
+                .on_click(close)
+        });
+        let line = div()
+            .debug_selector(move || format!("toast-line-{place}"))
+            .absolute()
+            .left_0()
+            .bottom_0()
+            .h(px(3.))
+            .w(relative(self.left))
+            .bg(color);
         div()
-            .debug_selector(|| "toast".into())
+            .debug_selector(move || format!("toast-{place}"))
+            .relative()
+            .overflow_hidden()
             .flex()
             .items_center()
             .gap_3()
@@ -223,8 +268,10 @@ impl RenderOnce for BaseToast {
             .bg(hex(c.surface))
             .text_color(hex(c.text))
             .shadow_lg()
-            .child(div().text_color(color).child(icon(self.tone.icon(), 18.)))
+            .child(div().text_color(color).child(icon(self.tone.sign(), 18.)))
             // A long message goes on a second line.
             .child(div().flex_1().min_w_0().child(self.text))
+            .children(close)
+            .child(line)
     }
 }

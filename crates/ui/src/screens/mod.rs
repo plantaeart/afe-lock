@@ -12,7 +12,7 @@ mod model;
 mod profiles;
 mod settings;
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use afe_lock_core::{Id, Platform, tr, words};
 use gpui_kit::assets::IconName;
@@ -111,6 +111,15 @@ enum Then {
     LeaveGroup,
 }
 
+/// A message on screen, and when it goes.
+struct Said {
+    id: u64,
+    tone: Tone,
+    text: SharedString,
+    since: Instant,
+    life: Duration,
+}
+
 /// One page: what stays at the top, what scrolls and what floats over it.
 struct Page {
     header: ComplexPageHeader,
@@ -145,6 +154,8 @@ pub struct Screens<B: Backend> {
     model: Model,
     section: Section,
     fields: Fields,
+    /// PM or not, for each hour field on a 12 hour clock.
+    pm: [[bool; 2]; INTERVALS],
     lock: Option<home::LockAsk>,
     group: Option<groups::GroupForm>,
     profile: Option<profiles::ProfileForm>,
@@ -153,8 +164,9 @@ pub struct Screens<B: Backend> {
     /// On a phone, the card whose "⋮" menu is open.
     menu: Option<(&'static str, usize)>,
     error: Option<SharedString>,
-    toast: Option<SharedString>,
-    toast_turns: u8,
+    toasts: Vec<Said>,
+    /// How many messages there have been: each has a number of its own.
+    said: u64,
     /// Whether the bar of a finished download is leaving, and the wait before it does.
     synced: Option<(bool, Task<()>)>,
     /// How many cards fit side by side.
@@ -260,6 +272,7 @@ impl<B: Backend> Screens<B> {
             model,
             section: Section::default(),
             fields,
+            pm: Default::default(),
             lock: None,
             group: None,
             profile: None,
@@ -267,8 +280,8 @@ impl<B: Backend> Screens<B> {
             question: None,
             menu: None,
             error: None,
-            toast: None,
-            toast_turns: 0,
+            toasts: Vec::new(),
+            said: 0,
             columns: 3,
             scroll: (0, ScrollHandle::new()),
             later: false,
@@ -339,7 +352,13 @@ impl<B: Backend> Screens<B> {
             let at_end = field.read(cx).cursor() == typed.len();
             let deleted = last.len() == typed.len() + 1 && last.starts_with(&typed);
             if at_end && !deleted {
-                let masked = mask_hour(&typed, this.model.twelve);
+                let (masked, pm) = mask_hour(&typed, this.model.twelve);
+                if let Some(pm) = pm
+                    && let Some(kept) = this.pm.get_mut(interval).and_then(|i| i.get_mut(part))
+                {
+                    *kept = pm;
+                    cx.notify();
+                }
                 if masked != typed {
                     typed = masked;
                     Self::set(field, &typed, window, cx);
@@ -350,7 +369,7 @@ impl<B: Backend> Screens<B> {
                 ends,
             }) = &this.unfolded
                 && *open == interval
-                && let Some(at) = parse_hour(&typed)
+                && let Some(at) = this.hour_of(&typed, interval, part)
             {
                 ends[part].set(at, cx);
             }
@@ -498,10 +517,6 @@ impl<B: Backend> Screens<B> {
 
     fn tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.backend.tick();
-        self.toast_turns = self.toast_turns.saturating_sub(1);
-        if self.toast_turns == 0 {
-            self.toast = None;
-        }
         self.refresh(window, cx);
     }
 
@@ -552,26 +567,131 @@ impl<B: Backend> Screens<B> {
         BaseMenu::new((kind, index), open, toggle).item(action)
     }
 
-    /// Asks the backend; a refusal stays on screen next to what was asked.
+    /// Asks the backend and says how it went; a refusal also stays on screen next to what
+    /// was asked.
     fn run(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.ask_backend(action, true, window, cx)
+    }
+
+    /// One step of several: only its refusal is said, the last step says how all went.
+    fn run_step(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.ask_backend(action, false, window, cx)
+    }
+
+    fn ask_backend(
+        &mut self,
+        action: Action,
+        aloud: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let restarts = matches!(action, Action::Restart);
         let done = self.backend.run(action);
         if restarts && done.is_ok() {
             // The new one has been started: this one makes way.
             cx.quit();
         }
+        // Read again first: what it says is in the language it may just have chosen.
+        self.refresh(window, cx);
         match &done {
             Ok(said) => {
                 self.error = None;
-                if let Some(said) = said {
-                    self.toast = Some(said.clone().into());
-                    self.toast_turns = 3;
+                if let Some(said) = said.as_ref().filter(|_| aloud) {
+                    let tone = if said == tr!("service.not_saved_yet") {
+                        Tone::Warning
+                    } else {
+                        Tone::Open
+                    };
+                    self.say(tone, said.clone().into(), cx);
                 }
             }
-            Err(refusal) => self.error = Some(refusal.clone().into()),
+            Err(refusal) => self.refuse(refusal.clone().into(), cx),
         }
-        self.refresh(window, cx);
         done.is_ok()
+    }
+
+    /// Says why something was refused, where it was asked and in a message.
+    fn refuse(&mut self, why: SharedString, cx: &mut Context<Self>) {
+        self.error = Some(why.clone());
+        self.say(Tone::Error, why, cx);
+    }
+
+    /// Puts a message up, the three newest staying, and takes it away when its time is up.
+    fn say(&mut self, tone: Tone, text: SharedString, cx: &mut Context<Self>) {
+        let life = Duration::from_secs(if tone == Tone::Error { 6 } else { 3 });
+        self.said += 1;
+        let id = self.said;
+        if self.toasts.len() == 3 {
+            self.toasts.remove(0);
+        }
+        self.toasts.push(Said {
+            id,
+            tone,
+            text,
+            since: cx.background_executor().now(),
+            life,
+        });
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(life).await;
+            // A window that is gone has no message left to take away.
+            this.update(cx, |this, cx| this.unsay(id, cx)).ok();
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn unsay(&mut self, id: u64, cx: &mut Context<Self>) {
+        self.toasts.retain(|said| said.id != id);
+        cx.notify();
+    }
+
+    /// The messages on screen, the newest last.
+    pub fn toasts(&self) -> impl Iterator<Item = (Tone, &str)> {
+        self.toasts
+            .iter()
+            .map(|said| (said.tone, said.text.as_ref()))
+    }
+
+    /// The messages, the newest at the bottom, each with the time it has left.
+    fn toast_stack(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let now = cx.background_executor().now();
+        let still = cx.reduce_motion();
+        if !still {
+            // The lines move between the seconds.
+            window.request_animation_frame();
+        }
+        let messages = self.toasts.iter().enumerate().map(|(place, said)| {
+            let mut left = said
+                .life
+                .saturating_sub(now.saturating_duration_since(said.since))
+                .as_secs_f32();
+            if still {
+                left = left.ceil();
+            }
+            let id = said.id;
+            let toast = BaseToast::new(said.tone, said.text.clone())
+                .place(place)
+                .left(left / said.life.as_secs_f32());
+            let toast = if said.tone == Tone::Error {
+                toast.on_close(cx.listener(move |this, _, _, cx| this.unsay(id, cx)))
+            } else {
+                toast
+            };
+            appear(
+                ElementId::NamedInteger("said".into(), id),
+                Motion::Popup,
+                toast,
+                cx,
+            )
+        });
+        div()
+            .debug_selector(|| "toast".into())
+            .flex()
+            .flex_col()
+            .items_end()
+            .gap_2()
+            .max_w_full()
+            .children(messages)
     }
 
     /// A click that asks the backend for `action`.
@@ -986,6 +1106,7 @@ impl<B: Backend> Render for Screens<B> {
             Section::Focus => self.focus_page(cx),
             Section::Settings => self.settings(window, cx),
         };
+        let header = header.guard(self.model.phone);
         // A phone with the permission off says it on Home, with the way to turn it on.
         let off = self.model.phone && self.model.missing.contains(&Permission::Accessibility);
         // Without its first letter: the service may have capitalised it.
@@ -1014,9 +1135,7 @@ impl<B: Backend> Render for Screens<B> {
         let barred = bottom.is_some();
         let leaving = self.synced.as_ref().is_some_and(|(leaving, _)| *leaving);
         let syncing = self.model.sync.is_some() && !leaving;
-        let toast = self.toast.clone().map(|text| {
-            let id = ElementId::Name(text.clone());
-            let toast = appear(id, Motion::Popup, BaseToast::new(Tone::Open, text), cx);
+        let toasts = (!self.toasts.is_empty()).then(|| {
             // Above the buttons of an editor, or a phone's section bar.
             let above = if actions.is_some() {
                 100.
@@ -1025,7 +1144,7 @@ impl<B: Backend> Render for Screens<B> {
             } else {
                 16.
             };
-            // Both sides set: a narrow phone narrows the message.
+            // Both sides set: a narrow phone narrows the messages.
             div()
                 .absolute()
                 .bottom(px(above + if syncing { 64. } else { 0. }))
@@ -1033,7 +1152,7 @@ impl<B: Backend> Render for Screens<B> {
                 .right(px(16.))
                 .flex()
                 .justify_end()
-                .child(toast)
+                .child(self.toast_stack(window, cx))
         });
         let dialog = self
             .dialog(cx)
@@ -1145,7 +1264,7 @@ impl<B: Backend> Render for Screens<B> {
             .text_size(px(15.))
             .child(div().flex().flex_1().min_h_0().children(side).child(main))
             .children(bottom)
-            .children(toast)
+            .children(toasts)
             .children(dialog)
     }
 }

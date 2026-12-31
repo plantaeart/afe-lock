@@ -18,15 +18,16 @@ use super::editor::Stepper;
 use super::folding::Shown;
 use super::home::lock_word;
 use super::{
-    Action, AppItem, Backend, INTERVALS, Page, Question, Screens, Then, hour_words, parse_hour,
+    Action, AppItem, Backend, INTERVALS, Page, Question, Screens, Then, hour_digits, hour_words,
+    parse_hour,
 };
 use crate::base::{
     BaseButton, BaseDialog, BaseDuration, BaseFold, BaseInput, BaseSegmented, BaseSwitch, BaseTile,
-    BaseWheel, TextState, Turned, app_icon, appear, hex, icon, icon_tile, note, subheading, tokens,
+    BaseWheel, TextState, Turned, app_icon, appear, hex, icon, note, subheading, tokens,
 };
 use crate::complex::{
     ComplexEmptyState, ComplexIconPicker, ComplexIntervalEditor, ComplexProfileRow, ComplexRuleRow,
-    ComplexSection,
+    ComplexSection, picked_icon,
 };
 use crate::design::{Motion, glyph, time_words};
 
@@ -417,10 +418,9 @@ impl<B: Backend> Screens<B> {
         Self::set(&self.fields.name, &profile.name, window, cx);
         let message = profile.message.clone().unwrap_or_default();
         Self::set(&self.fields.message, &message, window, cx);
-        for (weekly, (from, to)) in profile.weekly.iter().zip(&self.fields.times) {
-            let twelve = self.model.twelve;
-            Self::set(from, &hour_words(weekly.from, twelve), window, cx);
-            Self::set(to, &hour_words(weekly.to, twelve), window, cx);
+        for (interval, weekly) in profile.weekly.iter().enumerate() {
+            self.write_hour(interval, 0, weekly.from, window, cx);
+            self.write_hour(interval, 1, weekly.to, window, cx);
         }
         let own = profile.unlock.gate.confirm_minutes;
         let confirm = (own != 5).then(|| self.page_wheels("confirm", own, cx));
@@ -506,14 +506,14 @@ impl<B: Backend> Screens<B> {
             rule.daily_minutes = None;
             rule.app_minutes.clear();
         }
-        for (on, (from, to)) in form.days.iter().zip(&self.fields.times) {
+        for (interval, on) in form.days.iter().enumerate().take(INTERVALS) {
             let days: Vec<Weekday> = EVERY_DAY
                 .iter()
                 .zip(on)
                 .filter_map(|(&day, &on)| on.then_some(day))
                 .collect();
-            let hour = |field| parse_hour(&Self::typed(field, cx));
-            let (Some(from), Some(to)) = (hour(from), hour(to)) else {
+            let hour = |part| self.hour_at(interval, part, cx);
+            let (Some(from), Some(to)) = (hour(0), hour(1)) else {
                 let like = if self.model.twelve {
                     tr!("profile.like_12")
                 } else {
@@ -604,7 +604,7 @@ impl<B: Backend> Screens<B> {
                     self.profile = None;
                 }
             }
-            Err(why) => self.error = Some(why.into()),
+            Err(why) => self.refuse(why.into(), cx),
         }
         cx.notify();
     }
@@ -618,9 +618,10 @@ impl<B: Backend> Screens<B> {
             .flex()
             .items_center()
             .gap_3()
-            .child(icon_tile(&form.profile.icon, 56., cx))
+            .child(picked_icon(&form.profile.icon, self.model.phone, cx))
             .child(BaseInput::new(&self.fields.name, tr!("profile.name_label")));
         let icons = ComplexIconPicker::new("profile-icon", &ICONS, form.profile.icon.clone())
+            .phone(self.model.phone)
             .on_pick(cx.listener(|this, index: &usize, _, cx| {
                 if let (Some(form), Some(&icon)) = (&mut this.profile, ICONS.get(*index)) {
                     form.profile.icon = icon.into();
@@ -646,11 +647,10 @@ impl<B: Backend> Screens<B> {
                     .on_click(cx.listener(move |this, _, window, cx| {
                         let (name, icon, days, from, to) = STARTS[index];
                         Self::set(&this.fields.name, words::tr(name), window, cx);
-                        if let Some((f, t)) = this.fields.times.first() {
-                            let twelve = this.model.twelve;
-                            let shown = |text| parse_hour(text).map(|at| hour_words(at, twelve));
-                            Self::set(f, &shown(from).unwrap_or_default(), window, cx);
-                            Self::set(t, &shown(to).unwrap_or_default(), window, cx);
+                        for (part, text) in [from, to].into_iter().enumerate() {
+                            if let Some(at) = parse_hour(text) {
+                                this.write_hour(0, part, at, window, cx);
+                            }
                         }
                         if let Some(form) = &mut this.profile {
                             form.profile.icon = icon.into();
@@ -698,10 +698,7 @@ impl<B: Backend> Screens<B> {
 
     /// Opens the wheels on the hour that was tapped.
     pub(super) fn pick_hour(&mut self, interval: usize, part: usize, cx: &mut Context<Self>) {
-        let Some(field) = self.hour_field(interval, part) else {
-            return;
-        };
-        let now = parse_hour(&Self::typed(&field, cx)).unwrap_or_default();
+        let now = self.hour_at(interval, part, cx).unwrap_or_default();
         let wheels = HourWheels::new("wheel", now, self.model.twelve, cx);
         self.wheel = Some(HourPick {
             interval,
@@ -743,15 +740,12 @@ impl<B: Backend> Screens<B> {
             return;
         }
         let ends = [(0, "from"), (1, "to")].map(|(part, name)| {
-            let at = self
-                .hour_field(interval, part)
-                .and_then(|field| parse_hour(&Self::typed(&field, cx)))
-                .unwrap_or_default();
+            let at = self.hour_at(interval, part, cx).unwrap_or_default();
             let wheels = HourWheels::new(name, at, self.model.twelve, cx);
             for wheel in wheels.all() {
                 wheel.update(cx, |wheel, _| wheel.guard());
                 cx.subscribe_in(wheel, window, move |this, _, _: &Turned, window, cx| {
-                    this.write_hour(part, window, cx);
+                    this.write_turned(part, window, cx);
                 })
                 .detach();
             }
@@ -762,15 +756,59 @@ impl<B: Backend> Screens<B> {
         cx.notify();
     }
 
+    /// Writes an hour in its field, and picks its AM or PM.
+    fn write_hour(
+        &mut self,
+        interval: usize,
+        part: usize,
+        at: NaiveTime,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(field) = self.hour_field(interval, part) else {
+            return;
+        };
+        self.pm[interval][part] = at.hour() >= 12;
+        Self::set(&field, &hour_digits(at, self.model.twelve), window, cx);
+    }
+
+    /// The hour `typed` in a field says, with its AM or PM on a 12 hour clock.
+    pub(super) fn hour_of(&self, typed: &str, interval: usize, part: usize) -> Option<NaiveTime> {
+        if !self.model.twelve {
+            return parse_hour(typed);
+        }
+        let half = if self.pm[interval][part] { "PM" } else { "AM" };
+        parse_hour(&format!("{typed} {half}"))
+    }
+
+    fn hour_at(&self, interval: usize, part: usize, cx: &Ui) -> Option<NaiveTime> {
+        let field = self.hour_field(interval, part)?;
+        self.hour_of(&Self::typed(&field, cx), interval, part)
+    }
+
+    /// AM or PM was pressed beside an hour.
+    fn pick_half(&mut self, interval: usize, part: usize, pm: bool, cx: &mut Context<Self>) {
+        self.pm[interval][part] = pm;
+        if let Some(Unfolded::Hours {
+            interval: open,
+            ends,
+        }) = &self.unfolded
+            && *open == interval
+            && let Some(at) = self.hour_at(interval, part, cx)
+        {
+            ends[part].set(at, cx);
+        }
+        self.error = None;
+        cx.notify();
+    }
+
     /// Writes the hour an unfolded end was turned to.
-    fn write_hour(&mut self, part: usize, window: &mut Window, cx: &mut Context<Self>) {
+    fn write_turned(&mut self, part: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(Unfolded::Hours { interval, ends }) = &self.unfolded else {
             return;
         };
-        let at = ends[part].time(cx);
-        if let Some(field) = self.hour_field(*interval, part) {
-            Self::set(&field, &hour_words(at, self.model.twelve), window, cx);
-        }
+        let (interval, at) = (*interval, ends[part].time(cx));
+        self.write_hour(interval, part, at, window, cx);
         self.error = None;
         cx.notify();
     }
@@ -815,6 +853,11 @@ impl<B: Backend> Screens<B> {
         })
     }
 
+    /// Whether PM is picked beside each of the two hours.
+    pub fn hours_pm(&self, interval: usize) -> [bool; 2] {
+        self.pm.get(interval).copied().unwrap_or_default()
+    }
+
     fn hour_field(&self, interval: usize, part: usize) -> Option<Entity<TextState>> {
         let (from, to) = self.fields.times.get(interval)?;
         Some(if part == 0 { from } else { to }.clone())
@@ -826,9 +869,7 @@ impl<B: Backend> Screens<B> {
             return;
         };
         let at = pick.wheels.time(cx);
-        if let Some(field) = self.hour_field(pick.interval, pick.part) {
-            Self::set(&field, &hour_words(at, self.model.twelve), window, cx);
-        }
+        self.write_hour(pick.interval, pick.part, at, window, cx);
         self.error = None;
         cx.notify();
     }
@@ -1186,6 +1227,15 @@ impl<B: Backend> Screens<B> {
                     }));
                 editor.fields(from, to).after(pick)
             };
+            let editor = if self.model.twelve {
+                editor.halves(self.pm[index]).on_half(cx.listener(
+                    move |this, &(part, pm): &(usize, bool), _, cx| {
+                        this.pick_half(index, part, pm, cx);
+                    },
+                ))
+            } else {
+                editor
+            };
             let editor = editor
                 .kept(saved.map_or([false; 7], days_of))
                 .frozen_times(saved.is_some())
@@ -1232,12 +1282,9 @@ impl<B: Backend> Screens<B> {
                 };
                 let index = form.days.len();
                 form.days.push(std::array::from_fn(|day| day < 5));
-                if let Some((from, to)) = this.fields.times.get(index) {
-                    let twelve = this.model.twelve;
-                    for (field, hour) in [(from, 9), (to, 17)] {
-                        let at = NaiveTime::from_hms_opt(hour, 0, 0).unwrap_or_default();
-                        Self::set(field, &hour_words(at, twelve), window, cx);
-                    }
+                for (part, hour) in [(0, 9), (1, 17)] {
+                    let at = NaiveTime::from_hms_opt(hour, 0, 0).unwrap_or_default();
+                    this.write_hour(index, part, at, window, cx);
                 }
                 cx.notify();
             }));
@@ -1269,6 +1316,7 @@ impl<B: Backend> Screens<B> {
             if let Some((f, t)) = self.fields.times.get(index + slot) {
                 Self::set(f, from, window, cx);
                 Self::set(t, to, window, cx);
+                self.pm[index + slot] = self.pm[index + slot + 1];
             }
         }
         self.error = None;

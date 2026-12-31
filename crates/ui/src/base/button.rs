@@ -406,6 +406,7 @@ pub struct BaseIconButton {
     preview: Option<State>,
     on: bool,
     disabled: bool,
+    inside: bool,
     on_click: Option<Click>,
 }
 
@@ -418,8 +419,15 @@ impl BaseIconButton {
             preview: None,
             on: false,
             disabled: false,
+            inside: false,
             on_click: None,
         }
+    }
+
+    /// Small enough to sit inside a field or a message, within its edge.
+    pub fn inside(mut self) -> Self {
+        self.inside = true;
+        self
     }
 
     pub fn preview(mut self, state: State) -> Self {
@@ -458,7 +466,8 @@ impl RenderOnce for BaseIconButton {
                 text: hex(c.text),
             };
         }
-        let side = px(control_height(tokens(cx).touch));
+        let edge = if self.inside { 6. } else { 0. };
+        let side = px(control_height(tokens(cx).touch) - edge);
         let id = self.id.clone();
         let element = div()
             .id(self.id.clone())

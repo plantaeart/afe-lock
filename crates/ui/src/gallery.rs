@@ -489,7 +489,8 @@ impl Gallery {
                             "Profiles",
                             "What gets blocked, when, and how to get out.",
                         )
-                        .action(button),
+                        .action(button)
+                        .guard(true),
                     )
                     .into_any_element()
             }

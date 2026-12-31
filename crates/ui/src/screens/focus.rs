@@ -13,9 +13,9 @@ use gpui_kit::{
 
 use super::editor::Stepper;
 use super::{Action, Backend, Page, Question, Running, Screens, Then, Way};
-use crate::base::{BaseButton, BaseInput, BaseSegmented, icon_tile, note, subheading};
+use crate::base::{BaseButton, BaseInput, BaseSegmented, note, subheading};
 use crate::complex::{
-    AppFace, ComplexFocusCard, ComplexFocusTimer, ComplexIconPicker, ComplexSection,
+    AppFace, ComplexFocusCard, ComplexFocusTimer, ComplexIconPicker, ComplexSection, picked_icon,
 };
 
 /// Keys of the words table, translated where the steps are drawn.
@@ -224,7 +224,7 @@ impl<B: Backend> Screens<B> {
             .flex()
             .items_center()
             .gap_3()
-            .child(icon_tile(&form.session.icon, 56., cx))
+            .child(picked_icon(&form.session.icon, self.model.phone, cx))
             .child(BaseInput::new(&self.fields.name, tr!("focus.name")));
         let icons = ComplexIconPicker::new(
             "focus-icon",
@@ -601,15 +601,14 @@ impl<B: Backend> Screens<B> {
         let has = |screens: &Self, id: &str| screens.model.groups.iter().any(|g| g.id == id);
         for group in made {
             // A group made before keeps the apps it has now.
-            if !has(self, &group.id) && !self.run(Action::SaveGroup(group), window, cx) {
+            if !has(self, &group.id) && !self.run_step(Action::SaveGroup(group), window, cx) {
                 return;
             }
         }
         let ids = ready.kinds.iter().map(|kind| kind.group_id());
         let groups: BTreeSet<_> = ids.filter(|id| has(self, id)).collect();
         if groups.is_empty() {
-            self.error = Some(tr!("focus.no_app_found").into());
-            cx.notify();
+            self.refuse(tr!("focus.no_app_found").into(), cx);
             return;
         }
         let devices = if self.model.devices.is_empty() {
@@ -618,7 +617,7 @@ impl<B: Backend> Screens<B> {
             Devices::Both
         };
         let session = ready.session(groups, devices);
-        if self.run(Action::Save(session.clone()), window, cx) {
+        if self.run_step(Action::Save(session.clone()), window, cx) {
             self.run(Action::Start(session), window, cx);
         }
     }

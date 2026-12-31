@@ -16,7 +16,7 @@ use crate::base::{
     BaseProgressBar, BaseProgressRing, BaseTile, BaseTooltip, app_icon, drawing, hex, hue, icon,
     icon_tile, note, subheading, tokens,
 };
-use crate::design::{Hue, glyph};
+use crate::design::{Hue, Tier, glyph, tier};
 use crate::face::{Face, face};
 
 const SIREN: &str = include_str!("../../../../assets/icons/siren.svg");
@@ -1014,6 +1014,37 @@ impl RenderOnce for ComplexFocusCard {
 type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 type Pick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 
+/// The picked icon's preview, beside its name: bigger on a computer, over the left column.
+pub fn picked_icon(name: &str, phone: bool, cx: &App) -> impl IntoElement {
+    if phone {
+        return div().child(icon_tile(name, 56., cx));
+    }
+    // A tile's edge and padding lie around its square: the preview starts where those do.
+    div()
+        .flex_none()
+        .ml(px(TILE_EDGE))
+        .debug_selector(|| "picked-icon".into())
+        .child(icon_tile(name, 80., cx))
+}
+
+/// A computer's icon to pick: its square, and the edge and padding around it.
+const SQUARE: f32 = 56.;
+const TILE_EDGE: f32 = 6.;
+const TILE: f32 = SQUARE + 2. * TILE_EDGE;
+
+/// How many tiles a computer's line holds, in a window this wide: ten, fewer when narrow.
+fn per_line(window: &Window) -> usize {
+    let width = f32::from(window.viewport_size().width);
+    let side = match tier(width) {
+        Tier::Desktop => 212.,
+        Tier::Tablet => 76.,
+        Tier::Mobile => 0.,
+    };
+    // The page: at most 880, less its margins.
+    let line = (width - side).min(880.) - f32::from(window.rem_size()) * 3.;
+    (((line + 4.) / (TILE + 4.)) as usize).clamp(1, 10)
+}
+
 /// The icons a group or a profile can have, ten to a line, fewer when narrow.
 #[derive(IntoElement)]
 pub struct ComplexIconPicker {
@@ -1053,10 +1084,11 @@ impl ComplexIconPicker {
 }
 
 impl RenderOnce for ComplexIconPicker {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let square = if self.phone { 34. } else { SQUARE };
         let tiles = self.icons.iter().enumerate().map(|(index, &name)| {
             let tile = BaseTile::new((self.id, index), name, self.chosen.as_ref() == name)
-                .child(icon_tile(name, 34., cx));
+                .child(icon_tile(name, square, cx));
             match &self.on_pick {
                 Some(pick) => {
                     let pick = pick.clone();
@@ -1068,13 +1100,18 @@ impl RenderOnce for ComplexIconPicker {
         if self.phone {
             return super::centred_grid(6, tiles);
         }
-        // Each tile is 34 plus its edge and padding: ten of them and the gaps between.
-        div()
-            .flex()
-            .flex_wrap()
-            .gap_1()
-            .w_full()
-            .max_w(px(10. * 46. + 9. * 4.))
-            .children(tiles)
+        // Full lines, from one edge of the page to the other.
+        let per = per_line(window);
+        let mut tiles: Vec<AnyElement> = tiles.map(IntoElement::into_any_element).collect();
+        // The last line keeps the columns of the others.
+        tiles.resize_with(tiles.len().next_multiple_of(per), || {
+            div().w(px(TILE)).into_any_element()
+        });
+        let mut tiles = tiles.into_iter();
+        let lines = std::iter::from_fn(move || {
+            let line: Vec<_> = tiles.by_ref().take(per).collect();
+            (!line.is_empty()).then(|| div().flex().justify_between().children(line))
+        });
+        div().flex().flex_col().gap_1().w_full().children(lines)
     }
 }
