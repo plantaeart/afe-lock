@@ -32,9 +32,9 @@ impl Update {
     /// What the header offers to do about it.
     pub fn action(&self) -> Option<&'static str> {
         match self {
-            Update::Out(_) => Some("Update"),
-            Update::Busy(_) => Some("Updating..."),
-            Update::Done(_) => Some("Restart"),
+            Update::Out(_) => Some(crate::tr!("view.update")),
+            Update::Busy(_) => Some(crate::tr!("view.updating")),
+            Update::Done(_) => Some(crate::tr!("view.restart")),
             _ => None,
         }
     }
@@ -61,7 +61,7 @@ impl Update {
             (_, Ok(Some(version))) => Update::Out(version),
             (Some(kept @ Update::Out(_)), _) => kept,
             (_, Ok(None)) => Update::Latest,
-            (_, Err(why)) => Update::Failed(format!("Could not check: {why}")),
+            (_, Err(why)) => Update::Failed(crate::tr!("error.check_failed", why = why)),
         }
     }
 }

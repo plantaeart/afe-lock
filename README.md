@@ -19,6 +19,7 @@ No account, no ads, no tracking.
 - **Profiles** lock groups of apps: on a weekly schedule, once a daily time is used up, or right now.
 - **Getting out takes effort.** Unlock by waiting, or with a barcode or NFC tag you keep far away (not yet tried on a real phone). An emergency unlock is there once a week.
 - **Focus** sessions: timer, Pomodoro or stopwatch, with three ready-made ones.
+- **English or French**, following your device or chosen in Settings.
 - **Phone and computer together:** pair them from Settings with a QR code and they share profiles, locks and time used. Run the same version on both.
 
 ## Install

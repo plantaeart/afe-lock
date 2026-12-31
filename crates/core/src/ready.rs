@@ -18,21 +18,21 @@ pub enum AppKind {
 }
 
 impl AppKind {
-    /// The name of the group made for it, and its icon.
+    /// The key of the name of the group made for it, and its icon.
     fn group(self) -> (&'static str, &'static str) {
         match self {
-            AppKind::Social => ("Social", "users"),
-            AppKind::Games => ("Games", "gamepad-2"),
-            AppKind::Video => ("Video", "tv"),
-            AppKind::Shopping => ("Shopping", "shopping-bag"),
-            AppKind::Messaging => ("Messaging", "message-circle"),
-            AppKind::News => ("News", "newspaper"),
+            AppKind::Social => ("ready.social", "users"),
+            AppKind::Games => ("ready.games", "gamepad-2"),
+            AppKind::Video => ("ready.video", "tv"),
+            AppKind::Shopping => ("ready.shopping", "shopping-bag"),
+            AppKind::Messaging => ("ready.messaging", "message-circle"),
+            AppKind::News => ("ready.news", "newspaper"),
         }
     }
 
     /// The id of that group: the same on every device, so it is made once.
     pub fn group_id(self) -> Id {
-        format!("ready-{}", self.group().0.to_lowercase())
+        format!("ready-{}", &self.group().0["ready.".len()..])
     }
 }
 
@@ -84,6 +84,7 @@ pub fn kind_of(id: &str, name: &str) -> Option<AppKind> {
 /// A Focus offered before anything is set up.
 pub struct Ready {
     pub id: &'static str,
+    /// The key of its name in the word table.
     pub name: &'static str,
     pub icon: &'static str,
     pub mode: Mode,
@@ -102,7 +103,7 @@ const fn pomodoro(work: u32, short_break: u32, long_break: u32) -> Mode {
 pub const READY: [Ready; 3] = [
     Ready {
         id: "ready-work",
-        name: "Pomodoro Work",
+        name: "ready.work",
         icon: "pomodoro-work",
         mode: pomodoro(25, 5, 15),
         kinds: &[
@@ -114,7 +115,7 @@ pub const READY: [Ready; 3] = [
     },
     Ready {
         id: "ready-study",
-        name: "Pomodoro Study",
+        name: "ready.study",
         icon: "pomodoro-study",
         mode: pomodoro(50, 10, 20),
         kinds: &[
@@ -126,7 +127,7 @@ pub const READY: [Ready; 3] = [
     },
     Ready {
         id: "ready-wind-down",
-        name: "Wind down",
+        name: "ready.wind_down",
         icon: "wind-down",
         mode: Mode::Stopwatch,
         kinds: &[
@@ -147,7 +148,7 @@ impl Ready {
             let apps: BTreeSet<App> = of_kind.map(|(app, _)| app.clone()).collect();
             (!apps.is_empty()).then(|| Group {
                 id: kind.group_id(),
-                name: name.into(),
+                name: crate::words::tr(name).into(),
                 icon: icon.into(),
                 apps,
             })
@@ -159,7 +160,7 @@ impl Ready {
     pub fn session(&self, groups: BTreeSet<Id>, devices: Devices) -> Session {
         Session {
             id: self.id.into(),
-            name: self.name.into(),
+            name: crate::words::tr(self.name).into(),
             icon: self.icon.into(),
             mode: self.mode,
             groups,

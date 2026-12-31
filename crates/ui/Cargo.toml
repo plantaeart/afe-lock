@@ -23,6 +23,7 @@ qrcode = { version = "0.14", default-features = false }
 gpui-pre-platform = { version = "=0.3.9", features = ["font-kit", "wayland", "x11", "runtime_shaders"] }
 
 [dev-dependencies]
+rust-i18n-support = { version = "4.2", features = ["codegen"] }
 afe-lock-desktop = { path = "../desktop" }
 gpui-kit = { version = "=0.8.0", features = ["test-support"] }
 gpui-pre-platform = { version = "=0.3.9", features = ["test-support"] }

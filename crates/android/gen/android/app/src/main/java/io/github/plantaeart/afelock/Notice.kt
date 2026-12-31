@@ -7,7 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * The app's one notification: that AFE lock runs, and what is locked until when. Silent, and
@@ -18,20 +18,18 @@ object Notice {
   private const val CHANNEL = "state"
   private var said: String? = null
 
-  /** `free` says when the locked apps are free, as the block screen words it. */
-  fun show(context: Context, locked: JSONArray, free: String) {
+  /** `words` are the title, text and channel name, as Rust says them. */
+  fun show(context: Context, locked: Boolean, words: JSONObject) {
     val manager = context.getSystemService(NotificationManager::class.java)
     if (!manager.areNotificationsEnabled()) return
-    val names = (0 until locked.length()).joinToString(", ") { locked.getString(it) }
-    val title = if (names.isEmpty()) "AFE lock is on" else "Locked: $names"
-    val text =
-      if (names.isEmpty()) "Nothing is locked" else free.replaceFirstChar { it.uppercase() }
+    val title = words.getString("title")
+    val text = words.getString("text")
     val now = "$title\n$text"
     if (now == said && manager.activeNotifications.any { it.id == ID }) return
     said = now
     val builder = if (Build.VERSION.SDK_INT >= 26) {
       manager.createNotificationChannel(
-        NotificationChannel(CHANNEL, "What is locked", NotificationManager.IMPORTANCE_LOW)
+        NotificationChannel(CHANNEL, words.getString("channel"), NotificationManager.IMPORTANCE_LOW)
           .apply { setShowBadge(false) }
       )
       Notification.Builder(context, CHANNEL)
@@ -42,7 +40,7 @@ object Notice {
     val open = PendingIntent.getActivity(
       context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
     )
-    val icon = if (names.isEmpty()) R.drawable.ic_free else R.drawable.ic_locked
+    val icon = if (locked) R.drawable.ic_locked else R.drawable.ic_free
     manager.notify(
       ID,
       builder.setSmallIcon(icon).setContentTitle(title).setContentText(text)

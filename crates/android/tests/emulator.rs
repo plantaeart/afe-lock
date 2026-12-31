@@ -29,6 +29,10 @@ fn set_up() {
     VIRTUAL.switch_service(false);
     VIRTUAL.reinstall();
     VIRTUAL.shell(&format!("pm clear {APP}"));
+    // Cleared, the app asks to notify: its prompt would stand in front of the block screen.
+    VIRTUAL.shell(&format!(
+        "pm grant {APP} android.permission.POST_NOTIFICATIONS"
+    ));
     let rule = Rule {
         warning_minutes: 0,
         ..Rule::default()

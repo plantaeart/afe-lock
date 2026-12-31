@@ -1,6 +1,7 @@
 //! What the editors of groups, profiles and Focus share: their steps, their box, their
 //! review and what leaving them costs (S-UI-001, S-UI-004, S-UI-005).
 
+use afe_lock_core::tr;
 use gpui_kit::assets::IconName;
 use gpui_kit::{
     AnyElement, App, Context, FontWeight, IntoElement, ParentElement as _, SharedString,
@@ -178,9 +179,9 @@ impl<B: Backend> Screens<B> {
 
     pub(super) fn ask_to_discard(&mut self, then: Then, cx: &mut Context<Self>) {
         self.question = Some(Question {
-            title: "Discard changes?".into(),
-            text: "What you changed is not saved.".into(),
-            action: "Discard".into(),
+            title: tr!("editor.discard_title").into(),
+            text: tr!("editor.discard_text").into(),
+            action: tr!("editor.discard").into(),
             danger: true,
             then,
         });
@@ -283,7 +284,7 @@ impl<B: Backend> Screens<B> {
         children: Vec<AnyElement>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let button = BaseButton::new(edit, "Edit")
+        let button = BaseButton::new(edit, tr!("common.edit"))
             .edit()
             .icon(IconName::Pencil)
             .on_click(cx.listener(move |this, _, _, cx| this.pick_step(step, cx)));
@@ -295,6 +296,8 @@ impl<B: Backend> Screens<B> {
             section = section.changed(changed);
         }
         section.extend(children);
-        ComplexCard::new(title).child(section).into_any_element()
+        ComplexCard::new(("review", step))
+            .child(section)
+            .into_any_element()
     }
 }

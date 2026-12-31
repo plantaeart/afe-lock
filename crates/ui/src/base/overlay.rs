@@ -1,3 +1,4 @@
+use afe_lock_core::tr;
 use gpui_kit::{
     AnyElement, AnyView, App, AppContext as _, ClickEvent, Context, ElementId,
     InteractiveElement as _, IntoElement, ParentElement, Render, RenderOnce, Role, SharedString,
@@ -124,7 +125,8 @@ impl ParentElement for BaseDialog {
 impl RenderOnce for BaseDialog {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let c = tokens(cx).c;
-        let cancel = BaseButton::new(ElementId::from((self.id, 0_usize)), "Cancel").way_back();
+        let cancel =
+            BaseButton::new(ElementId::from((self.id, 0_usize)), tr!("common.cancel")).way_back();
         let cancel = match self.on_cancel {
             Some(handler) => cancel.on_click(handler),
             None => cancel,

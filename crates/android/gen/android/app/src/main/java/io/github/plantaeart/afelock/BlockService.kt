@@ -69,7 +69,9 @@ class BlockService : AccessibilityService() {
     shown.show(
       countdown.getString("name"),
       countdown.getLong("seconds"),
-      countdown.getString("face")
+      countdown.getString("face"),
+      countdown.getString("closes"),
+      countdown.getString("close")
     )
   }
 }

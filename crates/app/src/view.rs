@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use afe_lock_core::*;
+use afe_lock_core::{tr, words};
 use afe_lock_desktop::{SeenProfile, SeenSession, State};
 use afe_lock_ui::complex::{AppFace, AppView};
 use afe_lock_ui::design::{Look, Mode as Shade, PALETTES};
@@ -12,7 +13,7 @@ use afe_lock_ui::screens::{
     AppItem, Brand, Daily, Lock, Model, Next, Opening, Paired, Running, Syncing, Unlocked, Way,
     hour_words,
 };
-use chrono::{DateTime, Local, TimeDelta, Timelike};
+use chrono::{DateTime, Datelike, Local, TimeDelta, Timelike};
 
 const SHADES: [(Shade, &str); 3] = [
     (Shade::System, "system"),
@@ -81,7 +82,7 @@ impl Clock {
         if at.date_naive() == self.now.date_naive() {
             hour
         } else {
-            format!("{} {hour}", at.format("%a"))
+            format!("{} {hour}", words::day(at.weekday()))
         }
     }
 
@@ -89,10 +90,10 @@ impl Clock {
     fn coming(&self, utc: i64) -> String {
         let at = self.local(utc);
         let day = match (at.date_naive() - self.now.date_naive()).num_days() {
-            0 if at.hour() >= 18 => "Tonight".to_owned(),
-            0 => "Today".to_owned(),
-            1 => "Tomorrow".to_owned(),
-            _ => at.format("%a").to_string(),
+            0 if at.hour() >= 18 => tr!("view.tonight"),
+            0 => tr!("view.today"),
+            1 => tr!("view.tomorrow"),
+            _ => words::day(at.weekday()),
         };
         format!("{day} {}", hour_words(at.time(), self.twelve))
     }
@@ -100,11 +101,12 @@ impl Clock {
 
 fn time_left(seconds: u64) -> String {
     let minutes = seconds.div_ceil(60);
-    match (minutes / 60, minutes % 60) {
-        (0, m) => format!("{m} min left"),
-        (h, 0) => format!("{h} h left"),
-        (h, m) => format!("{h} h {m} min left"),
-    }
+    let time = match (minutes / 60, minutes % 60) {
+        (0, m) => format!("{m} min"),
+        (h, 0) => format!("{h} h"),
+        (h, m) => format!("{h} h {m} min"),
+    };
+    tr!("view.left", time = time)
 }
 
 /// What is left of a whole, from 1 down to 0.
@@ -179,9 +181,11 @@ fn session_way(seen: &SeenSession) -> Way {
 fn running(seen: SeenSession) -> Running {
     let phase = seen.phase;
     let status = match phase.round {
-        Some((round, rounds)) if phase.resting => format!("Break, round {round} of {rounds}"),
-        Some((round, rounds)) => format!("Work, round {round} of {rounds}"),
-        None => "Focusing".to_owned(),
+        Some((round, rounds)) if phase.resting => {
+            tr!("view.break_round", round = round, rounds = rounds)
+        }
+        Some((round, rounds)) => tr!("view.work_round", round = round, rounds = rounds),
+        None => tr!("view.focusing").to_owned(),
     };
     Running {
         way: session_way(&seen),
@@ -199,10 +203,10 @@ pub fn free_words(free_at: Option<i64>, twelve: bool) -> String {
     free_at
         .and_then(|at| DateTime::from_timestamp(at, 0))
         .map_or_else(
-            || "until the session is stopped".to_owned(),
+            || tr!("view.until_stopped").to_owned(),
             |at| {
                 let at = at.with_timezone(&Local).time();
-                format!("free at {}", hour_words(at, twelve))
+                tr!("lock.free_at", time = hour_words(at, twelve))
             },
         )
 }
@@ -394,6 +398,7 @@ pub fn view(state: State) -> Model {
             waiting: s.waiting,
         }),
         twelve,
+        language: Language::from_code(state.settings.get("language").map_or("", String::as_str)),
         daily: state
             .daily
             .into_iter()

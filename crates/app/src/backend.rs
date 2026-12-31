@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::Path;
 
+use afe_lock_core::{LANGUAGES, tr};
 use afe_lock_desktop::{Answer, Link, PROFILE_SAVED, Request, Response, new_id};
 use afe_lock_ui::screens::{Action, Backend, Model, said};
 
@@ -45,7 +46,7 @@ impl<L: Link> Remote<L> {
         let answer: Answer = self
             .link
             .call(&request)
-            .unwrap_or_else(|| Err("AFE lock's service does not answer".into()));
+            .unwrap_or_else(|| Err(tr!("error.no_answer").into()));
         match answer {
             Ok(Response::Done(text)) => Ok(text),
             Ok(Response::State(_)) => Ok(None),
@@ -55,13 +56,13 @@ impl<L: Link> Remote<L> {
 
     fn export(&mut self, path: &Path) -> Result<Option<String>, String> {
         let backup = self.ask(Request::Export)?.unwrap_or_default();
-        fs::write(path, backup).map_err(|error| format!("It could not be written: {error}"))?;
-        Ok(Some("Backup written".into()))
+        fs::write(path, backup).map_err(|error| tr!("error.write_failed", error = error))?;
+        Ok(Some(tr!("service.backup_written").into()))
     }
 
     fn import(&mut self, path: &Path) -> Result<Option<String>, String> {
         let backup =
-            fs::read_to_string(path).map_err(|error| format!("It could not be read: {error}"))?;
+            fs::read_to_string(path).map_err(|error| tr!("error.read_failed", error = error))?;
         self.ask(Request::Import(backup))
     }
 
@@ -78,6 +79,10 @@ impl<L: Link> Remote<L> {
             Action::Relock(id) => Request::Relock(id),
             Action::Rename { id, name } => Request::Rename { id, name },
             Action::SetHours { twelve } => set("hours", if twelve { "12" } else { "24" }),
+            Action::SetLanguage(language) => {
+                let code = LANGUAGES.iter().find(|l| l.0 == language);
+                set("language", code.map_or("system", |l| l.1))
+            }
             Action::SaveGroup(group) => Request::SaveGroup(group),
             Action::DeleteGroup(id) => Request::DeleteGroup(id),
             Action::SaveProfile(profile) => Request::SaveProfile(profile),

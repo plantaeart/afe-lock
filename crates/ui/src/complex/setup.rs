@@ -3,6 +3,8 @@
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use afe_lock_core::tr;
+use afe_lock_core::words::{self, plural};
 use gpui_kit::assets::IconName;
 use gpui_kit::{
     AnyElement, App, ClickEvent, Entity, FontWeight, InteractiveElement as _, IntoElement,
@@ -106,6 +108,8 @@ impl RenderOnce for ComplexSteps {
             } else {
                 bar
             };
+            // A name that is no key comes back as it is.
+            let name = words::tr(name);
             let tile = BaseTile::new((self.id, index), name, current && !self.compact)
                 .disabled(!reached && !self.compact)
                 .child(bar)
@@ -130,13 +134,17 @@ impl RenderOnce for ComplexSteps {
         if !self.compact {
             return bar;
         }
-        let name = self.names.get(self.step).copied().unwrap_or_default();
+        let name = words::tr(self.names.get(self.step).copied().unwrap_or_default());
         let said = div()
             .debug_selector(|| "step-name".into())
             .flex()
             .gap_1()
             .text_color(hex(c.muted))
-            .child(format!("Step {} of {} ·", self.step + 1, self.names.len()))
+            .child(tr!(
+                "setup.step_of",
+                n = self.step + 1,
+                total = self.names.len()
+            ))
             .child(
                 div()
                     .text_color(hex(c.text))
@@ -221,11 +229,21 @@ impl RenderOnce for ComplexActions {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let c = tokens(cx).c;
         let blocked = self.error.is_some();
-        // A button is named after its words: "Start now" is `start-now`.
+        // A button is named after its English words, "Start now" is `start-now`, and says
+        // them in the language spoken.
         let button = |label: &'static str, handler: Click| {
+            let said = match label {
+                "Cancel" => tr!("common.cancel"),
+                "Back" => tr!("common.back"),
+                "Save" => tr!("common.save"),
+                "Next" => tr!("common.next"),
+                "Create" => tr!("common.create"),
+                "Start now" => tr!("setup.start_now"),
+                other => other,
+            };
             BaseButton::new(
                 SharedString::from(label.to_lowercase().replace(' ', "-")),
-                label,
+                said,
             )
             .on_click(handler)
         };
@@ -300,9 +318,9 @@ pub enum AppView {
 }
 
 const VIEWS: [(AppView, IconName, &str); 3] = [
-    (AppView::List, IconName::List, "List"),
-    (AppView::Grid, IconName::LayoutGrid, "Grid"),
-    (AppView::Icons, IconName::Grip, "Icons only"),
+    (AppView::List, IconName::List, "setup.view_list"),
+    (AppView::Grid, IconName::LayoutGrid, "setup.view_grid"),
+    (AppView::Icons, IconName::Grip, "setup.view_icons"),
 ];
 
 type PickView = Rc<dyn Fn(&AppView, &mut Window, &mut App)>;
@@ -386,9 +404,9 @@ fn app_tile(
     let c = tokens(cx).c;
     let file = app.icon.as_deref();
     let (away, coming) = (app.away, app.coming);
-    let open = if app.open { "open now" } else { "" };
+    let open = if app.open { tr!("setup.open_now") } else { "" };
     let spoken = if app.open {
-        SharedString::from(format!("{}, open now", app.name))
+        SharedString::from(tr!("setup.app_open_now", name = app.name))
     } else {
         app.name.clone()
     };
@@ -459,7 +477,8 @@ impl RenderOnce for ComplexAppPicker {
         let chosen = self.count.unwrap_or(listed);
         let view = self.view;
         let views = VIEWS.iter().enumerate().map(|(index, &(to, mark, name))| {
-            let button = BaseIconButton::new((self.id, 100_000 + index), mark, name).on(view == to);
+            let button = BaseIconButton::new((self.id, 100_000 + index), mark, words::tr(name))
+                .on(view == to);
             match &self.on_view {
                 Some(pick) => {
                     let pick = pick.clone();
@@ -472,7 +491,7 @@ impl RenderOnce for ComplexAppPicker {
             .flex()
             .items_center()
             .justify_between()
-            .child(note(format!("{chosen} chosen"), cx))
+            .child(note(plural("setup.chosen", chosen as u64), cx))
             .child(div().flex().gap_1().children(views));
         let body: AnyElement = if self.loading {
             div()
@@ -480,10 +499,10 @@ impl RenderOnce for ComplexAppPicker {
                 .items_center()
                 .gap_3()
                 .child(BaseProgressRing::new("looking", 0., "").waiting())
-                .child(note("Looking for your apps...", cx))
+                .child(note(tr!("setup.looking"), cx))
                 .into_any_element()
         } else if self.apps.is_empty() {
-            note("No app found.", cx).into_any_element()
+            note(tr!("setup.no_app"), cx).into_any_element()
         } else {
             let marked = self.apps.iter().any(|a| a.mark.is_some());
             let (columns, height) = match view {
@@ -527,7 +546,7 @@ impl RenderOnce for ComplexAppPicker {
         let card = if self.bare {
             div().flex().flex_col().gap_2().w_full()
         } else {
-            surface(cx).child(heading("Apps"))
+            surface(cx).child(heading(tr!("setup.apps")))
         };
         card.child(head).child(body)
     }
@@ -550,6 +569,8 @@ pub struct ComplexIntervalEditor {
     on_day: Option<Pick>,
     /// Told which time was tapped: 0 for the first, 1 for the second.
     on_time: Option<Pick>,
+    /// After the two times.
+    after: Option<AnyElement>,
 }
 
 impl ComplexIntervalEditor {
@@ -579,7 +600,13 @@ impl ComplexIntervalEditor {
             fields: None,
             on_day: None,
             on_time: None,
+            after: None,
         }
+    }
+
+    pub fn after(mut self, element: impl IntoElement) -> Self {
+        self.after = Some(element.into_any_element());
+        self
     }
 
     /// Days alone, with no times.
@@ -630,7 +657,7 @@ impl ComplexIntervalEditor {
 
 impl RenderOnce for ComplexIntervalEditor {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let days = BaseSegmented::new(self.id, ["M", "T", "W", "T", "F", "S", "S"])
+        let days = BaseSegmented::new(self.id, words::day_letters())
             .chosen_many(&self.days)
             .barred(self.kept)
             .disabled(self.locked);
@@ -652,11 +679,11 @@ impl RenderOnce for ComplexIntervalEditor {
         };
         let (from, to) = match &self.fields {
             Some((from, to)) => (
-                BaseInput::new(from, "From")
+                BaseInput::new(from, tr!("common.from"))
                     .narrow()
                     .disabled(self.frozen_times)
                     .into_any_element(),
-                BaseInput::new(to, "To")
+                BaseInput::new(to, tr!("setup.to"))
                     .narrow()
                     .disabled(self.frozen_times)
                     .into_any_element(),
@@ -668,23 +695,25 @@ impl RenderOnce for ComplexIntervalEditor {
         };
         let range = div()
             .flex()
+            .flex_wrap()
             .items_center()
             .gap_2()
-            .child("From")
+            .child(tr!("common.from"))
             .child(from)
-            .child("to")
-            .child(to);
+            .child(tr!("common.to"))
+            .child(to)
+            .children(self.after);
         let card = if self.bare {
             div().flex().flex_col().gap_3()
         } else {
-            surface(cx).child(heading("When"))
+            surface(cx).child(heading(tr!("setup.when")))
         };
         card.child(days)
             .children((!self.days_only).then_some(range))
             .children(self.error.map(|text| problem(Tone::Error, text, cx)))
             .children(
                 self.locked
-                    .then(|| problem(Tone::Locked, "Locked: only stricter changes.".into(), cx)),
+                    .then(|| problem(Tone::Locked, tr!("setup.stricter_only").into(), cx)),
             )
     }
 }
@@ -741,7 +770,12 @@ impl ComplexUnlockEditor {
 
 impl RenderOnce for ComplexUnlockEditor {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let names = ["Wait, then confirm", "Printed code", "Barcode", "NFC tag"];
+        let names = [
+            tr!("setup.wait_confirm"),
+            tr!("setup.printed_code"),
+            tr!("setup.barcode"),
+            tr!("setup.nfc_tag"),
+        ];
         let methods = names.into_iter().enumerate().map(|(index, name)| {
             let tick = BaseCheckbox::new((self.id, index), name, self.methods[index])
                 .disabled(self.locked);
@@ -753,15 +787,16 @@ impl RenderOnce for ComplexUnlockEditor {
                 None => tick,
             }
         });
-        let emergency = BaseSwitch::new((self.id, 10_usize), "Emergency unlock", self.emergency)
-            .disabled(self.locked);
+        let emergency =
+            BaseSwitch::new((self.id, 10_usize), tr!("setup.emergency"), self.emergency)
+                .disabled(self.locked);
         let emergency = match self.on_emergency {
             Some(pick) => emergency.on_change(move |_, window, cx| pick(&0, window, cx)),
             None => emergency,
         };
         let physical = self.methods[1..].iter().any(|&on| on);
         surface(cx)
-            .child(heading("How to unlock"))
+            .child(heading(tr!("setup.how_to_unlock")))
             .child(div().flex().flex_col().children(methods))
             .child(
                 div()
@@ -769,10 +804,15 @@ impl RenderOnce for ComplexUnlockEditor {
                     .items_center()
                     .justify_between()
                     .gap_3()
-                    .child("Wait time")
+                    .child(tr!("setup.wait_time"))
                     .child(
-                        BaseDropdown::new("wait-time", "Wait time", ["5 min", "15 min"], Some(0))
-                            .disabled(self.locked),
+                        BaseDropdown::new(
+                            "wait-time",
+                            tr!("setup.wait_time"),
+                            ["5 min", "15 min"],
+                            Some(0),
+                        )
+                        .disabled(self.locked),
                     ),
             )
             .child(
@@ -781,20 +821,14 @@ impl RenderOnce for ComplexUnlockEditor {
                     .items_center()
                     .justify_between()
                     .gap_3()
-                    .child("Emergency unlock after 1 hour, once a week")
+                    .child(tr!("setup.emergency_hour"))
                     .child(emergency),
             )
-            .children(physical.then(|| {
-                problem(
-                    Tone::Warning,
-                    "Lose the object and you can only wait.".into(),
-                    cx,
-                )
-            }))
+            .children(physical.then(|| problem(Tone::Warning, tr!("setup.lose_object").into(), cx)))
             .children(self.error.map(|text| problem(Tone::Error, text, cx)))
             .children(
                 self.locked
-                    .then(|| problem(Tone::Locked, "Locked: settings are frozen.".into(), cx)),
+                    .then(|| problem(Tone::Locked, tr!("setup.frozen").into(), cx)),
             )
     }
 }

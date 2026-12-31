@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use afe_lock_core::*;
-use chrono::{Local, NaiveTime, TimeDelta};
+use chrono::{Local, NaiveTime, TimeDelta, Weekday};
 
 use gpui_kit::{Context, Window};
 
@@ -402,12 +402,12 @@ impl Fake {
     fn schedule(&mut self) {
         let model = &mut self.model;
         let at = |p: &Profile| match p.id.as_str() {
-            "sleep" => Some("Tonight 23:00".to_owned()),
-            "work" => Some("Mon 09:00".to_owned()),
+            "sleep" => Some(format!("{} 23:00", tr!("view.tonight"))),
+            "work" => Some(format!("{} 09:00", words::day(Weekday::Mon))),
             _ => p
                 .weekly
                 .first()
-                .map(|w| format!("At {}", hour_words(w.from, model.twelve))),
+                .map(|w| tr!("view.at", hour = hour_words(w.from, model.twelve))),
         };
         model.next = model
             .profiles
@@ -421,7 +421,9 @@ impl Fake {
             })
             .collect();
         // Tonight comes before Monday.
-        model.next.sort_by_key(|n| n.at.starts_with("Mon"));
+        model
+            .next
+            .sort_by_key(|n| n.at.starts_with(words::day(Weekday::Mon)));
     }
 
     /// Groups a running lock holds.
@@ -459,11 +461,12 @@ impl Fake {
             })
             .collect();
         let end = Local::now() + TimeDelta::minutes(i64::from(minutes));
-        let left = match (minutes / 60, minutes % 60) {
-            (0, m) => format!("{m} min left"),
-            (h, 0) => format!("{h} h left"),
-            (h, m) => format!("{h} h {m} min left"),
+        let time = match (minutes / 60, minutes % 60) {
+            (0, m) => format!("{m} min"),
+            (h, 0) => format!("{h} h"),
+            (h, m) => format!("{h} h {m} min"),
         };
+        let left = tr!("view.left", time = time);
         self.model.locks.retain(|l| l.profile != id);
         self.model.open.retain(|o| o.profile != id);
         self.model.locks.push(Lock {
@@ -557,7 +560,11 @@ impl Fake {
             Mode::Timer { minutes } => {
                 let all = u64::from(minutes) * 60;
                 let left = all.saturating_sub(self.focused);
-                (left, left as f32 / all.max(1) as f32, "Focusing".to_owned())
+                (
+                    left,
+                    left as f32 / all.max(1) as f32,
+                    tr!("view.focusing").to_owned(),
+                )
             }
             Mode::Pomodoro { work, rounds, .. } => {
                 let all = u64::from(work) * 60;
@@ -565,10 +572,10 @@ impl Fake {
                 (
                     left,
                     left as f32 / all.max(1) as f32,
-                    format!("Work, round 1 of {rounds}"),
+                    tr!("view.work_round", round = 1, rounds = rounds),
                 )
             }
-            Mode::Stopwatch => (self.focused, 1., "Focusing".to_owned()),
+            Mode::Stopwatch => (self.focused, 1., tr!("view.focusing").to_owned()),
         };
         running.time = format!("{}:{:02}", shown / 60, shown % 60);
         running.part = part;
@@ -661,13 +668,13 @@ impl Backend for Fake {
                 Target::Profile(id) => self.confirm(id),
                 Target::Session(_) => {
                     self.model.running = None;
-                    return Ok(Some("Stopped".into()));
+                    return Ok(Some(tr!("service.stopped").into()));
                 }
             },
             Action::Open { profile, choice } => self.open(&profile, choice),
             Action::Relock(id) => {
                 self.relock(&id);
-                return Ok(Some("Locked again".into()));
+                return Ok(Some(tr!("service.locked_again").into()));
             }
             Action::Rename { id, name } => {
                 if let Some(device) = self.model.devices.iter_mut().find(|d| d.id == id)
@@ -676,13 +683,14 @@ impl Backend for Fake {
                     device.name = name.trim().to_owned();
                 }
             }
+            Action::SetLanguage(language) => self.model.language = language,
             Action::SetHours { twelve } => {
                 self.model.twelve = twelve;
                 self.schedule();
             }
             Action::SaveGroup(group) => {
                 if group.name.is_empty() {
-                    return Err("Give the group a name".into());
+                    return Err(tr!("error.name_group").into());
                 }
                 if group.apps.is_empty() {
                     return refused(Refusal::NoApp);
@@ -691,7 +699,7 @@ impl Backend for Fake {
                     Some(old) => *old = group,
                     None => self.model.groups.push(group),
                 }
-                return Ok(Some("Group saved".into()));
+                return Ok(Some(tr!("service.group_saved").into()));
             }
             Action::DeleteGroup(id) => {
                 let users: Vec<&str> = self
@@ -702,7 +710,7 @@ impl Backend for Fake {
                     .map(|p| p.name.as_str())
                     .collect();
                 if !users.is_empty() {
-                    return Err(format!("Used by the profile {}", users.join(", ")));
+                    return Err(tr!("error.used_by", names = users.join(", ")));
                 }
                 self.model.groups.retain(|g| g.id != id);
             }
@@ -749,7 +757,7 @@ impl Backend for Fake {
                     Some(old) => *old = session,
                     None => self.model.saved.push(session),
                 }
-                return Ok(Some("Focus saved".into()));
+                return Ok(Some(tr!("service.focus_saved").into()));
             }
             Action::Forget(id) => self.model.saved.retain(|s| s.id != id),
             Action::SetLook(look) => self.model.look = look,
@@ -807,7 +815,7 @@ const CODE: &str = concat!(
 );
 
 /// The pages worth a picture, with the height that shows all of each.
-pub const PAGES: [(&str, Scenario, f32); 37] = [
+pub const PAGES: [(&str, Scenario, f32); 38] = [
     ("01-home-locked", Scenario::Locked, 820.),
     ("02-home-waiting", Scenario::Locked, 900.),
     ("03-home-ready", Scenario::Locked, 900.),
@@ -845,6 +853,7 @@ pub const PAGES: [(&str, Scenario, f32); 37] = [
     ("37-home-several", Scenario::Locked, 1100.),
     ("38-profiles-opened", Scenario::Locked, 900.),
     ("39-settings-update", Scenario::Free, 760.),
+    ("40-profile-pick-time", Scenario::Free, 1100.),
 ];
 
 impl Screens<Fake> {
@@ -909,6 +918,12 @@ impl Screens<Fake> {
             }
             "profiles-opened" => {
                 self.expanded = self.model.profiles.first().map(|p| p.id.clone());
+            }
+            "profile-pick-time" => {
+                if let Some(profile) = self.model.profiles.first().cloned() {
+                    self.edit_profile(profile, false, 3, window, cx);
+                    self.toggle_hours(0, window, cx);
+                }
             }
             "profile-wheel" => {
                 if let Some(profile) = self.model.profiles.first().cloned() {

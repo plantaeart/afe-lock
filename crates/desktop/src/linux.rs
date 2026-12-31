@@ -288,7 +288,7 @@ impl System for Linux {
         let host = std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default();
         let host = host.trim();
         if host.is_empty() {
-            "Computer".into()
+            afe_lock_core::tr!("service.computer").into()
         } else {
             host.into()
         }

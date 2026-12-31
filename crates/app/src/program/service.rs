@@ -204,7 +204,9 @@ fn lock<S: System>(service: &Mutex<Service<S>>) -> MutexGuard<'_, Service<S>> {
 }
 
 /// Looks every second and keeps the windows matching what it saw.
-fn watch<S: System + Send + 'static>(service: Arc<Mutex<Service<S>>>) {
+///
+/// `reword` is called when the language changes, for what does not redraw itself.
+fn watch<S: System + Send + 'static>(service: Arc<Mutex<Service<S>>>, reword: impl Fn() + 'static) {
     let (application, x11) = platform();
     application
         .with_assets(AllAssets)
@@ -217,6 +219,7 @@ fn watch<S: System + Send + 'static>(service: Arc<Mutex<Service<S>>>) {
             cx.spawn(async move |cx| {
                 let mut warning: Option<WindowHandle<Warning>> = None;
                 let mut screens: Vec<(String, WindowHandle<Root>)> = Vec::new();
+                let mut spoken = afe_lock_core::tr!("tray.open");
                 loop {
                     cx.background_executor().timer(LOOK_EVERY).await;
                     // Gone without the loop removing it: the user closed it.
@@ -235,6 +238,10 @@ fn watch<S: System + Send + 'static>(service: Arc<Mutex<Service<S>>>) {
                         let corner = opens.then(|| service.warning_corner()).flatten();
                         (report, look, twelve, corner)
                     };
+                    if spoken != afe_lock_core::tr!("tray.open") {
+                        spoken = afe_lock_core::tr!("tray.open");
+                        reword();
+                    }
                     // One that places itself needs no moving once open.
                     let opened = warning.is_none() && report.show_warning && corner.is_none();
                     cx.update(|cx| {
@@ -331,8 +338,12 @@ pub fn run() -> ExitCode {
         // Kept until the end: dropping the connection gives the name up.
         Ok(Some((_connection, service))) => {
             let _paired = share(&service);
-            let _icon = top_bar(&service);
-            watch(service);
+            let icon = top_bar(&service);
+            watch(service, move || {
+                if let Some(icon) = &icon {
+                    icon.refresh();
+                }
+            });
             ExitCode::SUCCESS
         }
         Ok(None) => already(),
@@ -368,7 +379,7 @@ pub fn run() -> ExitCode {
     match served {
         Ok(Some(service)) => {
             let _paired = share(&service);
-            watch(service);
+            watch(service, || {});
             ExitCode::SUCCESS
         }
         Ok(None) => already(),

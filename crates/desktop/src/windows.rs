@@ -232,7 +232,8 @@ impl Default for Windows {
 
 impl System for Windows {
     fn name(&self) -> String {
-        std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Computer".into())
+        std::env::var("COMPUTERNAME")
+            .unwrap_or_else(|_| afe_lock_core::tr!("service.computer").into())
     }
     fn about(&self) -> (String, String) {
         let read = |name: &str| {

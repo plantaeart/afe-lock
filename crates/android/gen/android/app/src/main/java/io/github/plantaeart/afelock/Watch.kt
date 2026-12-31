@@ -132,7 +132,7 @@ object Watch {
     service?.warn(orders.optJSONObject("countdown"))
     // Only while locks can hold: the service is what closes apps.
     if (service != null) {
-      Notice.show(app, orders.getJSONArray("locked"), orders.getString("free"))
+      Notice.show(app, orders.getJSONArray("locked").length() > 0, orders.getJSONObject("notice"))
     }
     if (!orders.isNull("leave")) leave(orders.getString("leave"))
   }

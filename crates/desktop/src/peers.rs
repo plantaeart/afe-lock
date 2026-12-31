@@ -7,7 +7,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use afe_lock_core::{AppKind, Bundle, Platform};
+use afe_lock_core::{AppKind, Bundle, Platform, tr};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -246,20 +246,17 @@ impl<S: System> Service<S> {
     fn alone(&self, id: Option<&str>) -> Result<(), String> {
         let other = self.peers().find(|p| Some(p.device.id.as_str()) != id);
         other.map_or(Ok(()), |peer| {
-            let kind = match peer.device.platform {
-                Platform::Phone => "phone",
-                Platform::Desktop => "computer",
-            };
             let name = peer.alias.as_ref().unwrap_or(&peer.device.name);
-            Err(format!(
-                "Remove {name} first: one {kind} is paired at a time"
-            ))
+            Err(match peer.device.platform {
+                Platform::Phone => tr!("error.one_phone", name = name),
+                Platform::Desktop => tr!("error.one_computer", name = name),
+            })
         })
     }
 
     pub(crate) fn show_code(&mut self) -> Result<(), String> {
         self.alone(None)?;
-        let secret = secret().ok_or("No code could be made")?;
+        let secret = secret().ok_or(tr!("error.no_code"))?;
         self.pairing.code = Some((secret, self.mono() + CODE_SECONDS));
         self.pairing.trouble = None;
         Ok(())
@@ -273,9 +270,9 @@ impl<S: System> Service<S> {
         let code: Code = code
             .strip_prefix(PREFIX)
             .and_then(|code| serde_json::from_str(code).ok())
-            .ok_or("This is not a code from AFE lock")?;
+            .ok_or(tr!("error.not_a_code"))?;
         if code.id == self.shelf.id {
-            return Err("This is this device's own code".into());
+            return Err(tr!("error.own_code").into());
         }
         self.alone(Some(&code.id))?;
         // Removed here and not told yet: it is paired anew instead.
@@ -478,8 +475,7 @@ impl<S: System> Service<S> {
         let late = |j: &Joining| now.saturating_sub(j.since) >= JOIN_SECONDS;
         if self.pairing.joining.as_ref().is_some_and(late) {
             self.pairing.joining = None;
-            self.pairing.trouble =
-                Some("Pairing failed: the computer could not be reached. Is it online?".into());
+            self.pairing.trouble = Some(tr!("error.pair_unreachable").into());
         }
     }
 
@@ -600,14 +596,9 @@ impl<S: System> Service<S> {
         let joining = self.pairing.joining.take_if(|j| j.id == from);
         if let Some(refused) = reply.refused {
             self.pairing.trouble = Some(match refused {
-                Refused::Code => {
-                    "Pairing failed: this code no longer works. Ask for a new one.".into()
-                }
-                Refused::Unpaired => format!("{} no longer shares with this device", reply.name),
-                Refused::Taken => format!(
-                    "Pairing failed: {} is already paired with another phone",
-                    reply.name
-                ),
+                Refused::Code => tr!("error.pair_old_code").into(),
+                Refused::Unpaired => tr!("error.pair_unpaired", name = reply.name),
+                Refused::Taken => tr!("error.pair_taken", name = reply.name),
             });
             self.lose(from);
             self.shelf.peers.retain(|p| p.device.id != from);

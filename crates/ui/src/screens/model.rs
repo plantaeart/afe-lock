@@ -4,7 +4,8 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use afe_lock_core::{
-    App, AppKind, Choice, EVERY_DAY, Group, Id, Method, Platform, Profile, Session, Target,
+    App, AppKind, Choice, EVERY_DAY, Group, Id, Language, Method, Platform, Profile, Session,
+    Target, tr,
 };
 use chrono::{Datelike as _, Local, NaiveTime};
 
@@ -84,6 +85,65 @@ pub fn parse_hour(text: &str) -> Option<NaiveTime> {
         format!("{before}:00{}", &text[before.len()..])
     };
     NaiveTime::parse_from_str(&full, "%I:%M%p").ok()
+}
+
+/// Whether an hour can still come of what is in a field: each digit is refused as it is
+/// typed, wherever in the field.
+pub fn hour_possible(text: &str, twelve: bool) -> bool {
+    let text = text.trim_end_matches(['a', 'A', 'p', 'P', 'm', 'M', ' ']);
+    let (hours, minutes) = match text.split_once(':') {
+        Some(split) => split,
+        None if text.len() <= 2 => (text, ""),
+        None if text.len() <= 4 && text.is_char_boundary(2) => text.split_at(2),
+        None => return false,
+    };
+    let within = |part: &str, most: u32| {
+        part.len() <= 2
+            && part.bytes().all(|b| b.is_ascii_digit())
+            && part.parse().map_or(part.is_empty(), |n: u32| n <= most)
+    };
+    within(hours, if twelve { 12 } else { 23 }) && within(minutes, 59)
+}
+
+/// What an hour typed at the end of its field becomes: `19` reads `19:`, `7` reads `07:`, and
+/// on a 12 hour clock `a` or `p` ends it.
+pub fn mask_hour(typed: &str, twelve: bool) -> String {
+    let digits = |part: &str| {
+        part.chars()
+            .filter(char::is_ascii_digit)
+            .collect::<String>()
+    };
+    let (hours, mut minutes) = match typed.split_once(':') {
+        Some((hours, minutes)) => (digits(hours), digits(minutes)),
+        None => {
+            let mut all = digits(typed);
+            // A first digit that can start no two digit hour is the hour.
+            if all.starts_with(|c| c > if twelve { '1' } else { '2' }) {
+                all.insert(0, '0');
+            }
+            if all.len() < 2 {
+                return all;
+            }
+            let minutes = all.split_off(2);
+            (all, minutes)
+        }
+    };
+    if hours.is_empty() {
+        return typed.to_owned();
+    }
+    let half = typed
+        .chars()
+        .find(|c| twelve && matches!(c, 'a' | 'A' | 'p' | 'P'));
+    let half = match half {
+        Some('a' | 'A') => " AM",
+        Some(_) => " PM",
+        None => "",
+    };
+    // `9p` is nine in the evening, sharp.
+    if !half.is_empty() && minutes.is_empty() {
+        minutes.push_str("00");
+    }
+    format!("{hours:0>2}:{minutes}{half}")
 }
 
 /// How a running lock can be left.
@@ -245,6 +305,8 @@ pub struct Model {
     pub local_off: bool,
     /// Hours are read on a 12 hour clock.
     pub twelve: bool,
+    /// The language chosen in Settings.
+    pub language: Language,
     pub groups: Vec<Group>,
     pub profiles: Vec<Profile>,
     pub locks: Vec<Lock>,
@@ -304,6 +366,7 @@ pub enum Action {
     Forget(Id),
     SetLook(Look),
     SetView(AppView),
+    SetLanguage(Language),
     /// Writes a backup of everything to this file.
     Export(PathBuf),
     Import(PathBuf),
@@ -346,7 +409,7 @@ impl Model {
         let lock = self.locks.iter().find(|l| l.profile == profile);
         let saved = self.profiles.iter().find(|p| p.id == profile);
         let now = if let Some(lock) = lock {
-            format!("Locked now, until {}", lock.until)
+            tr!("model.locked_until", until = lock.until)
         } else if let Some(daily) = saved.filter(|p| p.is_daily()) {
             let today = Local::now().weekday();
             // The week from today on: the first day it counts.
@@ -357,15 +420,17 @@ impl Model {
                 .take(7)
                 .find(|day| daily.daily_days.contains(day));
             match next {
-                Some(day) if day != today => format!("Counts from {day}"),
-                _ => "Counting today".to_owned(),
+                Some(day) if day != today => {
+                    tr!("model.counts_from", day = afe_lock_core::words::day(day))
+                }
+                _ => tr!("model.counting_today").to_owned(),
             }
         } else if let Some(next) = self.next.iter().find(|n| n.profile == profile) {
-            format!("Starts {}", next.at)
+            tr!("model.starts", at = next.at)
         } else {
-            "Locks only with \"Lock now\"".to_owned()
+            tr!("model.lock_now_only").to_owned()
         };
-        format!("Profile saved. {now}")
+        tr!("model.saved", now = now)
     }
 }
 

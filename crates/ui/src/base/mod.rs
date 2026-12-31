@@ -16,7 +16,7 @@ mod wheel;
 mod window;
 
 pub use button::{BaseButton, BaseIconButton, BaseMenu, button_looks};
-pub use field::{BaseDropdown, BaseInput, TextState, focus_all, reveal_in, text_state};
+pub use field::{BaseDropdown, BaseInput, TextEvent, TextState, focus_all, reveal_in, text_state};
 pub use icon::{
     BaseAppIcon, app_icon, drawing, drawing_picture, icon_picture, icon_pixels, spinner,
 };
@@ -30,7 +30,7 @@ pub use theme::{
 };
 pub use tile::BaseTile;
 pub use toggle::{BaseCheckbox, BaseSegmented, BaseSwitch};
-pub use wheel::{BaseDuration, BaseWheel};
+pub use wheel::{BaseDuration, BaseWheel, Turned};
 pub use window::BaseTitleBar;
 
 use gpui_kit::{AnyView, App, AppContext as _, Context, Entity, Window};

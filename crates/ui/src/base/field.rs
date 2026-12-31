@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use afe_lock_core::tr;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{Input as LibraryInput, InputState};
 use gpui_kit::{
@@ -13,6 +14,9 @@ use gpui_kit::{
 use super::theme::{Paint, Paints, greyed, hex, icon, live, paint, tokens};
 use crate::catalogue::State;
 use crate::design::control_height;
+
+/// What a text field says happened to it.
+pub use gpui_kit::component::input::InputEvent as TextEvent;
 
 /// What a text field holds. Keep it in the view, one per field.
 pub type TextState = InputState;
@@ -385,7 +389,7 @@ impl RenderOnce for BaseDropdown {
         let text = self
             .chosen
             .and_then(|i| self.options.get(i).cloned())
-            .unwrap_or_else(|| "Choose...".into());
+            .unwrap_or_else(|| tr!("base.choose").into());
         let open = self.open;
         let edge = match &self.error {
             Some(_) => hex(c.danger),

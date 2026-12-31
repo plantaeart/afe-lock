@@ -1,6 +1,6 @@
 //! Groups of apps: one row each, and three steps to make one (S-UI-004).
 
-use afe_lock_core::{App, Group, ICONS, Id, next_name};
+use afe_lock_core::{App, Group, ICONS, Id, next_name, tr};
 use gpui_kit::assets::IconName;
 use gpui_kit::{
     AnyElement, App as Ui, Context, InteractiveElement as _, IntoElement, ParentElement as _,
@@ -15,7 +15,8 @@ use crate::complex::{
     PickApp,
 };
 
-pub(super) const STEPS: [&str; 3] = ["Name and icon", "Apps", "Review"];
+/// Keys of the words table, translated where the steps are drawn.
+pub(super) const STEPS: [&str; 3] = ["group.step.name", "group.step.apps", "group.step.review"];
 pub(super) const REVIEW: usize = STEPS.len() - 1;
 
 /// A group being made or edited.
@@ -36,7 +37,10 @@ impl<B: Backend> Screens<B> {
     ) {
         let group = Group {
             id: self.backend.new_id("group"),
-            name: next_name("Group", self.model.groups.iter().map(|g| g.name.as_str())),
+            name: next_name(
+                tr!("group.default_name"),
+                self.model.groups.iter().map(|g| g.name.as_str()),
+            ),
             ..Group::default()
         };
         self.edit_group(group, from_profile, true, 0, window, cx);
@@ -101,8 +105,8 @@ impl<B: Backend> Screens<B> {
     pub(super) fn group_why_not(&self, step: usize, cx: &Ui) -> Option<String> {
         let group = self.group_typed(self.group.as_ref()?, cx);
         match step {
-            0 if group.name.is_empty() => Some("Give the group a name".into()),
-            1 if group.apps.is_empty() => Some("Choose at least one app".into()),
+            0 if group.name.is_empty() => Some(tr!("group.need_name").into()),
+            1 if group.apps.is_empty() => Some(tr!("group.need_app").into()),
             _ => None,
         }
     }
@@ -133,16 +137,15 @@ impl<B: Backend> Screens<B> {
         if self.group.is_some() {
             return self.group_editor(cx);
         }
-        let new = BaseButton::new("new-group", "New group")
+        let new = BaseButton::new("new-group", tr!("group.new"))
             .primary()
             .icon_only(self.model.phone)
             .icon(IconName::Plus)
             .on_click(cx.listener(|this, _, window, cx| this.new_group(false, window, cx)));
-        let header = Self::header("Groups", "Sort your distracting apps once, then lock them.");
+        let header = Self::header(tr!("common.groups"), tr!("group.about"));
         if self.model.groups.is_empty() {
-            let empty =
-                ComplexEmptyState::new("No group yet", "For example Social, Games or Video.")
-                    .action(new);
+            let empty = ComplexEmptyState::new(tr!("group.empty_title"), tr!("group.empty_text"))
+                .action(new);
             return Page::new(header, empty);
         }
         let paired = !self.model.devices.is_empty();
@@ -154,22 +157,22 @@ impl<B: Backend> Screens<B> {
             .filter(|(_, group)| self.filtered(group.apps.iter().map(|a| a.platform)))
             .map(|(index, group)| {
                 let edited = group.clone();
-                let edit = BaseButton::new(("edit-group", index), "Edit")
+                let edit = BaseButton::new(("edit-group", index), tr!("common.edit"))
                     .edit()
                     .icon(IconName::Pencil)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.edit_group(edited.clone(), false, false, 0, window, cx);
                     }));
                 let (id, name) = (group.id.clone(), group.name.clone());
-                let delete = BaseButton::new(("delete-group", index), "Delete")
+                let delete = BaseButton::new(("delete-group", index), tr!("common.delete"))
                     .danger()
                     .icon(IconName::Trash)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.menu = None;
                         this.question = Some(Question {
-                            title: format!("Delete {name}?").into(),
-                            text: "Its apps stay on your computer.".into(),
-                            action: "Delete".into(),
+                            title: tr!("group.delete_ask", name = name).into(),
+                            text: tr!("group.apps_stay").into(),
+                            action: tr!("common.delete").into(),
                             danger: true,
                             then: Then::Run(Box::new(Action::DeleteGroup(id.clone()))),
                         });
@@ -183,9 +186,9 @@ impl<B: Backend> Screens<B> {
                     .map(|p| p.name.as_str())
                     .collect();
                 let about = if users.is_empty() {
-                    "In no profile yet".to_owned()
+                    tr!("group.in_none").to_owned()
                 } else {
-                    format!("In {}", users.join(", "))
+                    tr!("group.used_in", names = users.join(", "))
                 };
                 let opened = group.clone();
                 let (desktop, phone) = self.devices([&group.id]);
@@ -226,7 +229,7 @@ impl<B: Backend> Screens<B> {
             .items_center()
             .gap_3()
             .child(icon_tile(&form.group.icon, 56., cx))
-            .child(BaseInput::new(&self.fields.name, "Group name"));
+            .child(BaseInput::new(&self.fields.name, tr!("group.name")));
         let icons = ComplexIconPicker::new("group-icon", &ICONS, form.group.icon.clone());
         let icons =
             icons
@@ -240,7 +243,7 @@ impl<B: Backend> Screens<B> {
                 }));
         vec![
             named.into_any_element(),
-            subheading("Icon").into_any_element(),
+            subheading(tr!("group.icon")).into_any_element(),
             icons.into_any_element(),
         ]
     }
@@ -299,7 +302,8 @@ impl<B: Backend> Screens<B> {
                 }
                 cx.notify();
             }));
-        let mut parts = vec![BaseInput::new(&self.fields.search, "Search apps").into_any_element()];
+        let search_box = BaseInput::new(&self.fields.search, tr!("field.search_apps"));
+        let mut parts = vec![search_box.into_any_element()];
         parts.extend(self.filter_bar(cx));
         parts.push(picker.into_any_element());
         parts
@@ -329,7 +333,7 @@ impl<B: Backend> Screens<B> {
         let apps = vec![Self::app_names(apps, cx).into_any_element()];
         vec![
             self.review_part(
-                "Name and icon",
+                tr!("group.step.name"),
                 "edit-name",
                 0,
                 renamed.then_some("changed-name"),
@@ -337,7 +341,7 @@ impl<B: Backend> Screens<B> {
                 cx,
             ),
             self.review_part(
-                "Apps",
+                tr!("group.step.apps"),
                 "edit-apps",
                 1,
                 repicked.then_some("changed-apps"),
@@ -349,22 +353,20 @@ impl<B: Backend> Screens<B> {
 
     fn group_editor(&mut self, cx: &mut Context<Self>) -> Page {
         let Some(form) = &self.group else {
-            return Page::new(Self::header("Groups", ""), div());
+            return Page::new(Self::header(tr!("common.groups"), ""), div());
         };
         let held = self.model.held.contains(&form.group.id);
-        let locked = held.then(|| {
-            note("A lock holds this group: no app can be taken out.", cx)
-                .debug_selector(|| "held-note".into())
-        });
+        let locked =
+            held.then(|| note(tr!("group.held"), cx).debug_selector(|| "held-note".into()));
         let title = if form.at.new {
-            "New group".to_owned()
+            tr!("group.new").to_owned()
         } else {
             form.before.name.clone()
         };
         let back = if form.from_profile {
-            "Profile"
+            tr!("group.profile")
         } else {
-            "Groups"
+            tr!("common.groups")
         };
         let parts = match form.at.step {
             0 => self.group_name_part(cx),

@@ -6,11 +6,12 @@ use std::mem;
 
 #[cfg(debug_assertions)]
 use afe_lock_core::{App, Group, Profile, Rule, Unlock};
-use afe_lock_core::{Config, Method, Platform, Target, Tick};
+use afe_lock_core::{Config, Method, Platform, Target, Tick, tr};
 use afe_lock_desktop::{
     Blocked, Countdown, Entry, Process, Request, Response, Scope, Service, System, Window, config,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 /// What Android reports.
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -79,7 +80,7 @@ impl Phone {
 impl System for Phone {
     fn name(&self) -> String {
         if self.name.is_empty() {
-            "Phone".into()
+            tr!("service.phone").into()
         } else {
             self.name.clone()
         }
@@ -145,9 +146,7 @@ impl System for Phone {
     }
 
     fn off_message(&self) -> String {
-        "turn on AFE lock's accessibility permission first \
-         (Settings, Accessibility, Installed apps, AFE lock)"
-            .into()
+        tr!("error.phone_off").into()
     }
 }
 
@@ -167,6 +166,24 @@ pub enum Read {
     Trouble(Trouble),
 }
 
+/// The words of the app's one notification: what is locked, and when it is free.
+pub fn notice(locked: &[String], free: &str) -> Value {
+    let (title, text) = if locked.is_empty() {
+        (
+            tr!("phone.on").to_owned(),
+            tr!("phone.nothing_locked").to_owned(),
+        )
+    } else {
+        let mut letters = free.chars();
+        let text = letters
+            .next()
+            .map(|first| first.to_uppercase().chain(letters).collect())
+            .unwrap_or_default();
+        (tr!("phone.locked", apps = locked.join(", ")), text)
+    };
+    json!({ "title": title, "text": text, "channel": tr!("phone.channel") })
+}
+
 /// An object was read: without a target it is registered, with one it unlocks. What there
 /// is to say about it.
 pub fn take_key(
@@ -179,11 +196,11 @@ pub fn take_key(
         Read::Code(code) => code,
         Read::Trouble(trouble) => {
             return Some(
-                match trouble {
-                    Trouble::CameraRefused => "Allow the camera to scan a barcode",
-                    Trouble::NoNfc => "This phone has no NFC",
-                    Trouble::NfcOff => "Turn on NFC first",
-                }
+                afe_lock_core::words::tr(match trouble {
+                    Trouble::CameraRefused => "error.camera_barcode",
+                    Trouble::NoNfc => "error.no_nfc",
+                    Trouble::NfcOff => "error.nfc_off",
+                })
                 .into(),
             );
         }

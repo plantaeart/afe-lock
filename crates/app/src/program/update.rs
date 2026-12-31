@@ -28,7 +28,7 @@ mod linux {
     use std::sync::{Arc, Mutex};
     use std::thread;
 
-    use afe_lock_core::{RELEASES, newer};
+    use afe_lock_core::{RELEASES, newer, tr};
     use afe_lock_desktop::install_linux::Home;
     use afe_lock_desktop::update;
     use afe_lock_ui::screens::Update;
@@ -65,7 +65,7 @@ mod linux {
         thread::spawn(move || {
             let done = match update::install(RELEASES, &version) {
                 Ok(()) => Update::Done(version),
-                Err(error) => Update::Failed(format!("It could not be updated: {error}")),
+                Err(error) => Update::Failed(tr!("error.update_failed", error = error)),
             };
             *locked(&found) = Some(done);
         });
@@ -107,7 +107,7 @@ impl<B: Backend> Backend for Updating<B> {
         if !matches!(action, Action::CheckUpdate) {
             return self.backend.run(action);
         }
-        let why = format!("Get new versions from {}", afe_lock_core::RELEASES);
+        let why = afe_lock_core::tr!("view.get_new_versions", url = afe_lock_core::RELEASES);
         *locked(&self.found) = Some(Update::Failed(why));
         Ok(None)
     }

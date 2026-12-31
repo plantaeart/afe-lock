@@ -1,3 +1,4 @@
+use afe_lock_core::tr;
 use gpui_kit::assets::IconName;
 use gpui_kit::{
     Anchor, AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla, InteractiveElement as _,
@@ -344,7 +345,7 @@ impl RenderOnce for BaseMenu {
         let c = tokens(cx).c;
         let (open, toggle) = (self.open, self.on_toggle);
         let trigger = toggle.clone();
-        let button = BaseIconButton::new(self.id, IconName::Ellipsis, "More actions")
+        let button = BaseIconButton::new(self.id, IconName::Ellipsis, tr!("base.more_actions"))
             .on(open)
             .on_click(move |_, window, cx| trigger(&!open, window, cx));
         // Under the list and over the rest of the window, so that nothing else is touched.
