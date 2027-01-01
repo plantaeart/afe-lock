@@ -2,11 +2,13 @@
 # Tries the app on a real phone in its Guest user, so nothing of the owner's is ever on screen.
 # Usage: phone-guest.sh on|off     (the phone named by ANDROID_SERIAL, or the only one plugged in)
 #   on   creates or reuses the Guest, switches to it, keeps its screen on, installs the test app
-#        for the Guest alone and lets it see the app in front.
+#        for the Guest alone and lets it see the app in front. On any failure it goes back to
+#        the owner and says so: nothing must be tested then.
 #   off  goes back to the owner and DELETES the Guest user, with all its data.
 set -euo pipefail
 
-APK="${APK:-$(cd "$(dirname "$0")/.." && pwd)/crates/android/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk}"
+# A name of its own: a plain APK left in the shell would install another app.
+APK="${GUEST_APK:-$(cd "$(dirname "$0")/.." && pwd)/crates/android/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk}"
 APP=io.github.plantaeart.afelock.test
 SERVICE=$APP/io.github.plantaeart.afelock.BlockService
 
@@ -27,6 +29,19 @@ switch_to() {
 		sleep 1
 	done
 	die "the phone did not switch to user $1"
+}
+
+# Just after an install the phone may drop the write without a word: written until it is kept.
+allow() {
+	for _ in 1 2 3 4 5; do
+		ash settings --user "$1" put secure enabled_accessibility_services "$SERVICE"
+		ash settings --user "$1" put secure accessibility_enabled 1
+		sleep 3
+		if [ "$(ash settings --user "$1" get secure enabled_accessibility_services)" = "$SERVICE" ]; then
+			return 0
+		fi
+	done
+	return 1
 }
 
 off() {
@@ -55,7 +70,7 @@ on() {
 	max=$(ash pm get-max-users | grep -o '[0-9]*$')
 	[ "${max:-1}" -gt 1 ] || die "this phone has no multiple users"
 	# A half-made setup is taken down again.
-	trap off EXIT
+	trap 'off; echo "phone-guest on FAILED: the phone is back on its owner, test nothing" >&2' EXIT
 	id=$(guest)
 	if [ -z "$id" ]; then
 		ash pm create-user --guest Guest >/dev/null
@@ -68,8 +83,7 @@ on() {
 	# The longest there is; it goes away with the Guest.
 	ash settings --user "$id" put system screen_off_timeout 2147483647
 	adb install --user "$id" -r -g "$APK" >/dev/null
-	ash settings --user "$id" put secure enabled_accessibility_services "$SERVICE"
-	ash settings --user "$id" put secure accessibility_enabled 1
+	allow "$id" || die "the accessibility permission did not turn on"
 	ash am start -n "$APP/io.github.plantaeart.afelock.MainActivity" >/dev/null
 	trap - EXIT
 	echo "the phone is on the Guest user ($id) with the test app; when done: just phone-guest off"

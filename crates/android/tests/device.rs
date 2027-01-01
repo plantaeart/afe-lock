@@ -53,11 +53,12 @@ fn stays(package: &str) -> bool {
 /// The CPU milliseconds and the bytes written by the app's process so far.
 fn used() -> Option<(u64, u64)> {
     let pid = pid();
-    let stat = PHONE.try_shell(&format!("run-as {APP} cat /proc/{pid}/stat"));
+    let run_as = PHONE.run_as();
+    let stat = PHONE.try_shell(&format!("{run_as} cat /proc/{pid}/stat"));
     // The name, in brackets, may hold spaces: count from what follows it.
     let fields: Vec<&str> = stat.rsplit_once(") ")?.1.split(' ').collect();
     let ticks: u64 = fields.get(11)?.parse::<u64>().ok()? + fields.get(12)?.parse::<u64>().ok()?;
-    let io = PHONE.try_shell(&format!("run-as {APP} cat /proc/{pid}/io"));
+    let io = PHONE.try_shell(&format!("{run_as} cat /proc/{pid}/io"));
     let written = io
         .lines()
         .find_map(|line| line.strip_prefix("write_bytes: "));
@@ -119,15 +120,16 @@ struct AsFound {
 impl AsFound {
     fn note(folder: PathBuf) -> AsFound {
         let installed = PHONE
-            .shell(&format!("pm list packages {APP}"))
+            .shell(&format!("pm list packages --user {} {APP}", PHONE.user()))
             .lines()
             .any(|line| line == format!("package:{APP}"));
         let data = installed.then(|| {
+            let run_as = PHONE.run_as();
             assert!(
-                PHONE.try_shell(&format!("run-as {APP} echo ok")) == "ok",
+                PHONE.try_shell(&format!("{run_as} echo ok")) == "ok",
                 "the installed afe-lock is not a debug build: its data cannot be kept. Uninstall it first."
             );
-            PHONE.bytes(&format!("run-as {APP} sh -c 'tar -c files 2>/dev/null'"))
+            PHONE.bytes(&format!("{run_as} sh -c 'tar -c files 2>/dev/null'"))
         });
         AsFound {
             installed,
@@ -144,7 +146,7 @@ impl Drop for AsFound {
         PHONE.switch_service(false);
         PHONE.reinstall();
         if !self.installed {
-            PHONE.adb(&["uninstall", APP]);
+            PHONE.shell(&format!("pm uninstall --user {} {APP}", PHONE.user()));
         } else if let Some(data) = &self.data {
             let kept = self.folder.join("data.tar");
             std::fs::write(&kept, data).unwrap();
@@ -154,7 +156,8 @@ impl Drop for AsFound {
                 "/data/local/tmp/afe-lock.tar",
             ]);
             PHONE.try_shell(&format!(
-                "run-as {APP} sh -c 'rm -rf files/data && tar -x -f /data/local/tmp/afe-lock.tar'"
+                "{} sh -c 'rm -rf files/data && tar -x -f /data/local/tmp/afe-lock.tar'",
+                PHONE.run_as()
             ));
             PHONE.try_shell("rm /data/local/tmp/afe-lock.tar");
             std::fs::remove_file(kept).unwrap();
@@ -183,6 +186,7 @@ fn test_t_and_032_a_screen_replaced_at_start_is_still_drawn() {
     ));
     // Seconds between the two openings.
     let gaps = ["0.03", "0.06", "0.1", "0.13", "0.16", "0.08"];
+    let user = PHONE.user();
     for (turn, gap) in gaps.iter().cycle().take(12).enumerate() {
         // Out of the recent apps, so that Android does not bring it back by itself.
         PHONE.shell("input keyevent KEYCODE_HOME");
@@ -191,7 +195,7 @@ fn test_t_and_032_a_screen_replaced_at_start_is_still_drawn() {
              | tr -d '#' | sort -u); do am stack remove $t; done"
         ));
         PHONE.shell(&format!(
-            "pm install -r {copy} >/dev/null; am start -n {screen} >/dev/null 2>&1; sleep {gap}; \
+            "pm install --user {user} -r {copy} >/dev/null; am start -n {screen} >/dev/null 2>&1; sleep {gap}; \
              am start -n {screen} --activity-clear-task >/dev/null 2>&1"
         ));
         pause(6);

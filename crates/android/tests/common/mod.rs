@@ -27,11 +27,24 @@ pub const PLUGGED: Device = Device(&[]);
 
 impl Device {
     fn output(&self, args: &[&str]) -> Output {
+        if self.0.is_empty() {
+            guest_only();
+        }
         Command::new("adb")
             .args(self.0)
             .args(args)
             .output()
             .expect("adb runs")
+    }
+
+    /// The user the phone is on: the tests install and read for that one alone.
+    pub fn user(&self) -> String {
+        self.shell("am get-current-user")
+    }
+
+    /// `run-as` the app, as installed for that user.
+    pub fn run_as(&self) -> String {
+        format!("run-as {APP} --user {}", self.user())
     }
 
     pub fn adb(&self, args: &[&str]) -> String {
@@ -125,7 +138,13 @@ impl Device {
     /// Installs over the app, which ends its process: what it holds in memory would
     /// otherwise be saved over data put in place.
     pub fn reinstall(&self) {
-        self.adb(&["install", "-r", apk().to_str().unwrap()]);
+        self.adb(&[
+            "install",
+            "--user",
+            &self.user(),
+            "-r",
+            apk().to_str().unwrap(),
+        ]);
     }
 
     /// A group of `apps` under `rule`, locked for `minutes` when given, saved as the app
@@ -183,7 +202,8 @@ impl Device {
         std::fs::remove_dir_all(&folder).unwrap();
         // A debug app lets the shell write in its own folder.
         self.shell(&format!(
-            "run-as {APP} sh -c 'mkdir -p files && rm -rf files/data && cp -r /data/local/tmp/afe-lock files/data'"
+            "{} sh -c 'mkdir -p files && rm -rf files/data && cp -r /data/local/tmp/afe-lock files/data'",
+            self.run_as()
         ));
         self.shell("rm -rf /data/local/tmp/afe-lock");
     }
@@ -242,6 +262,16 @@ impl Device {
             sleep(Duration::from_secs(3));
         }
     }
+}
+
+/// A real phone is only tested in its Guest user (AGENTS.md): asked before every command.
+fn guest_only() {
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/guest-only.sh");
+    let allowed = Command::new("bash")
+        .arg(script)
+        .status()
+        .expect("bash runs");
+    assert!(allowed.success(), "the phone is not on its Guest user");
 }
 
 pub fn apk() -> PathBuf {

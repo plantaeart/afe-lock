@@ -30,6 +30,8 @@ The same on every phone, with the screen unlocked. They try the debug build, "AF
 ```bash
 nix develop --command just phone-check   # blocking, staying on, cost: target/phone-check/<model>/report.md
 nix develop --command just phone-shots   # every screen on made-up data, dark and light
+# On a real phone both refuse to run outside its Guest user: `just phone-guest on` first,
+# read that it succeeded, and `just phone-guest off` when done.
 ```
 
 `phone-check` locks the calculator for 10 minutes at most. Its last minute is measured with the screen off: leave the phone alone until it ends; a phone with a PIN ends locked. It reads the cost with the cable in, which is not how a phone is used: for real battery use, unplug it, use it for an hour, plug it back and read `adb shell dumpsys batterystats io.github.plantaeart.afelock.test`.
