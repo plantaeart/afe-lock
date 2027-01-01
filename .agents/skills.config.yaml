@@ -13,3 +13,5 @@ verify:
     spec:
       command: [just, spec-check]
       cache: false
+    phone-scripts:
+      command: [bash, scripts/phone-guest.test.sh]

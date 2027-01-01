@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
-# phone-guest.sh against a pretend phone: what it creates, installs, and deletes, and when.
+# phone-guest.sh and guest-only.sh against a pretend phone: what is created, installed and
+# deleted, and when a test is refused.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -r "$tmp"' EXIT # rm-ok: our own temporary folder
-export PHONE="$tmp" APK="$tmp/app.apk" PATH="$tmp:$PATH"
-: >"$APK"
+export PHONE="$tmp" GUEST_APK="$tmp/app.apk" PATH="$tmp:$PATH"
+: >"$GUEST_APK"
+# No waiting on a pretend phone.
+printf '#!/bin/sh\n' >"$tmp/sleep"
+chmod +x "$tmp/sleep"
 
 cat >"$tmp/adb" <<'FAKE'
 #!/usr/bin/env bash
@@ -21,6 +25,13 @@ case "$*" in
 "shell pm remove-user 11") rm "$PHONE/guest" ;; # rm-ok: the pretend user
 "shell pm list packages --user 0") [ ! -e "$PHONE/owners" ] || echo package:io.github.plantaeart.afelock.test ;;
 "install "*) [ ! -e "$PHONE/broken" ] ;;
+"get-serialno") cat "$PHONE/serial" ;;
+"shell settings --user 11 put secure enabled_accessibility_services "*)
+	# The first writes of a phone set to drop them are lost.
+	drops=$(cat "$PHONE/drops")
+	if [ "$drops" -gt 0 ]; then echo $((drops - 1)) >"$PHONE/drops"; else echo "${!#}" >"$PHONE/allowed"; fi ;;
+"shell settings --user 11 get secure enabled_accessibility_services")
+	cat "$PHONE/allowed" 2>/dev/null || echo null ;;
 esac
 FAKE
 chmod +x "$tmp/adb"
@@ -29,8 +40,11 @@ phone() { # phone <most users>: a fresh phone on its owner
 	echo "$1" >"$tmp/max"
 	echo 0 >"$tmp/current"
 	: >"$tmp/calls"
-	rm -f "$tmp/guest" "$tmp/broken" "$tmp/owners" # rm-ok: the pretend phone's state
+	echo 0 >"$tmp/drops"
+	echo 52087867 >"$tmp/serial"
+	rm -f "$tmp/guest" "$tmp/broken" "$tmp/owners" "$tmp/allowed" # rm-ok: the pretend phone's state
 }
+guarded() { bash "$here/guest-only.sh" 2>/dev/null; }
 run() { bash "$here/phone-guest.sh" "$@" >/dev/null 2>&1; }
 called() { grep -qF -- "$1" "$tmp/calls"; }
 check() {
@@ -68,5 +82,24 @@ phone 4
 phone 1
 ! run on || check "a phone with one user was accepted"
 ! called create-user || check "a user was created on a phone with one user"
+
+phone 4
+echo 2 >"$tmp/drops"
+run on || check "a permission written on the third try was given up"
+[ -s "$tmp/allowed" ] || check "the permission was not turned on"
+
+phone 4
+echo 99 >"$tmp/drops"
+! run on || check "a permission that never turns on was not reported"
+[ "$(cat "$tmp/current")" = 0 ] && [ ! -e "$tmp/guest" ] || check "a setup without the permission was left behind"
+
+phone 4
+! guarded || check "a real phone on its owner was let through"
+run on || check "on failed"
+guarded || check "the Guest was refused"
+echo 0 >"$tmp/current"
+! guarded || check "the owner was let through while a Guest exists"
+echo emulator-5554 >"$tmp/serial"
+guarded || check "the virtual phone was refused"
 
 echo "phone-guest: ALL OK"

@@ -102,11 +102,18 @@ android-e2e: android
 phone-check:
     #!/usr/bin/env bash
     set -euo pipefail
+    bash scripts/guest-only.sh
     case "$(adb shell getprop ro.product.cpu.abi | tr -d '\r')" in
         arm64-v8a) just android aarch64 ;;
         *) just android x86_64 ;;
     esac
-    cargo test --locked -p afe-lock-android --test device -- --ignored --nocapture
+    # One at a time: they share one phone, and each reinstalls the app. The long check last:
+    # it ends by putting the phone to sleep, where no screen can be checked.
+    device() { cargo test --locked -p afe-lock-android --test device "$1" -- --ignored --nocapture --test-threads=1; }
+    status=0
+    device test_t_and || status=1
+    device a_phone_blocks || status=1
+    exit "$status"
 
 # Try the app on a real phone away from your own account: `on` opens its Guest user with the test app, `off` deletes the Guest and its data
 phone-guest state:
@@ -124,6 +131,7 @@ phone-guest state:
 phone-shots *args:
     #!/usr/bin/env bash
     set -euo pipefail
+    bash scripts/guest-only.sh
     case "$(adb shell getprop ro.product.cpu.abi | tr -d '\r')" in
         arm64-v8a) just android aarch64 ;;
         *) just android x86_64 ;;

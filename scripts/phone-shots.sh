@@ -47,8 +47,12 @@ if [ -z "${ANDROID_SERIAL:-}" ]; then
 fi
 export ANDROID_SERIAL
 
-adbd() { adb "$@"; }
-ash() { adb shell "$@" </dev/null; }
+# shellcheck source=guest-only.sh
+. "$(dirname "$0")/guest-only.sh"
+guest_only || exit 2
+
+adbd() { guest_only && adb "$@"; }
+ash() { guest_only && adb shell "$@" </dev/null; }
 locked() {
 	ash dumpsys power | grep -q 'mWakefulness=Awake' || return 0
 	ash dumpsys window | grep -qE '(isKeyguardShowing|mDreamingLockscreen|mShowingLockscreen)=true'
@@ -85,7 +89,7 @@ snap() { # snap <name>: the app as it is now, dark then light
 		sleep 1
 		# Only the app is ever pictured: checked before, and again after in case something covered it meanwhile.
 		{ ! locked && front; } || { fail "snap $1 $theme: the app is not in front"; return 1; }
-		if ! { adb exec-out screencap -p </dev/null >"$file" && front; }; then
+		if ! { adbd exec-out screencap -p </dev/null >"$file" && front; }; then
 			rm -f "$file" # rm-ok: the picture just taken
 			fail "snap $1 $theme"
 			return 1
@@ -95,11 +99,12 @@ snap() { # snap <name>: the app as it is now, dark then light
 }
 
 setting() { ash settings get global "$1" | tr -d '\r'; }
+# Not guarded: putting the phone back is allowed wherever it is by then.
 restore_setting() { # restore_setting <name> <value before>
 	case "$2" in
 	"") ;;
-	null) ash settings delete global "$1" >/dev/null ;;
-	*) ash settings put global "$1" "$2" ;;
+	null) adb shell settings delete global "$1" </dev/null >/dev/null ;;
+	*) adb shell settings put global "$1" "$2" </dev/null ;;
 	esac
 }
 # The phone is left as it was found, also after a failure or Ctrl-C.
