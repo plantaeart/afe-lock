@@ -67,5 +67,8 @@ nix develop --command just phone-shots   # every screen on made-up data, dark an
 | Hold a word in a box, drag each end of the selection | the selection follows the finger | | |
 | First start after install: hold a word in a box | the word is highlighted | | |
 | Turn the screen off on a block screen, then on and unlock | the block screen is still there; Back goes home, not to the locked app | | |
-| First start on Android 13 or later, then allow notifications; lock the calculator, wait it out | one silent notification: "Nothing is locked", then "Locked: Calculator, Free at …", then "Nothing is locked"; swiped away, it comes back | | |
+| First start on Android 13 or later, then allow notifications; lock the calculator, wait it out | one silent notification: "Nothing is locked", then "Locked: <profile>, Free at …", then "Nothing is locked"; swiped away, it comes back | | |
+| Lock the calculator, then open it in a floating window (recents, ••• on its card) | the window closes by itself and the block screen shows; no thumbnail is left in a corner | | |
+| The calculator in split view beside a free app | its half is covered, the other works; a tap on the cover opens the block screen | | |
+| During a lock, leave the phone in normal use for a day, then plug it in: `adb shell dumpsys activity exit-info <package>` | the calculator is never usable for more than 10 s after a kill (`o-kill`) | | |
 | Slide a finger along a box that has the cursor, with and without a selection | the cursor follows the finger; the page still scrolls up and down | | |

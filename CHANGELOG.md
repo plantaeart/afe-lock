@@ -5,6 +5,27 @@ The format is [Keep a Changelog](https://keepachangelog.com); versions follow
 
 ## [Unreleased]
 
+## [0.7.0] - 2027-01-01
+
+### Added
+
+- "Stay locked" beside a running or finished unlock wait, on Home and Focus: the wait is
+  dropped, and a given-up emergency unlock is not used up.
+- On the phone, a locked app in the floating window you use is closed, then its block screen
+  shows. In split view, or in a window you are not using, it is covered.
+
+### Changed
+
+- The phone's notification names the locked profiles instead of the apps.
+- On the phone, AFE lock stays in the foreground during a lock.
+
+### Fixed
+
+- On the phone, when Android or the phone maker kills AFE lock, it blocks again within about
+  10 seconds instead of minutes.
+- On the phone, after a restart without its screens, the notification and the first block
+  screen speak the phone's language instead of English.
+
 ## [0.6.1] - 2026-12-31
 
 ### Added

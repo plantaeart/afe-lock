@@ -22,6 +22,9 @@ tests:
   - T-AND-030
   - T-AND-033
   - T-AND-034
+  - T-AND-039
+  - T-AND-040
+  - T-AND-041
   - T-GUI-061
   - T-GUI-070
   - T-GUI-131
@@ -34,13 +37,14 @@ A lock acts on the locked app and nothing else, and never traps the user.
 
 ## Rules
 
-- R1 When a blocked app comes to the front, the system shall open the block screen over it at once, pressing no key for the user.
+- R1 When a blocked app comes to the front, the system shall open the block screen over it at once, pressing no key for the user unless it floats (R9).
 - R8 When the user leaves a block screen over a blocked app, by its button or by Back, the system shall go to the home screen.
 - R2 Over a blocked app the system shall show the block screen with "Not now.", the app's name, the profile's message as quoted text, a ring with the time it is free, one main button "Back to work", and under it "Unlock" with the app's name when the lock has a way out.
 - R3 When a lock is about to start on the app in front, the system shall show above it the guard's face (suspicious, then glare from 30 seconds left, then red from 10), the app's name, the time left as minutes and seconds and a close button, with the same width whatever the time; it grows taller rather than cut the name; touches outside it go to the app.
 - R6 When the user closes the countdown, the system shall keep it closed as S-DESK-002 R9 does.
 - R7 When the user leaves the block screen by any way, the system shall not show it again until a blocked app is opened.
 - R4 The system shall treat a group set to fold as set to close, and shall not offer fold on a phone.
+- R9 While a locked app is visible in a floating window or split view, the system shall cover it so nothing in it can be seen or touched; a tap on the cover shall bring it forward. When a locked app in a floating window is the one in use, the system shall press Back until the window is gone, then open its block screen; after five presses that leave it there, it shall open the block screen and keep the window covered. An app being warned (R3) is covered when the warning ends.
 - R5 The system shall never leave the phone dialer, the home screen, Settings, the keyboard or afe-lock.
 
 ## Invariants
@@ -62,13 +66,19 @@ A lock acts on the locked app and nothing else, and never traps the user.
 - A11 (R8) Given a block screen over a locked app, when it is left with its button or with Back, then the home screen shows, not the app. [T-AND-033]
 - A12 (R1) Given a locked app already used once, when its icon is tapped again, then the block screen shows and stays. [T-AND-034]
 - A13 (R8) Given a block screen, when Back is pressed, then it is left as by its button, not a page hidden under it. [T-GUI-131]
+- A14 (R9, I1) Given visible windows of a locked app, a free app and the dialer, then only the locked app is to be covered, and not while it is being warned. [T-AND-039]
+- A15 (R9) Given a locked app in a floating window behind another, then a cover lies over its window; when the cover is tapped, the window goes and the block screen shows. [T-AND-040]
+- A16 (R9) Given a locked app two screens deep in the floating window in use, then the window is closed and the block screen shows. [T-AND-041]
 
 ## Decisions
 
 - D1 Android cannot close another app: "close" covers it, and leaving the cover goes home.
 - D2 The countdown is an accessibility overlay, which needs no further permission; only its own surface takes touches.
-- D3 No Back is pressed for the user: Android holds one sent while the app is still starting and hands it to the next screen, which is the block screen, closing it.
+- D3 No Back is pressed for a full screen app: Android holds one sent while the app is still starting and hands it to the next screen, which is the block screen, closing it.
+
+- D4 Android lets no app close another's window, but Back closes the floating one in use; OnePlus keeps such a window floating whatever way it is started again. A floating window is narrower and shorter than the screen: split view is as wide or as tall, and is not sent Back.
 
 ## Out of scope
 
+- A floating window already shrunk to a thumbnail when a lock starts: OnePlus does not say whose it is, and Back does not reach it. It stays in view; a tap on it leads to the block screen.
 - Hard mode: stopping the user from turning the permission off or uninstalling (S-HARD).

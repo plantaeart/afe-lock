@@ -347,6 +347,10 @@ pub enum Action {
     Confirm {
         target: Target,
     },
+    /// Gives a wait up: the lock stays.
+    Withdraw {
+        target: Target,
+    },
     /// Opens an unlockable profile.
     Open {
         profile: Id,

@@ -67,6 +67,7 @@ impl Sim {
                 front: None,
                 screen_off: false,
                 seeing: true,
+                windowed: Vec::new(),
             },
             seconds: 0,
         };
@@ -136,7 +137,7 @@ impl Sim {
     fn notice(&self, orders: &Orders) -> (String, String) {
         let open = orders.open_until.map(|_| "15:20");
         let words = notice(
-            &orders.locked,
+            &orders.profiles,
             "free at 15:00",
             orders.focus.as_deref(),
             open,
@@ -460,10 +461,21 @@ fn t_and_035_each_look_says_what_is_locked_and_until_when() {
     sim.lock();
     let locked = sim.look();
     assert_eq!(locked.locked, ["game"]);
+    assert_eq!(locked.profiles, ["Work"]);
     assert_eq!(locked.free_at, Some(at(0).utc + 30 * 60));
 
     let after = sim.pass(30 * 60).pop().unwrap();
-    assert!(after.locked.is_empty(), "{after:?}");
+    assert!(
+        after.locked.is_empty() && after.profiles.is_empty(),
+        "{after:?}"
+    );
+
+    // Only two are named: the title has no room for more.
+    let names = ["Work", "Sleep", "Study", "Calm"].map(String::from);
+    assert_eq!(
+        notice(&names, "", None, None)["title"],
+        "Locked: Work, Sleep +2"
+    );
 }
 
 #[test]
@@ -488,7 +500,7 @@ fn test_t_and_037_the_notification_shows_the_face_of_the_state() {
     sim.lock();
     let locked = sim.look();
     let said = sim.notice(&locked);
-    assert_eq!(said, ("locked".into(), "Locked: game".into()));
+    assert_eq!(said, ("locked".into(), "Locked: Work".into()));
 
     sim.ok(Request::Start(Session {
         id: "f".into(),
@@ -505,6 +517,13 @@ fn test_t_and_037_the_notification_shows_the_face_of_the_state() {
         sim.notice(&focused),
         ("focused".into(), "Focus: Deep".into())
     );
+    let words = notice(
+        &focused.profiles,
+        "free at 15:00",
+        focused.focus.as_deref(),
+        None,
+    );
+    assert_eq!(words["text"], "Locked: Work");
 
     // Both end; then the profile is locked again, unlocked by waiting and opened.
     sim.pass(31 * 60);
@@ -524,4 +543,26 @@ fn test_t_and_037_the_notification_shows_the_face_of_the_state() {
     let (face, title) = sim.notice(&opened);
     assert_eq!(face, "open", "{title}");
     assert!(title.starts_with("Unlocked until "), "{title}");
+}
+
+#[test]
+fn test_t_and_039_only_a_locked_app_in_a_window_is_covered() {
+    let mut sim = Sim::new();
+    sim.set_up(&[GAME, DIALER], at_once());
+    sim.seen.windowed = [GAME, CHAT, DIALER].map(String::from).into();
+    assert!(sim.front(CHAT).cover.is_empty(), "nothing locked");
+    sim.lock();
+    let cover = sim.front(CHAT).cover;
+    assert_eq!(cover.len(), 1, "{cover:?}");
+    assert_eq!(cover[0].app, GAME);
+    assert_eq!(cover[0].words, "game is locked\nTap to close");
+
+    // Warned on the app in use: covered when the warning ends.
+    let mut sim = Sim::new();
+    sim.set_up(&[GAME], Rule::default());
+    sim.seen.windowed = [GAME.to_owned()].into();
+    sim.front(GAME);
+    sim.lock();
+    assert!(sim.pass(30).iter().all(|o| o.cover.is_empty()));
+    assert_eq!(sim.pass(35).last().unwrap().cover.len(), 1);
 }

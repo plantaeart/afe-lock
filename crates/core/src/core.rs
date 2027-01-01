@@ -556,6 +556,15 @@ impl Core {
         (apps, until)
     }
 
+    /// The names of the profiles that hold any of these apps now.
+    pub fn holding(&self, apps: &BTreeSet<&str>) -> BTreeSet<&str> {
+        let now = self.moment(0);
+        apps.iter()
+            .flat_map(|app| self.blockers(app, now))
+            .filter_map(|blocker| blocker.profile)
+            .collect()
+    }
+
     /// The time as this device counts it, UTC seconds: ahead of nothing a clock set by
     /// hand says.
     pub fn now(&self) -> i64 {

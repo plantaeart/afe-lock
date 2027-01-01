@@ -75,6 +75,7 @@ impl<L: Link> Remote<L> {
             Action::LockNow { profile, minutes } => Request::LockNow { profile, minutes },
             Action::Ask { target, emergency } => Request::Ask { target, emergency },
             Action::Confirm { target } => Request::Confirm { target },
+            Action::Withdraw { target } => Request::Withdraw { target },
             Action::Open { profile, choice } => Request::Open { profile, choice },
             Action::Relock(id) => Request::Relock(id),
             Action::Rename { id, name } => Request::Rename { id, name },

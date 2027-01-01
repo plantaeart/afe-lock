@@ -21,6 +21,9 @@ pub struct Seen {
     pub screen_off: bool,
     /// The accessibility permission is on.
     pub seeing: bool,
+    /// The packages of the windows that do not fill the screen: floating or in split view.
+    #[serde(default)]
+    pub windowed: Vec<String>,
 }
 
 /// What Android has to do.
@@ -32,14 +35,25 @@ pub struct Orders {
     pub blocked: Option<Blocked>,
     /// The warning to draw over the app in front, unless the user closed it.
     pub countdown: Option<Warned>,
-    /// The names of the apps blocked now, for the notification.
+    /// The names of the apps blocked now.
     pub locked: Vec<String>,
+    /// The names of the profiles holding them, for the notification.
+    pub profiles: Vec<String>,
+    /// The blocked apps to cover where their window is.
+    pub cover: Vec<Cover>,
     /// When the last of them is free, UTC seconds; `None` when only stopping ends it.
     pub free_at: Option<i64>,
     /// The Focus running, by name.
     pub focus: Option<String>,
     /// When a profile unlocked for a while locks again, UTC seconds.
     pub open_until: Option<i64>,
+}
+
+/// A blocked app in a window of its own.
+#[derive(Debug, Serialize)]
+pub struct Cover {
+    pub app: String,
+    pub words: String,
 }
 
 /// The countdown as Android draws it.
@@ -171,8 +185,8 @@ pub enum Read {
 }
 
 /// The words and the guard's face of the app's one notification: a running Focus first,
-/// then what is locked, then a profile unlocked until `open`, and else that all is free.
-pub fn notice(locked: &[String], free: &str, focus: Option<&str>, open: Option<&str>) -> Value {
+/// then the profiles that lock, then one unlocked until `open`, and else that all is free.
+pub fn notice(profiles: &[String], free: &str, focus: Option<&str>, open: Option<&str>) -> Value {
     let free = || {
         let mut letters = free.chars();
         letters
@@ -180,16 +194,22 @@ pub fn notice(locked: &[String], free: &str, focus: Option<&str>, open: Option<&
             .map(|first| first.to_uppercase().chain(letters).collect::<String>())
             .unwrap_or_default()
     };
-    let apps = locked.join(", ");
+    // A phone's title has room for about two.
+    let names = match profiles {
+        [first, second, rest @ ..] if !rest.is_empty() => {
+            format!("{first}, {second} +{}", rest.len())
+        }
+        _ => profiles.join(", "),
+    };
     let (face, title, text) = if let Some(name) = focus {
-        let text = if apps.is_empty() {
+        let text = if profiles.is_empty() {
             free()
         } else {
-            tr!("phone.locked", apps = apps)
+            tr!("phone.locked", names = names)
         };
         ("focused", tr!("phone.focus", name = name), text)
-    } else if !locked.is_empty() {
-        ("locked", tr!("phone.locked", apps = apps), free())
+    } else if !profiles.is_empty() {
+        ("locked", tr!("phone.locked", names = names), free())
     } else if let Some(hour) = open {
         (
             "open",
@@ -296,15 +316,36 @@ pub fn look(service: &mut Service<Phone>, seen: Seen, tick: Tick) -> Orders {
         .then(|| phone.seen.front.clone())
         .flatten();
     let (ids, free_at) = service.blocked_now(Platform::Phone);
+    let profiles = service
+        .holding(&ids)
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
     let ids: Vec<String> = ids.into_iter().map(str::to_owned).collect();
-    let apps = &service.system_mut().apps;
-    let locked = apps
-        .iter()
-        .filter(|app| ids.contains(&app.id))
-        .map(|app| app.name.clone())
+    let phone = service.system_mut();
+    // The app in use is warned first: covered when that ends.
+    let warned = phone
+        .seen
+        .front
+        .as_ref()
+        .filter(|_| !report.countdowns.is_empty());
+    let blocked = || phone.apps.iter().filter(|app| ids.contains(&app.id));
+    let locked = blocked().map(|app| app.name.clone()).collect();
+    let cover = blocked()
+        .filter(|app| phone.seen.windowed.contains(&app.id) && warned != Some(&app.id))
+        .map(|app| Cover {
+            app: app.id.clone(),
+            words: format!(
+                "{}\n{}",
+                tr!("lock.is_locked", app = app.name),
+                tr!("phone.tap_to_close")
+            ),
+        })
         .collect();
     Orders {
         locked,
+        profiles,
+        cover,
         free_at,
         focus: service.focus().map(str::to_owned),
         open_until: service.open_until(),

@@ -152,7 +152,7 @@ dependencies = [
 
 [[package]]
 name = "afe-lock-android"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "afe-lock-app",
  "afe-lock-core",
@@ -174,7 +174,7 @@ dependencies = [
 
 [[package]]
 name = "afe-lock-app"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "afe-lock-core",
  "afe-lock-desktop",
@@ -191,7 +191,7 @@ dependencies = [
 
 [[package]]
 name = "afe-lock-core"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "chrono",
  "rust-i18n",
@@ -202,7 +202,7 @@ dependencies = [
 
 [[package]]
 name = "afe-lock-desktop"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "afe-lock-core",
  "base64 0.22.1",
@@ -223,7 +223,7 @@ dependencies = [
 
 [[package]]
 name = "afe-lock-ui"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "afe-lock-core",
  "afe-lock-desktop",

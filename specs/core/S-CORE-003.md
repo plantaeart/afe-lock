@@ -28,6 +28,7 @@ tests:
   - T-UNIT-107
   - T-UNIT-108
   - T-UNIT-109
+  - T-UNIT-120
 ---
 
 ## Intent
@@ -51,6 +52,7 @@ The user can leave a lock, but only through the friction chosen beforehand.
 - R9 When an emergency unlock is confirmed, the system shall open every lock of that profile, used-up daily times included, for its emergency time of 20, 30 or 60 minutes (60 unless chosen), then lock it again.
 - R10 If a daily time of a group or an app is used up for several profiles, the system shall keep it blocked until each of them is open by its emergency unlock at the same time.
 - R11 If a profile is locked only by used-up daily times, the system shall refuse its unlock methods and offer the emergency unlock alone.
+- R16 When the user gives up a wait, the system shall keep the lock and drop the wait: the next ask waits again, and a given-up emergency unlock shall not count for the 7 days.
 
 ## Invariants
 
@@ -75,6 +77,7 @@ The user can leave a lock, but only through the friction chosen beforehand.
 - A15 (R13) Given a profile turned off, then lock now and times reached afterwards block nothing, and a time used up before stays blocked until midnight. [T-UNIT-107]
 - A16 (R14) Given a profile unlockable, open or off, when relocked or locked now, then it is blocked and cannot be opened. [T-UNIT-108]
 - A17 (R15) Given data saved with unlock minutes and minutes running, when loaded, then it reads, stays open for them and then locks. [T-UNIT-109]
+- A18 (R16) Given a wait running, and one over, when given up, then confirming is refused, a new ask waits in full, and the emergency unlock can be asked again at once. [T-UNIT-120]
 
 ## Decisions
 

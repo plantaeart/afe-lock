@@ -41,8 +41,8 @@ A user sees at a glance whether locks will hold, and fixes what is missing witho
 - R6 While a required item is off, the system shall say on Home that blocking is off and open this screen from there; the screen stays reachable from Settings.
 - R7 The system shall ask for the camera or NFC only when a barcode or a tag is registered or used.
 - R11 Beside the button in Settings that opens the list, the system shall mark each item on, off or to check, each with a shape of its own as well as its colour.
-- R12 While the accessibility service runs, the system shall show one silent notification saying that nothing is locked, or which apps are and when they are free; swiped away, it comes back. It shall ask for the notification permission once, at the first start, and work the same without it.
-- R13 Beside the words of that notification, the system shall show the guard's face for the state: focused and "Focus: <name>" while a Focus runs; else the logo while apps are locked; else the open lock and "Unlocked until <hour>" while a profile is unlocked for a while; else the happy face.
+- R12 While the accessibility service runs, the system shall show one silent notification saying that nothing is locked, or which profiles are and when their apps are free, naming at most two and counting the others; swiped away, it comes back. It shall ask for the notification permission once, at the first start, and work the same without it.
+- R13 Beside the words of that notification, the system shall show the guard's face for the state: focused and "Focus: <name>" while a Focus runs; else the logo and "Locked: <profiles>" while apps are locked; else the open lock and "Unlocked until <hour>" while a profile is unlocked for a while; else the happy face.
 
 ## Acceptance
 
@@ -55,7 +55,7 @@ A user sees at a glance whether locks will hold, and fixes what is missing witho
 - A7 (R10) Given only an item to check, then the list is not opened by itself and Settings shows it. [T-AND-028]
 - A6 (R7) Given no barcode or tag, then neither the camera nor NFC is listed or asked for. [T-AND-026]
 - A9 (R11) Given one item on, one off and one to check, then Settings shows the three marks beside the button, inside a phone's width. [T-GUI-118]
-- A10 (R12) Given a locked app, then what Android is told names it and when it is free; before the lock and after it, it names none. [T-AND-035]
+- A10 (R12) Given a locked profile, then what Android is told names it, not its apps, and when it is free; before the lock and after it, it names none; with four, two names and "+2". [T-AND-035]
 - A11 (R13) Given in turn nothing locked, a lock, a Focus during that lock, and a profile unlocked with nothing else locked, then what Android is told gives the happy face, the logo, the focused face with the Focus named, and the open lock with the hour it locks again. [T-AND-037]
 
 ## Decisions

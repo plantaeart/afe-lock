@@ -46,6 +46,10 @@ pub enum Request {
     Confirm {
         target: Target,
     },
+    /// Gives a wait up: the lock stays.
+    Withdraw {
+        target: Target,
+    },
     /// Opens an unlockable profile.
     Open {
         profile: Id,
@@ -255,6 +259,11 @@ impl<S: System> Service<S> {
         self.core().blocked_now(platform)
     }
 
+    /// The names of the profiles that hold any of these apps now.
+    pub fn holding(&self, apps: &BTreeSet<&str>) -> BTreeSet<&str> {
+        self.core().holding(apps)
+    }
+
     pub(crate) fn core(&self) -> &Core {
         self.desk.core()
     }
@@ -399,6 +408,10 @@ impl<S: System> Service<S> {
                     Target::Session(_) => said(tr!("service.stopped")),
                     Target::Profile(_) => None,
                 }
+            }
+            Request::Withdraw { target } => {
+                self.desk.core_mut().withdraw(&target);
+                None
             }
             Request::Open { profile, choice } => {
                 let opened = self.desk.core_mut().open(&profile, choice);

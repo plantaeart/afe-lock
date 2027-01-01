@@ -213,6 +213,8 @@ fn answer(call: Call) -> Value {
                 })
                 .collect();
             let protected = protected.into_iter().collect();
+            // Also when Android starts the app without its screens.
+            afe_lock_app::tell_language();
             let mut service = locked(&SERVICE);
             match service.as_mut() {
                 Some(service) => service.system_mut().set_apps(apps, protected),
@@ -253,7 +255,7 @@ fn answer(call: Call) -> Value {
             let open = orders.open_until.and_then(|at| hour_of(at, chosen));
             // Kotlin has no words of its own: they go with the orders.
             let notice = notice(
-                &orders.locked,
+                &orders.profiles,
                 &free,
                 orders.focus.as_deref(),
                 open.as_deref(),
