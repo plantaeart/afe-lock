@@ -223,6 +223,7 @@ home:
   confirm_before_end: Confirme avant la fin du blocage
   confirm_within: Confirme dans les %{time}
   confirm: Confirmer
+  stay_locked: Rester bloqué
   stop_now: Arrêter maintenant
   unlock_for_good: Débloquer pour de bon
   unlockable_about: "Débloquable : encore bloqué. Choisis combien de temps l'ouvrir."
@@ -570,8 +571,9 @@ phone:
   focus: "Focus : %{name}"
   unlocked_until: "Débloqué jusqu'à %{hour}"
   locks_again: Tes applis se bloquent de nouveau ensuite
+  tap_to_close: Touche pour fermer
   "on": AFE lock est actif
-  locked: "Bloqué : %{apps}"
+  locked: "Bloqué : %{names}"
   nothing_locked: Rien n'est bloqué
   channel: Ce qui est bloqué
   closes_in: "%{app} ferme dans"

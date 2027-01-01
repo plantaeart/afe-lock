@@ -4,10 +4,13 @@ import android.accessibilityservice.AccessibilityService
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.PixelFormat
+import android.os.Build
 import android.view.Gravity
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.widget.TextView
 import org.json.JSONObject
 
 /** Told once the phone has restarted, unless the phone keeps afe-lock from starting. */
@@ -17,13 +20,20 @@ class BootReceiver : BroadcastReceiver() {
   }
 }
 
+/** Its process starting is what matters: Android then restarts a killed service at once. */
+class WakeReceiver : BroadcastReceiver() {
+  override fun onReceive(context: Context, intent: Intent) = Watch.woken(context)
+}
+
 /** Android starts it with the phone while the permission is on. */
 class BlockService : AccessibilityService() {
   private var warning: CountdownCard? = null
+  private val covers = mutableListOf<TextView>()
 
   override fun onServiceConnected() {
     Watch.service = this
     Watch.start(this)
+    Watch.arm()
     // The list may be on screen: it says the service runs now.
     Watch.permissions()
   }
@@ -35,9 +45,46 @@ class BlockService : AccessibilityService() {
 
   override fun onUnbind(intent: Intent?): Boolean {
     warn(null)
+    cover(emptyList())
     Notice.clear(this)
+    Watch.disarm()
     Watch.service = null
     return false
+  }
+
+  /** One cover over each window of a blocked app; a tap on it asks to `open` that app. */
+  fun cover(windows: List<Covered>) {
+    val manager = getSystemService(WindowManager::class.java)
+    while (covers.size > windows.size) manager.removeView(covers.removeAt(covers.lastIndex))
+    windows.forEachIndexed { index, window ->
+      val params = WindowManager.LayoutParams(
+        window.bounds.width(),
+        window.bounds.height(),
+        window.bounds.left,
+        window.bounds.top,
+        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+          WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+          WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+        PixelFormat.OPAQUE
+      ).apply { gravity = Gravity.TOP or Gravity.LEFT }
+      if (Build.VERSION.SDK_INT >= 30) params.fitInsetsTypes = 0
+      val shown = covers.getOrNull(index)
+      val view = shown ?: TextView(this).apply {
+        setBackgroundColor(Color.rgb(0x1A, 0x17, 0x14))
+        setTextColor(Color.rgb(0xE6, 0xDC, 0xC8))
+        gravity = Gravity.CENTER
+        textSize = 16f
+      }
+      view.text = window.words
+      view.setOnClickListener { Watch.open(window.app) }
+      if (shown == null) {
+        manager.addView(view, params)
+        covers.add(view)
+      } else {
+        manager.updateViewLayout(view, params)
+      }
+    }
   }
 
   /** The countdown above the app in front; only its own surface takes touches. */

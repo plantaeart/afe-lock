@@ -478,3 +478,32 @@ fn test_t_unit_073_keys_cannot_change_during_a_guarded_session() {
     assert_eq!(stopped, Ok(()));
     assert_eq!(s.core.register_key(Method::Barcode, "new"), Ok(()));
 }
+
+#[test]
+fn test_t_unit_120_a_given_up_wait_keeps_the_lock_and_starts_over() {
+    let mut s = Sim::at(&monday("08:00"));
+    s.group("fun", &["game"]);
+    let mut profile = profile("p", &["fun"]);
+    profile.unlock.gate = gate(&[Method::Wait], 10);
+    profile.unlock.emergency = true;
+    s.core.save_profile(profile).unwrap();
+    s.core.lock_now("p", 8 * 60, false).unwrap();
+
+    // A wait running, then one over.
+    for passed in [3, 11] {
+        s.core.request(&p(), false).unwrap();
+        s.minutes(passed);
+        s.core.withdraw(&p());
+        assert_eq!(s.core.confirm(&p()), Err(Refusal::NotYet));
+        assert!(s.core.wait(&p()).is_none() && s.blocked("game"));
+    }
+    s.core.request(&p(), false).unwrap();
+    s.minutes(9);
+    assert_eq!(s.core.confirm(&p()), Err(Refusal::NotYet), "in full again");
+
+    // Given up, the emergency unlock is not used.
+    s.core.request(&p(), true).unwrap();
+    s.minutes(61);
+    s.core.withdraw(&p());
+    assert_eq!(s.core.request(&p(), true), Ok(()));
+}

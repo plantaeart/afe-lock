@@ -616,6 +616,14 @@ impl<B: Backend> Screens<B> {
             target: target.clone(),
             emergency,
         };
+        // Beside a wait: stepping back keeps the lock.
+        let stay = |cx: &mut Context<Self>| {
+            let target = target.clone();
+            BaseButton::new(("stay", index), tr!("home.stay_locked"))
+                .quiet()
+                .icon(IconName::Lock)
+                .on_click(self.on(Action::Withdraw { target }, cx))
+        };
         match way {
             Way::None => row
                 .child(note(tr!("home.no_way_out"), cx))
@@ -694,7 +702,7 @@ impl<B: Backend> Screens<B> {
                 .countdown(*part, *left);
                 let about = emergency.then(|| note(tr!("home.emergency_wait"), cx));
                 self.centred_column()
-                    .child(row.child(wait))
+                    .child(row.child(wait).child(stay(cx)))
                     .children(about)
                     .into_any_element()
             }
@@ -717,7 +725,7 @@ impl<B: Backend> Screens<B> {
                         cx,
                     ));
                 self.centred_column()
-                    .child(row.child(confirm))
+                    .child(row.child(confirm).child(stay(cx)))
                     .child(note(within, cx))
                     .into_any_element()
             }

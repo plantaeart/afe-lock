@@ -186,6 +186,7 @@ fn computer(folder: &Path) -> Arc<Mutex<Service<Phone>>> {
         front: None,
         screen_off: false,
         seeing: true,
+        windowed: Vec::new(),
     };
     look(&mut service, seen, VIRTUAL.now());
     Arc::new(Mutex::new(service))
@@ -340,4 +341,136 @@ fn t_and_010_a_lock_holds_after_a_restart_without_opening_the_app() {
     // Time for Android to start the accessibility service again.
     sleep(Duration::from_secs(10));
     left();
+}
+
+fn pid() -> String {
+    VIRTUAL.try_shell(&format!("pidof {APP}"))
+}
+
+fn foreground() -> bool {
+    VIRTUAL
+        .shell(&format!("dumpsys activity services {APP}"))
+        .contains("isForeground=true")
+}
+
+#[test]
+#[ignore = "needs the virtual phone: `just android-e2e`"]
+fn test_t_and_038_a_killed_service_blocks_again_within_10_seconds() {
+    set_up();
+    // Android waits longer before each restart of its own: 1, 4, 16 then 64 seconds.
+    for turn in 1..=4 {
+        VIRTUAL.shell("input keyevent KEYCODE_HOME");
+        sleep(Duration::from_secs(8));
+        let before = pid();
+        VIRTUAL.shell(&format!("run-as {APP} kill -9 {before}"));
+        assert!(
+            VIRTUAL.reaches(10, || {
+                let now = pid();
+                !now.is_empty() && now != before
+            }),
+            "kill {turn}: not running again after 10 s"
+        );
+        left();
+    }
+    assert!(foreground(), "not in the foreground during a lock");
+    VIRTUAL.switch_service(false);
+    VIRTUAL.reinstall();
+    VIRTUAL.put_data(&[LOCKED], Rule::default(), None);
+    VIRTUAL.switch_service(true);
+    sleep(Duration::from_secs(3));
+    assert!(!foreground(), "in the foreground with no lock");
+}
+
+/// The frames of the windows of the app of this package drawn over the others.
+fn overlays() -> usize {
+    VIRTUAL
+        .shell("dumpsys window windows")
+        .split("Window #")
+        .filter(|window| window.contains(APP) && window.contains("ty=ACCESSIBILITY_OVERLAY"))
+        .count()
+}
+
+/// Opens an app in a floating window and puts it at `place`: left, top, right, bottom.
+fn float(package: &str, place: &str) {
+    VIRTUAL.shell(&format!("am force-stop {package}"));
+    let found = VIRTUAL.shell(&format!("cmd package resolve-activity --brief {package}"));
+    let activity = found.lines().last().unwrap();
+    VIRTUAL.shell(&format!("am start --windowingMode 5 -n {activity}"));
+    sleep(Duration::from_secs(2));
+    let stacks = VIRTUAL.shell("am stack list");
+    let task = stacks
+        .lines()
+        .find_map(|line| {
+            let (id, name) = line.trim().strip_prefix("taskId=")?.split_once(": ")?;
+            name.starts_with(package).then_some(id)
+        })
+        .unwrap();
+    VIRTUAL.shell(&format!("am task resize {task} {place}"));
+}
+
+#[test]
+#[ignore = "needs the virtual phone: `just android-e2e`"]
+fn test_t_and_040_a_locked_app_in_a_floating_window_is_covered() {
+    VIRTUAL.shell("settings put global enable_freeform_support 1");
+    VIRTUAL.shell("settings put global force_resizable_activities 1");
+    set_up();
+    // The locked window is beside the one in use, as in split view.
+    VIRTUAL.switch_service(false);
+    float(LOCKED, "40 200 640 1100");
+    float(FREE, "300 1200 1040 2200");
+    VIRTUAL.switch_service(true);
+    VIRTUAL.within(10, "no cover over the floating window", || overlays() == 1);
+    // Held there: a cover that hid its window from the service would come and go.
+    for _ in 0..6 {
+        sleep(Duration::from_millis(700));
+        assert_eq!(overlays(), 1, "the cover went away");
+    }
+    let windows = VIRTUAL.shell("dumpsys window windows");
+    let cover = windows
+        .split("Window #")
+        .find(|window| window.contains(APP) && window.contains("ty=ACCESSIBILITY_OVERLAY"))
+        .unwrap();
+    assert!(
+        cover.contains("frame=[40,200][640,1100]"),
+        "not over the locked window: {cover}"
+    );
+    VIRTUAL.shell("input tap 340 650");
+    VIRTUAL.within(10, "no block screen", || {
+        VIRTUAL.front().contains(APP) && overlays() == 0
+    });
+    // As found: other tests do not expect floating windows.
+    VIRTUAL.shell("settings delete global enable_freeform_support");
+    VIRTUAL.shell("settings delete global force_resizable_activities");
+    VIRTUAL.shell(&format!("am force-stop {FREE}"));
+}
+
+#[test]
+#[ignore = "needs the virtual phone: `just android-e2e`"]
+fn test_t_and_041_a_deep_floating_window_is_closed_and_the_block_screen_shows() {
+    VIRTUAL.shell("settings put global enable_freeform_support 1");
+    VIRTUAL.shell("settings put global force_resizable_activities 1");
+    set_up();
+    // Clock's settings are not open to other apps: only root puts them on top of it.
+    VIRTUAL.adb(&["root"]);
+    VIRTUAL.adb(&["wait-for-device"]);
+    VIRTUAL.switch_service(false);
+    float(LOCKED, "40 200 640 1100");
+    let inner = "com.android.deskclock.settings.SettingsActivity";
+    VIRTUAL.shell(&format!("am start --windowingMode 5 -n {LOCKED}/{inner}"));
+    // Back as found: what root writes, the other tests could not read.
+    VIRTUAL.adb(&["unroot"]);
+    VIRTUAL.adb(&["wait-for-device"]);
+    VIRTUAL.within(5, "Clock is not two screens deep", || {
+        VIRTUAL.front().contains(inner)
+    });
+    VIRTUAL.switch_service(true);
+    // The virtual phone hides a floating window under the block screen, some phones do not:
+    // what shows it was closed is that Back took its screens down.
+    VIRTUAL.within(15, "the floating window was not closed", || {
+        VIRTUAL.front().contains(APP)
+            && overlays() == 0
+            && !VIRTUAL.shell("dumpsys activity activities").contains(inner)
+    });
+    VIRTUAL.shell("settings delete global enable_freeform_support");
+    VIRTUAL.shell("settings delete global force_resizable_activities");
 }

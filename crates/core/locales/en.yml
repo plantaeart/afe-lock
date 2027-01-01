@@ -223,6 +223,7 @@ home:
   confirm_before_end: Confirm before the lock ends
   confirm_within: Confirm within %{time}
   confirm: Confirm
+  stay_locked: Stay locked
   stop_now: Stop now
   unlock_for_good: Unlock for good
   unlockable_about: "Unlockable: still locked. Pick how long to open it."
@@ -570,8 +571,9 @@ phone:
   focus: "Focus: %{name}"
   unlocked_until: "Unlocked until %{hour}"
   locks_again: Your apps lock again then
+  tap_to_close: Tap to close
   "on": AFE lock is on
-  locked: "Locked: %{apps}"
+  locked: "Locked: %{names}"
   nothing_locked: Nothing is locked
   channel: What is locked
   closes_in: "%{app} closes in"

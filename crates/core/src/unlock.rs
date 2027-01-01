@@ -83,6 +83,11 @@ impl Core {
         Ok(())
     }
 
+    /// Gives a wait up: the lock stays, and the next ask waits again.
+    pub fn withdraw(&mut self, target: &Target) {
+        self.live.pending.retain(|(t, _)| t != target);
+    }
+
     /// Confirms a wait that is over: a profile becomes unlockable, a session stops. The
     /// emergency unlock opens every lock for its time.
     pub fn confirm(&mut self, target: &Target) -> Result<(), Refusal> {

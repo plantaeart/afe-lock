@@ -4,9 +4,12 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.Build
+import android.util.Log
 import android.widget.RemoteViews
 import org.json.JSONObject
 
@@ -18,16 +21,18 @@ object Notice {
   private const val ID = 1
   private const val CHANNEL = "state"
   private var said: String? = null
+  /** Whether the service is in the foreground, as it is while apps are locked. */
+  private var held = false
 
   /** `words` are the face, title, text and channel name, as Rust says them. */
-  fun show(context: Context, locked: Boolean, words: JSONObject) {
+  fun show(context: BlockService, locked: Boolean, words: JSONObject) {
     val manager = context.getSystemService(NotificationManager::class.java)
-    if (!manager.areNotificationsEnabled()) return
     val title = words.getString("title")
     val text = words.getString("text")
     val face = words.getString("face")
     val now = "$face\n$title\n$text"
-    if (now == said && manager.activeNotifications.any { it.id == ID }) return
+    val shown = !manager.areNotificationsEnabled() || manager.activeNotifications.any { it.id == ID }
+    if (now == said && held == locked && shown) return
     said = now
     val builder = if (Build.VERSION.SDK_INT >= 26) {
       manager.createNotificationChannel(
@@ -56,18 +61,41 @@ object Notice {
     )
     view.setTextViewText(R.id.notice_title, title)
     view.setTextViewText(R.id.notice_text, text)
-    manager.notify(
-      ID,
-      builder.setSmallIcon(icon).setContentTitle(title).setContentText(text)
-        .setStyle(Notification.DecoratedCustomViewStyle()).setCustomContentView(view)
-        .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
-        .build()
-    )
+    if (Build.VERSION.SDK_INT >= 31) {
+      builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+    }
+    val notification = builder.setSmallIcon(icon).setContentTitle(title).setContentText(text)
+      .setStyle(Notification.DecoratedCustomViewStyle()).setCustomContentView(view)
+      .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
+      .build()
+    if (locked) {
+      held = hold(context, notification)
+      if (held) return
+    } else if (held) {
+      context.stopForeground(Service.STOP_FOREGROUND_DETACH)
+      held = false
+    }
+    manager.notify(ID, notification)
+  }
+
+  /** In the foreground; false if this Android refuses it now, to be tried again. */
+  private fun hold(service: Service, notification: Notification): Boolean = try {
+    if (Build.VERSION.SDK_INT >= 34) {
+      service.startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+    } else {
+      service.startForeground(ID, notification)
+    }
+    true
+  } catch (refused: IllegalStateException) {
+    Log.w("afe-lock", "not in the foreground: $refused")
+    false
   }
 
   /** Blocking is off: nothing says AFE lock runs. */
-  fun clear(context: Context) {
+  fun clear(service: Service) {
     said = null
-    context.getSystemService(NotificationManager::class.java).cancel(ID)
+    held = false
+    service.stopForeground(Service.STOP_FOREGROUND_REMOVE)
+    service.getSystemService(NotificationManager::class.java).cancel(ID)
   }
 }

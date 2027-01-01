@@ -596,6 +596,16 @@ fn ways(profile: &Profile) -> Way {
     }
 }
 
+/// The way out of a focus session that asks to wait.
+fn stop_way() -> Way {
+    Way::Ask {
+        wait: true,
+        scan: false,
+        tap: false,
+        emergency: None,
+    }
+}
+
 impl Backend for Fake {
     fn model(&self) -> Model {
         self.model.clone()
@@ -636,13 +646,7 @@ impl Backend for Fake {
             step(&mut lock.way, &ask);
         }
         if let Some(running) = &mut self.model.running {
-            let ask = Way::Ask {
-                wait: true,
-                scan: false,
-                tap: false,
-                emergency: None,
-            };
-            step(&mut running.way, &ask);
+            step(&mut running.way, &stop_way());
             self.focused += second;
         }
         self.clock();
@@ -674,6 +678,19 @@ impl Backend for Fake {
                     return Ok(Some(tr!("service.stopped").into()));
                 }
             },
+            Action::Withdraw { target } => {
+                let ask = match &target {
+                    Target::Profile(id) => {
+                        self.urgent.remove(id);
+                        let profile = self.model.profiles.iter().find(|p| &p.id == id);
+                        profile.map_or(Way::None, ways)
+                    }
+                    Target::Session(_) => stop_way(),
+                };
+                if let Some(way) = self.way(&target) {
+                    *way = ask;
+                }
+            }
             Action::Open { profile, choice } => {
                 self.open(&profile, choice);
                 return Ok(Some(tr!("service.unlocked").into()));
@@ -747,12 +764,7 @@ impl Backend for Fake {
             Action::Start(session) => {
                 self.focused = 0;
                 let way = if session.stop.is_some() && session.mode != Mode::Stopwatch {
-                    Way::Ask {
-                        wait: true,
-                        scan: false,
-                        tap: false,
-                        emergency: None,
-                    }
+                    stop_way()
                 } else {
                     Way::Free
                 };

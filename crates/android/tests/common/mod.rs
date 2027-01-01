@@ -145,6 +145,7 @@ impl Device {
             front: None,
             screen_off: false,
             seeing: true,
+            windowed: Vec::new(),
         };
         look(&mut service, seen, self.now());
         let apps = apps.iter().map(|&id| App {

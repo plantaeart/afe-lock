@@ -1940,3 +1940,20 @@ fn test_t_gui_154_a_message_empties_its_line_and_goes() {
     ui.click("toast-close-0");
     assert!(ui.said().is_empty());
 }
+
+#[test]
+fn test_t_gui_155_a_wait_can_be_given_up_and_the_lock_stays() {
+    let mut ui = Ui::open(Section::Home);
+    ui.click("lock-now-0");
+    ui.click("lock-1");
+    // While it runs.
+    ui.click("unlock-0");
+    ui.click("stay-0");
+    assert!(ui.shows("unlock-0") && !ui.shows("waiting-0"));
+    // And once it is over.
+    ui.click("unlock-0");
+    ui.wait(11);
+    assert!(ui.shows("confirm-0"));
+    ui.click("stay-0");
+    assert!(ui.shows("unlock-0") && !ui.shows("confirm-0"));
+}
