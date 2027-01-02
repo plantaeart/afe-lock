@@ -1,5 +1,12 @@
 {
   "skills": {
+    "afe-android-testing": {
+      "commit": "4e0140e27a32522d578d6325b42057194f622b58",
+      "computedHash": "a0d689b58b505cb7347abe631ac1954b19e14fade568c358b0c6e483ba101471",
+      "skillPath": "skills/domain/afe-android-testing/SKILL.md",
+      "source": "plantaeart/afe-sanctuary-skills",
+      "sourceType": "github"
+    },
     "afe-ci-check": {
       "commit": "d952ace41a65f7eccead47f0cc14ec17bade44e7",
       "computedHash": "625bddb83dad13e80fb17379be8ddbb3543c6987b1b8efb0c2b2bbeb5253bab1",
@@ -46,6 +53,13 @@
       "commit": "d952ace41a65f7eccead47f0cc14ec17bade44e7",
       "computedHash": "a0affe67a05d30ac1d44e4a08df405a96e855dbb42a48d3b4ab95483d8effa28",
       "skillPath": "skills/core/afe-go-public/SKILL.md",
+      "source": "plantaeart/afe-sanctuary-skills",
+      "sourceType": "github"
+    },
+    "afe-gpui-testing": {
+      "commit": "4e0140e27a32522d578d6325b42057194f622b58",
+      "computedHash": "b2def97d90a76ca997111a05f1ca0213176dc21ad1ef73c5c48a644481b3ecbe",
+      "skillPath": "skills/domain/afe-gpui-testing/SKILL.md",
       "source": "plantaeart/afe-sanctuary-skills",
       "sourceType": "github"
     },
