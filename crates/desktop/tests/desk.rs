@@ -275,13 +275,36 @@ fn test_t_desk_011_a_blocked_launcher_takes_its_games() {
 }
 
 #[test]
-fn test_t_desk_012_one_warning_in_the_corner_lists_every_app() {
-    let mut s = Sim::new(&["game", "chat"], OnOpen::Close, None);
+fn test_t_desk_012_one_warning_in_the_corner_names_each_profile() {
+    let mut s = Sim::new(&["game", "steam"], OnOpen::Close, None);
+    s.desk
+        .core_mut()
+        .save_group(Group {
+            id: "more".into(),
+            name: "more".into(),
+            apps: [App {
+                platform: Platform::Desktop,
+                id: "chat".into(),
+            }]
+            .into(),
+            ..Group::default()
+        })
+        .unwrap();
+    s.desk
+        .save_profile(Profile {
+            id: "q".into(),
+            name: "Evenings".into(),
+            groups: BTreeMap::from([("more".to_owned(), Rule::default())]),
+            ..Profile::default()
+        })
+        .unwrap();
     run(s.fake(), "game", 10);
     run(s.fake(), "chat", 20);
+    run(s.fake(), "steam", 30);
     s.fake().windows[0].focused = true;
     s.pass(1);
     s.lock();
+    s.desk.lock_now("q", 30, false).unwrap();
     // A new window takes the keyboard on its own.
     s.fake().windows[0].focused = false;
     s.fake().windows.push(Window {
@@ -294,12 +317,63 @@ fn test_t_desk_012_one_warning_in_the_corner_lists_every_app() {
         .iter()
         .map(|c| (c.name.as_str(), c.seconds))
         .collect();
-    assert_eq!(listed, [("chat name", 60), ("game name", 60)]);
+    assert_eq!(listed, [("Evenings", 60), ("p", 60)]);
     assert_eq!(s.fake().cornered, [77]);
     assert_eq!(s.fake().activated, [10]);
     // Closing the warning changes nothing.
     s.fake().windows.retain(|w| w.id != 77);
     assert_eq!(s.pass(10).countdowns[0].seconds, 50);
+}
+
+const VIVALDI: &str = "com.vivaldi.Vivaldi";
+
+/// A blocked browser that a web app is installed from.
+fn browser_blocked() -> Sim {
+    let mut s = Sim::new(&[VIVALDI], OnOpen::Close, None);
+    s.fake().entries.push(entry(VIVALDI));
+    s.fake().entries.push(Entry {
+        wm_class: Some("vivaldi-web".into()),
+        ..entry("com.vivaldi.Vivaldi.vivaldi-web")
+    });
+    s
+}
+
+/// A web app run apart from its browser: its own processes, in a group of the browser's name.
+fn web_app_apart(s: &mut Sim) {
+    s.fake().processes.push(process(20, 1, VIVALDI));
+    s.fake().processes.push(process(21, 20, VIVALDI));
+}
+
+#[test]
+fn test_t_desk_077_a_blocked_browser_leaves_a_web_app_run_apart() {
+    let mut s = browser_blocked();
+    run(s.fake(), VIVALDI, 10);
+    s.fake().processes.push(process(11, 10, VIVALDI));
+    web_app_apart(&mut s);
+    s.fake().windows.push(window(2, 20, "vivaldi-web", VIVALDI));
+    s.pass(1);
+    s.lock();
+    s.force();
+    let ended: BTreeSet<u32> = s.fake().ended.iter().map(|e| e.0).collect();
+    assert_eq!(ended, BTreeSet::from([10, 11]));
+    assert!(s.fake().closed.is_empty() && s.fake().minimised.is_empty());
+}
+
+#[test]
+fn test_t_desk_078_a_web_app_run_apart_opens_during_its_browsers_lock() {
+    let mut s = browser_blocked();
+    s.pass(1);
+    s.lock();
+    // Starting: its processes are there before its window.
+    web_app_apart(&mut s);
+    let starting = s.pass(1);
+    assert!(starting.blocked.is_empty(), "{starting:?}");
+    assert!(starting.countdowns.is_empty(), "{starting:?}");
+    s.fake().windows.push(window(2, 20, "vivaldi-web", VIVALDI));
+    assert!(s.pass(1).blocked.is_empty());
+    s.force();
+    assert!(s.fake().ended.is_empty(), "{:?}", s.fake().ended);
+    assert!(s.fake().closed.is_empty() && s.fake().minimised.is_empty());
 }
 
 #[test]

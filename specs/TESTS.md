@@ -311,6 +311,8 @@
 | `T-AND-039` | `crates/android/tests/phone.rs` | `S-AND-002` |
 | `T-AND-040` | `crates/android/tests/emulator.rs` | `S-AND-001` `S-AND-002` |
 | `T-AND-041` | `crates/android/tests/emulator.rs` | `S-AND-002` |
+| `T-AND-042` | (planned) | `S-AND-002` |
+| `T-AND-043` | `crates/android/tests/phone.rs` | `S-AND-002` |
 | `T-DESK-001` | `crates/desktop/tests/desk.rs` | `S-DESK-001` |
 | `T-DESK-002` | `crates/desktop/tests/desk.rs` | `S-DESK-001` |
 | `T-DESK-003` | `crates/desktop/tests/desk.rs` | `S-DESK-001` |
@@ -387,3 +389,5 @@
 | `T-DESK-074` | `crates/desktop/tests/french.rs` | `S-UI-006` |
 | `T-DESK-075` | `crates/desktop/tests/install.rs` | `S-UI-006` |
 | `T-DESK-076` | `crates/desktop/tests/service.rs` | `S-UI-007` |
+| `T-DESK-077` | `crates/desktop/tests/desk.rs` | `S-DESK-002` |
+| `T-DESK-078` | `crates/desktop/tests/desk.rs` | `S-DESK-002` |

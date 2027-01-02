@@ -21,7 +21,7 @@ The rules are in `specs/spec-template.yaml`; the method is the `afe-spec` skill.
 | UI | 0 | 1 | 6 | 0 | 0 | 7 |
 | OPS | 0 | 0 | 0 | 0 | 0 | 0 |
 
-Test codes in test names: UNIT 112, GUI 154, AND 9, DESK 76.
+Test codes in test names: UNIT 112, GUI 154, AND 10, DESK 78.
 
 ## CORE
 

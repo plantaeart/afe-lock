@@ -576,7 +576,8 @@ phone:
   locked: "Bloqué : %{names}"
   nothing_locked: Rien n'est bloqué
   channel: Ce qui est bloqué
-  closes_in: "%{app} ferme dans"
+  closes_in: "%{name} bloque dans"
+  locks_at: "%{name} bloque à %{hour}"
   close: Fermer
   scan_code: Scanne le code sur ton ordinateur
   scan_barcode: Scanne le code-barres

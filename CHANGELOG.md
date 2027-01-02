@@ -5,6 +5,22 @@ The format is [Keep a Changelog](https://keepachangelog.com); versions follow
 
 ## [Unreleased]
 
+## [0.8.0] - 2027-01-02
+
+### Added
+
+- On the phone, the notification says which profile is about to lock and at what hour, during
+  the warning time before its set hours.
+
+### Changed
+
+- The warning names the profiles or Focus about to lock, no longer each app.
+
+### Fixed
+
+- A blocked browser closes even while one of its web apps is open, when that web app runs in a
+  data folder of its own. That web app is left alone, and can be opened during the lock.
+
 ## [0.7.0] - 2027-01-01
 
 ### Added

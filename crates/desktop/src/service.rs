@@ -264,6 +264,11 @@ impl<S: System> Service<S> {
         self.core().holding(apps)
     }
 
+    /// The profiles about to lock at their set hours, with when, UTC seconds.
+    pub fn locking_soon(&self) -> Vec<(&str, i64)> {
+        self.core().locking_soon()
+    }
+
     pub(crate) fn core(&self) -> &Core {
         self.desk.core()
     }

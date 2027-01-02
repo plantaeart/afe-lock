@@ -39,6 +39,8 @@ pub struct Orders {
     pub locked: Vec<String>,
     /// The names of the profiles holding them, for the notification.
     pub profiles: Vec<String>,
+    /// The next set hours about to start, for the notification.
+    pub soon: Option<Soon>,
     /// The blocked apps to cover where their window is.
     pub cover: Vec<Cover>,
     /// When the last of them is free, UTC seconds; `None` when only stopping ends it.
@@ -47,6 +49,13 @@ pub struct Orders {
     pub focus: Option<String>,
     /// When a profile unlocked for a while locks again, UTC seconds.
     pub open_until: Option<i64>,
+}
+
+/// Profiles about to lock, by name, and when, UTC seconds.
+#[derive(Debug, Serialize)]
+pub struct Soon {
+    pub name: String,
+    pub at: i64,
 }
 
 /// A blocked app in a window of its own.
@@ -184,9 +193,16 @@ pub enum Read {
     Trouble(Trouble),
 }
 
-/// The words and the guard's face of the app's one notification: a running Focus first,
-/// then the profiles that lock, then one unlocked until `open`, and else that all is free.
-pub fn notice(profiles: &[String], free: &str, focus: Option<&str>, open: Option<&str>) -> Value {
+/// The words and the guard's face of the app's one notification: profiles about to lock
+/// first, by name and hour, then a running Focus, then the profiles that lock, then one
+/// unlocked until `open`, and else that all is free.
+pub fn notice(
+    profiles: &[String],
+    soon: Option<(&str, &str)>,
+    free: &str,
+    focus: Option<&str>,
+    open: Option<&str>,
+) -> Value {
     let free = || {
         let mut letters = free.chars();
         letters
@@ -201,7 +217,18 @@ pub fn notice(profiles: &[String], free: &str, focus: Option<&str>, open: Option
         }
         _ => profiles.join(", "),
     };
-    let (face, title, text) = if let Some(name) = focus {
+    let (face, title, text) = if let Some((name, hour)) = soon {
+        let text = if profiles.is_empty() {
+            tr!("phone.on").to_owned()
+        } else {
+            tr!("phone.locked", names = names)
+        };
+        (
+            "open",
+            tr!("phone.locks_at", name = name, hour = hour),
+            text,
+        )
+    } else if let Some(name) = focus {
         let text = if profiles.is_empty() {
             free()
         } else {
@@ -322,6 +349,16 @@ pub fn look(service: &mut Service<Phone>, seen: Seen, tick: Tick) -> Orders {
         .map(str::to_owned)
         .collect();
     let ids: Vec<String> = ids.into_iter().map(str::to_owned).collect();
+    let coming = service.locking_soon();
+    let soon = coming.iter().map(|&(_, at)| at).min().map(|first| Soon {
+        name: coming
+            .iter()
+            .filter(|&&(_, at)| at == first)
+            .map(|&(name, _)| name)
+            .collect::<Vec<_>>()
+            .join(", "),
+        at: first,
+    });
     let phone = service.system_mut();
     // The app in use is warned first: covered when that ends.
     let warned = phone
@@ -345,6 +382,7 @@ pub fn look(service: &mut Service<Phone>, seen: Seen, tick: Tick) -> Orders {
     Orders {
         locked,
         profiles,
+        soon,
         cover,
         free_at,
         focus: service.focus().map(str::to_owned),

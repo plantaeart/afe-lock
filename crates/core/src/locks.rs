@@ -23,8 +23,9 @@ pub(crate) struct Blocker<'a> {
     pub warning: u64,
     pub message: Option<&'a str>,
     pub way_out: bool,
-    /// The name of the profile, none for a focus session.
-    pub profile: Option<&'a str>,
+    /// The name of the profile or focus session.
+    pub name: &'a str,
+    pub session: bool,
 }
 
 pub(crate) fn strictest(a: OnOpen, b: OnOpen) -> OnOpen {
@@ -247,7 +248,8 @@ impl Core {
                         on_open,
                         warning,
                         message: profile.message.as_deref(),
-                        profile: Some(&profile.name),
+                        name: &profile.name,
+                        session: false,
                         way_out: profile.unlock.emergency
                             || hold.timed.is_none() && self.way_out(&profile.unlock.gate),
                     });
@@ -267,7 +269,8 @@ impl Core {
                     on_open: running.session.on_open,
                     warning: SESSION_WARNING,
                     message: None,
-                    profile: None,
+                    name: &running.session.name,
+                    session: true,
                     // One that stops freely is the easiest way out there is.
                     way_out: running
                         .session

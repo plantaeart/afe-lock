@@ -672,7 +672,7 @@ impl Gallery {
             }
             .into_any_element(),
             Kind::LockWarning => {
-                ComplexLockWarning::new([("Discord".into(), 42), ("Steam".into(), 102)])
+                ComplexLockWarning::new([("Evenings".into(), 42), ("Work".into(), 102)])
                     .part(0.7)
                     .into_any_element()
             }
