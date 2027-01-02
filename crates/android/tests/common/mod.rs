@@ -150,6 +150,17 @@ impl Device {
     /// A group of `apps` under `rule`, locked for `minutes` when given, saved as the app
     /// saves it and put in place of the app's data. The app is not running.
     pub fn put_data(&self, apps: &[&str], rule: Rule, minutes: Option<u32>) {
+        self.put_profile(apps, rule, minutes, None);
+    }
+
+    /// [`Device::put_data`], locked every day from `from` to `to`, as `21:45`, when given.
+    pub fn put_profile(
+        &self,
+        apps: &[&str],
+        rule: Rule,
+        minutes: Option<u32>,
+        hours: Option<(&str, &str)>,
+    ) {
         let folder = std::env::temp_dir().join(format!("afe-lock-phone-{}", new_id()));
         let installed = apps.iter().map(|&id| Entry {
             id: id.into(),
@@ -185,7 +196,15 @@ impl Device {
                     Vec::new()
                 },
                 id: "p".into(),
-                name: "Work".into(),
+                name: "Evenings without any distraction".into(),
+                weekly: hours
+                    .map(|(from, to)| Weekly {
+                        days: afe_lock_core::EVERY_DAY.to_vec(),
+                        from: from.parse().unwrap(),
+                        to: to.parse().unwrap(),
+                    })
+                    .into_iter()
+                    .collect(),
                 groups: [("fun".into(), rule)].into(),
                 ..Profile::default()
             }),

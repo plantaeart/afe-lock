@@ -561,7 +561,46 @@ impl Core {
         let now = self.moment(0);
         apps.iter()
             .flat_map(|app| self.blockers(app, now))
-            .filter_map(|blocker| blocker.profile)
+            .filter(|blocker| !blocker.session)
+            .map(|blocker| blocker.name)
+            .collect()
+    }
+
+    /// The names of the profiles and focus sessions an app is warned for: those that hold it
+    /// now, else those that will in `ahead` seconds.
+    pub fn warned_by(&self, app: &str, ahead: u64) -> BTreeSet<&str> {
+        let mut blockers = self.blockers(app, self.moment(0));
+        if blockers.is_empty() {
+            blockers = self.blockers(app, self.moment(ahead));
+        }
+        blockers.into_iter().map(|blocker| blocker.name).collect()
+    }
+
+    /// The profiles with apps of this device whose set hours start within their longest
+    /// warning, with when they do, UTC seconds.
+    pub fn locking_soon(&self) -> Vec<(&str, i64)> {
+        let now = self.moment(0);
+        self.profiles()
+            .filter(|profile| self.holds(profile, now).is_empty())
+            .filter_map(|profile| {
+                let warning = profile
+                    .groups
+                    .iter()
+                    .filter(|(group, _)| {
+                        self.live_group(group).is_some_and(|g| {
+                            g.apps.iter().any(|a| a.platform == self.config.platform)
+                        })
+                    })
+                    .map(|(_, rule)| u64::from(rule.warning_minutes) * 60)
+                    .max()?;
+                let at = self.moment(warning);
+                let (start, _) = self.intervals(profile, at).into_iter().min()?;
+                let start = self.utc_of(start);
+                // A profile turned off for the day does not hold at that hour.
+                let ahead = u64::try_from(start - now.utc).ok()?;
+                (!self.holds(profile, self.moment(ahead)).is_empty())
+                    .then_some((profile.name.as_str(), start))
+            })
             .collect()
     }
 

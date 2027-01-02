@@ -461,12 +461,12 @@ impl ComplexLockWarning {
     pub const WIDTH: f32 = 320.;
     const ROW: f32 = 22.;
 
-    /// The height the card takes with `rows` apps.
+    /// The height the card takes with `rows` profiles.
     pub fn height(rows: usize) -> f32 {
         88. + Self::ROW * rows as f32
     }
 
-    /// `rows` are app names and seconds left.
+    /// `rows` are profile names and seconds left.
     pub fn new(rows: impl IntoIterator<Item = (SharedString, u64)>) -> Self {
         ComplexLockWarning {
             rows: rows.into_iter().collect(),

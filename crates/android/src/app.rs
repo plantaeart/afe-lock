@@ -254,8 +254,13 @@ fn answer(call: Call) -> Value {
             let free = free_words(orders.free_at, chosen);
             let open = orders.open_until.and_then(|at| hour_of(at, chosen));
             // Kotlin has no words of its own: they go with the orders.
+            let soon = orders
+                .soon
+                .as_ref()
+                .and_then(|soon| Some((soon.name.as_str(), hour_of(soon.at, chosen)?)));
             let notice = notice(
                 &orders.profiles,
+                soon.as_ref().map(|(name, hour)| (*name, hour.as_str())),
                 &free,
                 orders.focus.as_deref(),
                 open.as_deref(),
@@ -263,7 +268,7 @@ fn answer(call: Call) -> Value {
             let closes = orders
                 .countdown
                 .as_ref()
-                .map(|warned| tr!("phone.closes_in", app = warned.name));
+                .map(|warned| tr!("phone.closes_in", name = warned.name));
             let mut answer = serde_json::to_value(orders).unwrap_or_default();
             answer["notice"] = notice;
             if let Some(closes) = closes {

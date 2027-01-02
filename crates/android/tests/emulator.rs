@@ -138,6 +138,32 @@ fn t_and_023_the_countdown_can_be_closed() {
     assert!(countdown().is_none(), "shown again at once");
 }
 
+#[test]
+#[ignore = "needs the virtual phone: `just android-e2e`"]
+fn t_and_042_a_countdown_comes_before_a_scheduled_lock() {
+    set_up();
+    VIRTUAL.switch_service(false);
+    VIRTUAL.reinstall();
+    let at = |ahead: u32| VIRTUAL.shell(&format!("date -d @$(($(date +%s) + {ahead})) +%H:%M"));
+    // Two whole minutes or more ahead: the app is open before the warning starts.
+    let (from, to) = (at(180), at(3600));
+    VIRTUAL.put_profile(&[LOCKED], Rule::default(), None, Some((&from, &to)));
+    VIRTUAL.switch_service(true);
+    VIRTUAL.open(LOCKED);
+    sleep(Duration::from_secs(5));
+    assert!(countdown().is_none(), "warned too soon");
+    VIRTUAL.within(180, "no countdown before the scheduled lock", || {
+        countdown().is_some()
+    });
+    assert!(
+        VIRTUAL.front().contains(LOCKED),
+        "left before the warning ended"
+    );
+    VIRTUAL.within(90, "the locked app was not left", || {
+        VIRTUAL.front().contains(APP)
+    });
+}
+
 /// Whether the block screen shows: it tints the page, where every other screen has the
 /// colour of the status bar in its margin.
 fn block_screen() -> bool {

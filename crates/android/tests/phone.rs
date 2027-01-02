@@ -138,6 +138,10 @@ impl Sim {
         let open = orders.open_until.map(|_| "15:20");
         let words = notice(
             &orders.profiles,
+            orders
+                .soon
+                .as_ref()
+                .map(|soon| (soon.name.as_str(), "08:02")),
             "free at 15:00",
             orders.focus.as_deref(),
             open,
@@ -253,7 +257,7 @@ fn t_and_007_a_countdown_comes_before_the_app_is_left() {
     let during = sim.pass(59);
     assert!(during.iter().all(|o| left(o).is_none()), "left too soon");
     let countdown = during[0].countdown.as_ref().unwrap();
-    assert_eq!(countdown.name, "game");
+    assert_eq!(countdown.name, "Work");
     assert!((58..=60).contains(&countdown.seconds), "{countdown:?}");
     let after = sim.pass(3);
     assert!(after.iter().any(|o| left(o) == Some(GAME)));
@@ -473,7 +477,7 @@ fn t_and_035_each_look_says_what_is_locked_and_until_when() {
     // Only two are named: the title has no room for more.
     let names = ["Work", "Sleep", "Study", "Calm"].map(String::from);
     assert_eq!(
-        notice(&names, "", None, None)["title"],
+        notice(&names, None, "", None, None)["title"],
         "Locked: Work, Sleep +2"
     );
 }
@@ -519,6 +523,7 @@ fn test_t_and_037_the_notification_shows_the_face_of_the_state() {
     );
     let words = notice(
         &focused.profiles,
+        None,
         "free at 15:00",
         focused.focus.as_deref(),
         None,
@@ -543,6 +548,33 @@ fn test_t_and_037_the_notification_shows_the_face_of_the_state() {
     let (face, title) = sim.notice(&opened);
     assert_eq!(face, "open", "{title}");
     assert!(title.starts_with("Unlocked until "), "{title}");
+}
+
+#[test]
+fn test_t_and_043_the_notification_says_a_lock_is_about_to_start() {
+    let mut sim = Sim::new();
+    sim.set_up(&[GAME], Rule::default());
+    let mut profile = sim.state().profiles[0].profile.clone();
+    // The clock of these tests starts at 08:00.
+    profile.weekly = vec![Weekly {
+        days: EVERY_DAY.to_vec(),
+        from: "08:02".parse().unwrap(),
+        to: "09:00".parse().unwrap(),
+    }];
+    sim.ok(Request::SaveProfile(profile));
+
+    let early = sim.pass(59).pop().unwrap();
+    assert!(early.soon.is_none(), "{early:?}");
+    assert_eq!(sim.notice(&early).1, "AFE lock is on");
+
+    // No app of the group in front.
+    let soon = sim.pass(2).pop().unwrap();
+    assert_eq!(soon.soon.as_ref().unwrap().at, at(120).utc);
+    assert_eq!(sim.notice(&soon).1, "Work locks at 08:02");
+
+    let started = sim.pass(60).pop().unwrap();
+    assert!(started.soon.is_none(), "{started:?}");
+    assert_eq!(sim.notice(&started).1, "Locked: Work");
 }
 
 #[test]

@@ -107,7 +107,7 @@ pub fn config(device: &str) -> Config {
     }
 }
 
-/// An app about to be closed or folded.
+/// A profile or focus session about to close or fold what is open.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Countdown {
     pub name: String,
@@ -329,7 +329,10 @@ impl<S: System> Desk<S> {
             }
         }
         for scope in self.system.background() {
-            if self.entries.iter().any(|e| e.id == scope.app) {
+            // A browser's group may be a web app run apart: its window says what is open.
+            if self.entries.iter().any(|e| e.id == scope.app)
+                && !has_web_apps(&self.entries, &scope.app)
+            {
                 open.insert(scope.app.clone());
             }
             if let Some(launcher) = launcher_of(&scope) {
@@ -377,10 +380,17 @@ impl<S: System> Desk<S> {
         for order in &orders {
             let windows = windows.as_deref();
             match order.action {
-                Action::Warn { closes_in } => report.countdowns.push(Countdown {
-                    name: self.name(&order.app),
-                    seconds: closes_in,
-                }),
+                Action::Warn { closes_in } => {
+                    for name in self.core.warned_by(&order.app, closes_in) {
+                        match report.countdowns.iter_mut().find(|c| c.name == name) {
+                            Some(c) => c.seconds = c.seconds.min(closes_in),
+                            None => report.countdowns.push(Countdown {
+                                name: name.into(),
+                                seconds: closes_in,
+                            }),
+                        }
+                    }
+                }
                 Action::Fold => match windows {
                     Some(windows) => {
                         for window in windows
@@ -528,6 +538,13 @@ impl<S: System> Desk<S> {
     }
 }
 
+/// Whether web apps are installed from this app: they run in groups of its name.
+fn has_web_apps(entries: &[Entry], app: &str) -> bool {
+    entries
+        .iter()
+        .any(|e| e.id.strip_prefix(app).is_some_and(|id| id.starts_with('.')))
+}
+
 /// Whether a group says its processes belong to the app it is named for.
 fn owns(scope: &Scope) -> bool {
     scope.launcher.as_deref() != Some(NAMED_AFTER_PROGRAM)
@@ -537,7 +554,8 @@ fn belongs(entries: &[Entry], window: &Window, app: &str) -> bool {
     app_of(entries, window) == app || window.scope.as_ref().and_then(launcher_of) == Some(app)
 }
 
-/// The processes of an app: its group, the owners of its windows, and their children.
+/// The processes of an app: its group, the owners of its windows, and their children. A
+/// browser with web apps has no group: one of them may run in it, apart.
 fn processes_of(
     entries: &[Entry],
     processes: &[Process],
@@ -545,7 +563,8 @@ fn processes_of(
     windows: &[&Window],
 ) -> BTreeSet<u32> {
     let launcher = is_launcher(app);
-    let in_group = |scope: &Scope| scope.app == app || launcher_of(scope) == Some(app);
+    let grouped = !has_web_apps(entries, app);
+    let in_group = |scope: &Scope| grouped && (scope.app == app || launcher_of(scope) == Some(app));
     let mut pids: BTreeSet<u32> = processes
         .iter()
         .filter(|p| p.scope.as_ref().is_some_and(in_group))
